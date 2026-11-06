@@ -5,7 +5,14 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "dev:local": "node scripts/local-server.mjs dev",
+    "start:local": "node scripts/local-server.mjs start",
+    "test": "tsx --test tests/web.test.ts",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit --incremental false",
+    "lint": "eslint .",
+    "format:check": "prettier --check app components lib tests/*.ts playwright.config.ts scripts/*.mjs eslint.config.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -15,11 +22,17 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "typescript": "^5.9.3"
+    "eslint": "^10.14.0",
+    "prettier": "^3.9.10",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.72.1"
   },
   "engines": {
     "node": ">=22"

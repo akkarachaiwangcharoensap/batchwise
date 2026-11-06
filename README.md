@@ -98,3 +98,82 @@ components/Thumb.tsx         image with fallback
 Because the data is a local SQLite file read by a native module, run this on a normal Node host
 (your laptop, a VPS, a container with the database mounted). Serverless platforms with no persistent
 disk won't work without moving the data to a hosted database.
+
+## Statistics Canada benchmarks
+
+The app can compare flyer unit prices with Statistics Canada's monthly averages. Matching is deliberately conservative: most offers have no benchmark. Tiles show calculated differences with geography, reference month and confidence; the item page explains the match, conditions and recent monthly prices. The **Data** panel shows source status and refresh controls. Original flyer facts and calculated labels remain separate.
+
+StatCan averages include sales and promotions; a flyer price below average is not a guarantee of exceptional savings. Ambiguous sizes, conflicting product qualifiers and incompatible units are excluded. Some existing flyer unit calculations misread decimal commas or ranges; those calculations are preserved for compatibility and excluded from benchmarking. Image-only conditions cannot be reconstructed from stored text.
+
+### Build the additional databases
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+# Export the same FLYER_DB path configured in .env.local; Python does not load Next's env files.
+export FLYER_DB="$PWD/flyers.db"
+# If flyer data is missing, fetch it using your own postal code:
+.venv/bin/python flyer_ingest.py --location K1N7K8:ottawa-on
+.venv/bin/python -m grocery_pipeline refresh-statscan
+.venv/bin/python -m grocery_pipeline status
+npm run dev:local
+```
+
+`refresh-statscan` fetches, validates and atomically publishes `statscan.db`, then builds `benchmark.db`. Both default to the directory containing `FLYER_DB`. Repeat runs use conditional HTTP requests and report “Already up to date”. `--force` re-downloads; identical bytes do not require rebuilding. Replay without network: `refresh-statscan --archive /path/to/18100245-eng.zip`. Rebuild matches independently with `python -m grocery_pipeline match`; `refresh-all` is equivalent to StatCan refresh plus matching. Flyer ingest triggers matching when a StatCan DB is available; its success never depends on matching. Set `BENCHMARK_AFTER_INGEST=0` to disable that hook.
+
+Downloaded archives and generated databases/jobs are ignored by Git; tracked curated overrides and small test fixtures are retained. Publication preserves one `.previous` generation. A failed source refresh leaves previous good data live; if source publication succeeds but matching fails, source data remains live and stale comparisons are suppressed until matching succeeds.
+
+### Refresh and deployment
+
+Use `npm run dev:local` or `npm run start:local` (after build) to bind Next to 127.0.0.1 and enable local refresh. Ordinary `npm run dev` / `npm start` retain their original behavior and do not assert that refresh is safely local. For remote refresh set `DATASET_REFRESH_ENABLED=token` and a strong `DATASET_REFRESH_TOKEN` on the server. Enter it transiently in Data; the browser does not persist it. Keep TLS and same-origin access. Do not reverse-proxy/tunnel local mode as a substitute for token mode.
+
+Refresh runs in a detached Python background worker and returns a job ID immediately. Progress and errors appear in Data; duplicate active requests attach to one job. Failed worker details are in `data/state/jobs/<id>.log` and the CLI failure audit. Refresh uses process locks, token/origin checks and a small rate limit. Python and writable persistent storage are required; unsupported hosts show disabled controls. Paths and upstream URLs cannot be supplied by clients. Optional flyer refresh also needs `FLYER_REFRESH_ENABLED=1` and server-owned `FLYER_LOCATIONS`.
+
+See [.env.python.example](.env.python.example) and [.env.local.example](.env.local.example). New thresholds: near ±3%, stale after 120 days, expired match retention 90 days, maximum row drop 20%, malformed numeric share 0.5%, compressed/uncompressed size limits 20/100 MB. Shared raw/state directories default to `data/raw` and `data/state`. Python supports POSIX process locks; Windows refresh workers are not currently supported. The web UI remains usable when optional benchmark DBs are absent.
+
+A weekly StatCan check is sufficient (cron uses the host's timezone):
+
+```cron
+0 7 * * 1 cd /absolute/path/to/flyer-web && FLYER_DB=/absolute/path/to/flyers.db /absolute/path/to/flyer-web/.venv/bin/python -m grocery_pipeline refresh-statscan >> /absolute/path/to/pipeline.log 2>&1
+```
+
+Keep the existing flyer schedule. A job in another checkout must explicitly run this checkout's matcher against the same DB; this implementation does not change external jobs or crontabs.
+
+### Extended API
+
+`GET /api/items` retains its previous contract and parameters. It adds each item's nullable `benchmark`, `facets.comparison`, and `meta.datasets` (freshness and generation). New parameters:
+
+- `benchmark=1`: only items with a product match, including not-comparable matches.
+- `comparison`: comma-separated `below_benchmark`, `near_benchmark`, `above_benchmark`, `not_comparable`, `no_benchmark`.
+- `benchmark_confidence=high|all`: high is the default in comparison/savings views and excludes conditional/stale/cautionary comparisons. `all` includes explicitly labelled tentative results.
+- `sort=benchmark`: increasing signed percent difference; old sorts and the 200-item response cap remain. Offset is clamped to 0–1,000,000,000. The browser requests offset pages to restore more than 200 loaded items.
+
+`GET /api/datasets` reports dataset status, freshness, available refresh capabilities and recent jobs. `POST /api/datasets/{statscan|matcher|flyers}/refresh` accepts only `{"force":false}` and returns 202 with a job ID. `GET /api/jobs/{id}` reports progress/result. Refresh errors use `{error,hint?}` with appropriate 400/401/403/404/429/503 status codes. Operational paths and tokens are never included in public status.
+
+New filters persist through the existing URL/preferences mechanism. Old saved preferences default safely; response caches use generation checks. Cached flyer content may display immediately while benchmark values await a freshness check. Loaded counts and back-navigation remain intact.
+
+### Offline checks
+
+Install test tools once (network required for installation and Chromium, not tests):
+
+```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
+npx playwright install chromium
+```
+
+```bash
+.venv/bin/python flyer_ingest.py --selftest
+.venv/bin/python -m pytest -q
+.venv/bin/python -m ruff check grocery_pipeline tests
+.venv/bin/python -m ruff format --check grocery_pipeline tests
+npm test
+npm run typecheck
+npm run lint
+npm run format:check
+npm run build
+npm run test:e2e
+```
+
+Tests build isolated temporary SQLite fixtures; they never ingest live flyer data or use the network. E2E checks desktop/mobile filtering, detail/back-navigation, pagination past 200, and background matching. See [architecture](docs/ARCHITECTURE.md), [matching and overrides](docs/MATCHING.md), and [implementation plan/results](docs/PLAN.md).
+
+Adapted from Statistics Canada, *Monthly average retail prices for selected products*, reference month shown with each comparison. This does not constitute an endorsement by Statistics Canada of this product. [Source table 18-10-0245-01](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810024501), [Statistics Canada Open Licence](https://www.statcan.gc.ca/en/terms-conditions/open-licence). Prices are normalized calculations; source values and flags remain in the source database. Flyer images remain third-party content loaded directly from the source's servers.

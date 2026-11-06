@@ -14,7 +14,9 @@ export default function NotFound() {
         <div className="state">
           <h2>We couldn’t find that item</h2>
           <p>It may have been removed when its flyer was refreshed.</p>
-          <Link href="/" className="btn btn--primary">See this week’s items</Link>
+          <Link href="/" className="btn btn--primary">
+            See this week’s items
+          </Link>
         </div>
       </main>
     </>

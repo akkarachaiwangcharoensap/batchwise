@@ -5,3 +5,16 @@ next-env.d.ts
 *.db
 *.db-wal
 *.db-shm
+*.db.previous*
+*.db.*.tmp
+*.db.lock
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+data/raw/
+data/state/
+ingest.log
+*.tsbuildinfo
+playwright-report/
+test-results/

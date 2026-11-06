@@ -27,7 +27,9 @@ export default function Thumb({ src, category, name, alt = "" }: Props) {
         aria-label={alt || undefined}
         aria-hidden={alt ? undefined : true}
       >
-        <span>{(name || categoryLabel(category)).trim().charAt(0).toUpperCase()}</span>
+        <span>
+          {(name || categoryLabel(category)).trim().charAt(0).toUpperCase()}
+        </span>
       </div>
     );
   }

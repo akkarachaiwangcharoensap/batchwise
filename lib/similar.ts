@@ -1,7 +1,10 @@
 // Light-weight product-name matching used to find "the same product elsewhere".
 
 const UNIT = "fl\\.?\\s*oz|kg|lbs?|oz|ml|litres?|liters?|l|g";
-const SIZE_RE = new RegExp(`(?:\\d+\\s*[x×]\\s*)?\\d+(?:\\.\\d+)?\\s*(?:${UNIT})\\b`, "gi");
+const SIZE_RE = new RegExp(
+  `(?:\\d+\\s*[x×]\\s*)?\\d+(?:\\.\\d+)?\\s*(?:${UNIT})\\b`,
+  "gi",
+);
 const COUNT_RE = /\d+\s*(?:pk|packs?|ct|count|pcs?|pieces?)\b/gi;
 const PRIVATE_LABEL_RE =
   /\b(?:no name|president'?s choice|pc organics|pc blue menu|pc|compliments|great value|selection|irresistibles|life brand|our finest|kirkland signature|signature select|farm boy|sensations|western family)\b/gi;
@@ -15,7 +18,8 @@ const STOP = new Set(
 function singular(w: string): string {
   if (w.length > 4 && w.endsWith("ies")) return w.slice(0, -3) + "y";
   if (w.length > 4 && /(ches|shes|xes|oes)$/.test(w)) return w.slice(0, -2);
-  if (w.length > 3 && w.endsWith("s") && !/(ss|us)$/.test(w)) return w.slice(0, -1);
+  if (w.length > 3 && w.endsWith("s") && !/(ss|us)$/.test(w))
+    return w.slice(0, -1);
   return w;
 }
 

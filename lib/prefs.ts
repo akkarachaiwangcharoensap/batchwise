@@ -7,7 +7,20 @@
 const FILTERS_KEY = "flyer:filters:v1";
 const QUERY_KEY = "flyer:q:v1";
 
-export const FILTER_PARAMS = ["category", "storage", "merchant", "sort", "unit", "food", "confident", "strict", "postal"];
+export const FILTER_PARAMS = [
+  "category",
+  "storage",
+  "merchant",
+  "sort",
+  "unit",
+  "food",
+  "confident",
+  "strict",
+  "postal",
+  "benchmark",
+  "comparison",
+  "benchmark_confidence",
+];
 
 function safe<T>(fn: () => T, fallback: T): T {
   try {
@@ -22,6 +35,8 @@ export function loadPrefs(): string | null {
   const saved = safe(() => localStorage.getItem(FILTERS_KEY), null);
   if (saved === null) return null;
   const params = new URLSearchParams(saved);
+  for (const key of [...params.keys()])
+    if (!FILTER_PARAMS.includes(key)) params.delete(key);
   const q = safe(() => sessionStorage.getItem(QUERY_KEY), null);
   if (q) params.set("q", q);
   return params.toString();
@@ -34,7 +49,13 @@ export function savePrefs(queryString: string): void {
   params.delete("limit");
   params.delete("offset");
   safe(() => localStorage.setItem(FILTERS_KEY, params.toString()), undefined);
-  safe(() => (q ? sessionStorage.setItem(QUERY_KEY, q) : sessionStorage.removeItem(QUERY_KEY)), undefined);
+  safe(
+    () =>
+      q
+        ? sessionStorage.setItem(QUERY_KEY, q)
+        : sessionStorage.removeItem(QUERY_KEY),
+    undefined,
+  );
 }
 
 export function clearPrefs(): void {

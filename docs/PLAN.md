@@ -1,0 +1,304 @@
+# Statistics Canada benchmark: findings and implementation plan
+
+Investigated and implemented 2026-11-06 (America/Toronto). The user authorized implementation after the Phases 1–2 checkpoint. The feature is implemented locally and verified; original findings and proposed design below remain as the historical baseline. Final results and explicit design adjustments appear in section 5. The supplied instructions are preserved in [BENCHMARK_GUIDELINES.md](BENCHMARK_GUIDELINES.md).
+
+## 1. Findings
+
+### Existing ingest and real database
+
+Read `flyer_ingest.py` end to end, the README, configuration examples, every `lib/` module, API route, item page, browsing/filter components, remaining components, and relevant layout/styles. No pre-existing project AGENTS.md was present; starting Next.js generated its managed instructions, which have been retained alongside the project agreement.
+
+- Python 3.9+ script using `requests`; this environment has Python 3.13.9, SQLite 3.51.0, Node 24.3.0 and Next.js 16.4.4. No Python dependency manifest or general test runner exists yet.
+- Flyer listing: `https://flyers-ng.flippback.com/api/flipp/data`, parameters `locale=en`, `postal_code`, random `sid`. Items: `/flyers/{source_flyer_id}/flyer_items`, `locale=en` and `sid`. HTTP GET retries 429/5xx, timeout 30 seconds, descriptive User-Agent. Default department is Groceries, delay one second, optional merchant filters, repeatable postal-code/region pairs.
+- Verbatim fields are whitespace-collapsed; untouched payload is kept as `raw_json`. Category inference checks name/brand first, then weak description fallback, then source department. Ordered keyword rules use the same 17 categories as `lib/categories.ts`; overlapping categories reduce confidence, description-only hits are low confidence, and unknown categories have null confidence. There is no separate stored food flag: web food filtering excludes six named non-food categories and includes uncategorized.
+- Storage records both label and explicit/inferred/assumed/none basis. Many fresh food types default to assumed fresh; seafood without wording remains unknown. Frozen product-type rules are inferences.
+- `calc_unit()` handles a multi-buy prefix/story, explicit per-unit text, package sizes/multipacks, counts, and dozen. Canonical values are dollars per 100 g / 100 mL / each, rounded to four decimals. Existing factors: kg=1000 g, lb=453.592 g, oz=28.3495 g, L=1000 mL, explicit fl oz=29.5735 mL. Unknown sizes stay null; each is not assumed merely because price exists.
+- Ingest **upserts in place**, commits each flyer transaction, and synchronizes removed items. It does not replace the whole database. Empty upstream item lists preserve previously populated flyers. `--keep-days` optionally prunes old flyers and cascades to items; default 0 retains them. WAL, foreign keys, busy timeout, and POSIX `flock` are already used. Exit codes: 0 success, 1 partial, 2 failed, 3 overlapping run.
+- Natural identity is `(source_flyer_id, source_item_id)` through `flyers.id`; `items.id` remains stable on an ordinary upsert, but does not survive a rebuild or delete/reinsert. Missing source item IDs are content-derived SHA-1 keys, so a price/name/description edit can create a different identity. Of 12,896 stored items, 12,251 span multiple recorded ingests; this demonstrates repeat-run persistence, not a guarantee of product identity across new weekly flyers.
+- The example recommends Thursday 06:00, but the installed crontab actually runs daily at 12:00 against a **different checkout and database**, `../flipp-flyer-scraper/`. The app's configured `FLYER_DB` points at this checkout's `flyers.db`. No schedule or external checkout was changed. Automatic post-ingest matching will only cover writers configured to invoke it; file freshness checks must handle other writers conservatively.
+
+Schema inspected using SQLite `mode=ro`, including explicit and unique indexes and sample records; schema version is 1:
+
+| Table | Rows | Actual columns / constraints |
+| --- | ---: | --- |
+| `fetch_runs` | 5 | id, started_at, finished_at, status, flyers_listed, flyers_fetched, items_written, items_removed, error_count, notes |
+| `locations` | 1 | id, unique postal_code, region_slug, last_fetched_at; current location K1N7K8 / ottawa-on |
+| `merchants` | 32 | id, unique name, source_merchant_id, logo_url |
+| `flyers` | 65 | id, unique source_flyer_id, merchant_id FK, name, categories_json, valid_from/to, flyer_url, link_source, item_count, items_fetched_at, first/last_seen_at, first/last_seen_run_id, raw_json |
+| `flyer_locations` | 65 | composite PK flyer_id/location_id, cascading FKs, last_seen_at |
+| `items` | 12,896 | id PK, flyer_id FK, source_item_id; name, brand, description, price, original_price, pre/post_price_text, sale_story, valid_from/to, image_url, cutout_image_url, item_url, link_source, source_category; price_display, category/basis/rule/confidence/note, storage/basis, calc_unit_price/unit/basis; content_hash, raw_json, first/last_seen_at, updated_at, first/last_seen_run_id; unique flyer_id/source_item_id |
+
+Indexes: items(flyer_id), items(category, storage), items(name COLLATE NOCASE), flyers(valid_to, valid_from), flyers(merchant_id), plus unique/PK indexes. Views `v_current_items` and `v_current_items_by_location` exist; the web app builds its own equivalent CTE. Dates are UTC text; current validity uses item dates with flyer fallback. Stored flyer dates span 2026-10-15 through 2027-01-07.
+
+At inspection: 7,297 current items, 6,674 under the default food filter. Latest run #5 finished 2026-11-06 11:46:37 UTC, status ok, 37 flyers, 7,299 writes, 62 removals, zero errors.
+
+| Field | Null rows | Share |
+| --- | ---: | ---: |
+| price | 1,356 | 10.51% |
+| calc_unit_price / calc_unit | 9,182 | 71.20% |
+| category_confidence | 4,070 | 31.56% |
+| brand | 5,004 | 38.80% |
+| original_price, pre_price_text, post_price_text, sale_story, source_category | 12,896 each | 100% |
+| name, item valid_from, item valid_to | 0 each | 0% |
+
+All-item unit counts: 2,698 mass, 938 volume, 78 count. Current-item counts: 1,516 mass, 516 volume, 41 count, 5,224 without units. Confidence: 7,247 high, 1,579 medium, 4,070 null; no low rows in this sample. Storage: 6,127 unknown, 3,439 fresh, 2,606 shelf-stable, 724 frozen.
+
+Important sample observations:
+
+- Item 3: lactose-free milk 2 L, $5.75, calculated $0.2875/100 mL. Ordinary milk must not automatically absorb lactose-free variants.
+- Item 9: French `1,5 LB` is currently parsed as `5 LB`; item 19 `1,42 L` as `42 L`. A range such as `770 G–1,13 KG` selects a single endpoint. These are existing defects, not safe comparison evidence.
+- Price adornment fields are entirely absent in the current DB. We cannot reconstruct member-only terms, limits or per-lb prices that exist only in an image. Do not invent missing conditions or derive size from images.
+
+### Web behavior to preserve
+
+`lib/db.ts` owns one read-only `better-sqlite3` connection with a five-second busy timeout. It caches by path only, so it currently will not reconnect after atomic replacement. Default DB path is `../flyers.db`, unlike Python's `./flyers.db`; explicit configuration is required to align them. The existing `.env.local` does align this app to its local DB; no secret values were read into the plan.
+
+`parseFilters()` clamps limit to 1–200 (default 60), offset >=0, query length <=100, limits CSV lists to 30, validates sort/storage/unit/postal values, and parameterizes values. Category values are syntax checked rather than membership checked. A current-items CTE joins items/flyers/merchants; search escapes LIKE metacharacters. Postal filtering uses flyer_locations. Unit sorting adds a same-unit restriction. Facets omit their own category/store/storage filter while retaining the others. Each response also queries total-current, locations and latest finished run; there is no server result cache. `/api/items` returns existing `{items,total,facets,meta}`, 503 with error/hint for unavailable DB, otherwise 500 on query failure.
+
+`getItem()` also serves expired items. Existing cross-store similarity probes up to three name tokens, caps candidates at 400, uses Jaccard >=0.6 and same category/storage, then unit compatibility if known. `lib/similar.ts` removes digits and percentages: **do not reuse it for benchmark matching**, where fat percentages and qualifiers matter.
+
+URL parameters are the source of truth. Only a bare URL restores localStorage filters/sort (`flyer:filters:v1`); search uses sessionStorage (`flyer:q:v1`). Reset persists defaults. Response cache (`flyer:resp:v1:`) is in memory and sessionStorage, eight entries, 30-minute TTL, keyed by full API query including limit; cached content renders before a background fetch. Loaded count is stored separately by filter query. Pages start with 48 items; Show more increases the requested limit, but the API caps at 200, an existing pagination limitation to address while preserving the cap. BackLink uses a session flag and router.back to preserve scroll and query state. No dataset generation participates in cache validity yet.
+
+Tiles already show normalized unit prices and `(calculated)`. Existing dashed labels, skeletons, error/empty states, responsive filter sheet (<900 px), focus styles, and cross-store comparison must remain. Visual browser/mobile verification was not performed in this investigation; no browser automation package is installed.
+
+### Baseline checks and performance
+
+| Check | Result |
+| --- | --- |
+| `.venv/bin/python flyer_ingest.py --selftest` | 22/22 pass, offline; classification/storage assertions only |
+| `./node_modules/.bin/tsc --noEmit --incremental false` | pass |
+| `npm run build` | pass: home, not-found, items API, item detail |
+| Local `npm run dev -- --hostname 127.0.0.1 --port 3100` | starts successfully with permission to bind a port |
+| HTTP `/`, `/item/3`, `/api/items?limit=48` | all 200; list returned 48 items, expected totals/facets/meta |
+| General Python/TS/E2E suite, lint/format scripts | absent; no `npm test` script; no Playwright installed |
+
+Warm local development HTTP timings: one warm-up discarded, 20 sequential curl requests per query, wall time including request/JSON/SQL. These are a baseline, not production measurements:
+
+| Query | Median | p95 (nearest rank) |
+| --- | ---: | ---: |
+| `limit=48` | 27.46 ms | 29.91 ms |
+| `category=produce&limit=48` | 16.69 ms | 17.90 ms |
+| `sort=unit&unit=per_100g&limit=48` | 27.55 ms | 29.49 ms |
+
+Equivalent default list SQL measured independently over 30 warm samples: median 0.24 ms, max 0.44 ms. `EXPLAIN QUERY PLAN`: scan items via idx_items_name, flyer and merchant PK lookups, temporary B-tree for the final ordering term. This isolated SQL measurement excludes facets/counts and is not endpoint latency. Benchmark coverage, precision and after-change latency are **not yet measured**.
+
+### Reference project
+
+Examined [reference repository](https://github.com/akkarachaiwangcharoensap/statscan-grocery-app), tree commit `60fc206ea1eddc39d614fb8afd6b9844f8d307a1`: processor, all utility/hook implementations, calculator, raw CSV and published JSON.
+
+Ideas to reuse: separate label cleaning from quantity extraction; distinguish per-unit and package prices; normalize quantities before comparison; split city/province labels; compare signed percentage `(local-average)/average*100`; support price-plus-quantity input. Its hook loads the entire JSON, and a location hook persists/synchronizes selection. Conversion helpers separate dimensions; inverse quantity factors convert prices.
+
+Weaknesses to avoid: keyword category order can misclassify frozen/canned variants; no confidence; unknown quantities default to each, dozen/count bases are lost, and per-gram/per-mL handling is unsafe. Its `oz` means fluid ounces, unlike this ingest's mass `oz`; preserve this repo's explicit distinction. Cleaning strips parentheses and punctuation that may contain identity qualifiers. Processed output omits quality flags and source series identifiers. The JSON does include historical records, but is a flat deployment artifact without relational provenance or queryable revision history. README regeneration path says `public/data/grocery-data.json`, while the file/hook use `public/grocery-data.json`.
+
+Observed raw reference CSV: 129,660 rows. Published JSON: 129,651 price records, 105 cleaned products, 13 locations, dates 2017-01 through 2025-11, processed 2026-02-17, approximately 33.7 MB. Metadata product count is not interchangeable with source product-member count. Use ideas only; do not import this app's architecture or copy its implementation.
+
+### Official StatCan verification and sample
+
+Verified [table 18-10-0245-01](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810024501), product ID `18100245`, monthly cadence, release 2026-11-04. Downloaded cube metadata marks it CURRENT; the table lists an older table it replaces, with no successor identified. Full-table CSV ZIP and SDMX are offered. [WDS and its guide](https://www.statcan.gc.ca/en/developers/wds/user-guide) also support metadata and full-table download discovery without an API key. Choose the full CSV ZIP, with metadata from the same archive.
+
+Sample downloaded to temporary storage, not the repository: [18100245-eng.zip](https://www150.statcan.gc.ca/n1/tbl/csv/18100245-eng.zip), 1,694,531 bytes compressed; data CSV 19,137,660 bytes, metadata CSV 10,423 bytes. SHA-256 `5f170d25656c3036dd1bae0e969210f4e88dcbafcbd5b3f07c3018d773c8d652`. Actual GET headers supplied ETag `"19db43-65f73666b4670"` and Last-Modified `Wed, 04 Nov 2026 13:31:44 GMT`. A repeat GET with If-None-Match returned **304, zero downloaded bytes**. This directly verifies the chosen cheap update check; checksum comparison remains a fallback when validators disappear or change without data changes.
+
+Profile: 142,740 rows; 110 source product members; 13 geographies (Canada, ten provinces, Whitehorse/Yukon, Yellowknife/Northwest Territories); 2017-01 through 2026-09. No territorial aggregates or Nunavut observations. `UOM=Dollars`, scalar=units; quantities live in product labels. Columns: REF_DATE, GEO, DGUID, Products, UOM, UOM_ID, SCALAR_FACTOR, SCALAR_ID, VECTOR, COORDINATE, VALUE, STATUS, SYMBOL, TERMINATED, DECIMALS. Thirty-seven blank values have STATUS `..`; all remaining status entries and all symbol/terminated entries are blank in this sample. Metadata provides the flag legend and product/geography dimension member IDs. Preserve all flags, including ones not present today; empty is not zero. Product IDs come from metadata member IDs / product coordinate component, never row number or cleaned name; VECTOR identifies a product/geography series.
+
+Unit labels include per kilogram, fixed grams/kilograms/litres/millilitres, unit, dozen and `Tea (20 bags)`. Metadata distinguishes fixed-size products from standardized package ranges; milk 1 L / 2 L / 4 L are separate benchmark products. Revised historical observations are possible. City observations must not be presented as territorial averages.
+
+Critical semantic correction: the [methodological supplement](https://www150.statcan.gc.ca/n1/pub/62f0014m/62f0014m2022007-eng.htm) describes sales-weighted transaction prices, including sales/promotions where applicable, excluding taxes. It also cautions that changing product composition affects comparisons over time. The requested “average regular retail price” description is therefore inaccurate. UI wording will be: **“StatCan averages include sales and promotions; this flyer offer may have different sizes or conditions.”** History is contextual, not a pure inflation measure.
+
+[Statistics Canada Open Licence](https://www.statcan.gc.ca/en/terms-conditions/open-licence) permits reuse with source acknowledgment and distinguishes reproduced data from adaptations. Use its value-added notice for normalized comparisons, replacing product/reference placeholders: “Adapted from Statistics Canada, Monthly average retail prices for selected products, [reference month]. This does not constitute an endorsement by Statistics Canada of this product.” For verbatim source values, also use the licence's reproduction notice with product/month and its as-is permission statement. Link source table and licence in the Data panel, item detail and README; show a compact source/month/confidence basis on badges with expanded attribution accessible from the page. No StatCan logo. Flyer images remain third-party CDN content.
+
+Postal geography verified against [Canada Post addressing guidelines](https://www.canadapost-postescanada.ca/cpc/doc/en/support/addressing-guidelines.pdf) and [FSA definitions](https://www.canadapost-postescanada.ca/cpc/en/support/articles/delivery-standards/important-definitions.page): A→NL, B→NS, C→PE, E→NB, G/H/J→QC, K/L/M/N/P→ON, R→MB, S→SK, T→AB, V→BC, Y→YT. X is shared: X0A/B/C→NU, X0E/G and X1A→NT. Unknown X FSA uses national fallback, never an invented territory.
+
+### Assumptions and deviations resolved
+
+1. Preserve this repo's upsert-based flyer lifecycle, rather than implementing the guideline's assumed weekly replacement. Do not alter the separate installed cron job.
+2. Keep legacy unit calculations byte-for-byte equivalent during extraction; comparison-only safety checks reject decimal-comma/range/alternative-size ambiguities. Correcting the existing parser is a separately reviewed behavior change.
+3. “Every item compared” means every item receives a decision/reason, including no benchmark or not comparable. Coverage must remain honest.
+4. Default comparison scope follows an explicit postal filter; otherwise use the sole province shared by that flyer's locations, or Canada when absent/ambiguous. No IP/browser geolocation. Territorial city data is history/detail context only unless explicit city selection is added later.
+5. Use same/latest global reference month with province→national fallback in that month, rather than silently using an older provincial value. Flag age >120 days relative to flyer start (or build date when absent). For expired items select the latest month not after its flyer date to avoid future-data comparisons.
+6. Fixed-size StatCan milk products require the same flyer package size; don't choose an arbitrary normalized milk variant. Preserve other decisive qualifiers rather than inventing more-specific StatCan labels.
+7. New job records use durable JSON files in a server-owned state directory, not a fourth source database. Failed pipeline audit records live there so failure does not modify the last good StatCan DB; import audit summaries into subsequent successful builds.
+8. Leave wrong-match reporting as a documented follow-up; curated seeds provide the first correction mechanism.
+9. This turn completes the explicitly requested plan checkpoint; it does not claim the feature's definition of done. No automatic commits, deployment or external schedule edits.
+
+## 2. System design to implement
+
+### Topology, ownership and publication
+
+| File | Writer | Lifecycle |
+| --- | --- | --- |
+| `flyers.db` | existing flyer ingest | existing per-flyer transactional upserts, optional pruning |
+| `statscan.db` | StatCan pipeline | independent validated monthly publication, full history |
+| `benchmark.db` | matcher | derived immutable generation after either source/config/version changes |
+
+Separate files isolate write locks/cadences and let either source rebuild/backup independently. Matching belongs to neither source. A single combined DB was rejected because it couples ownership and write locks; a shared access layer can hide boundaries if consolidation becomes appropriate later.
+
+For list views choose denormalized benchmark snapshots. Use a read-only ATTACH of `benchmark.db` to the flyer connection for a single SQL LEFT JOIN to indexed comparison rows, so benchmark filters, facets, sorting, count and pagination happen in SQL before LIMIT. This is one additional file, not one lookup per item. Detail/history may additionally attach StatCan or use a fixed number of DAL reads. SQLite's usual attach limit is ten; only two additional files are needed. Cross-file WAL does not provide a globally atomic snapshot: generation IDs, source fingerprints, consistent read transactions, and mismatch checks are required. Preserve flyer WAL writes; publish generated files in DELETE journal mode after closing/checkpointing builders, with no live WAL sidecars at rename. Read-only attached files must never be initialized or migrated by Node. Missing optional DBs degrade to ordinary flyer browsing.
+
+Matchers read each source in a consistent read transaction (including WAL content), record successful run IDs and relevant item hashes, and verify no source change before publication. Retry boundedly if a concurrent ingest changes inputs. A new source with an old derived generation must produce an explicit pending/stale state and hide outdated savings; never join solely on a recycled numeric item ID. Replacing source and derived files cannot be one atomic multi-file operation, so fail-safe generation checks are essential.
+
+Stable benchmark item key: hash a versioned serialization of source_flyer_id, source_item_id and flyer validity window. Store numeric item_id only as a generation-local accelerator, and input hash including item payload, derived labels/prices, dates, location/province context, matcher settings and seed checksum. Any changed field invalidates that decision. Retain expired snapshot history for 90 days after validity end; prune only derived rows, never overrides. Unknown expiry retained until missing for 90 days. New weekly offers are new entities, not permanent product IDs.
+
+### Proposed `statscan.db` schema and migrations
+
+Forward-only numbered SQL migrations, schema_migrations(version PK, applied_at, checksum), foreign_keys ON, busy timeout, checked enums and nonnegative finite numeric validation. Migrations operate only on a staged copy/new DB.
+
+| Table | Fields / keys |
+| --- | --- |
+| ingest_runs | id PK, started_at, finished_at, status, source_url, release_date, etag, last_modified, source_sha256, pipeline_version, rows_read/inserted/updated/rejected, error_message, latest_month, generation_id |
+| products | product_id PK (table-scoped StatCan member ID), original_label, display_name, source_unit, unit_quantity, canonical_unit nullable, canonical_quantity nullable, category, category_confidence, category_basis, normalized_tokens, qualifiers_json, size_policy, member_notes |
+| geographies | geography_id PK (source member), dguid, original_label, kind country/province/city, province_code nullable, parent_geography_id nullable FK |
+| prices | product_id FK, geography_id FK, ref_month, value nullable, canonical_price nullable, uom/uom_id, scalar_factor/scalar_id, status, symbol, terminated, decimals, vector, coordinate, comparable flag/reason, ingest_run_id FK; PK(product_id, geography_id, ref_month) |
+| latest_prices | materialized rows keyed product_id/geography_id, chosen ref_month + source value/canonical price/flags; national fallback subset/view |
+| product_search | FTS5(product_id unindexed, tokens), rebuilt with products; indexed-token fallback if FTS5 absent |
+
+Prices index `(geography_id, product_id, ref_month DESC)` complements the natural PK. Product category/unit indexes support candidate gating. FTS5 is available in the inspected Python SQLite build; probe target builds and fall back to a small token index. Metadata identity/member notes remain structured alongside original labels. Preserve unavailable rows, do not backfill zeros; unknown flags disable comparison until classified. `F`, `x`, `..`, `...`, terminated or nonpositive/invalid values cannot drive comparisons; `E` is cautionary and excluded from default savings. Preliminary/revised values retain labels.
+
+### Proposed `benchmark.db` schema
+
+No cross-file foreign keys: enforce source identity/fingerprint validation in the builder and DAL.
+
+| Table | Fields / keys |
+| --- | --- |
+| build_runs | id PK, timestamps/status, generation_id, flyer run/source fingerprint, StatCan generation/run/checksum, matcher_version, config/seed checksum, counts/matched/comparable/coverage, golden-set precision when actually evaluated |
+| matches | item_key PK, current flyer_item_id, source IDs/window, input_hash, product_id nullable, method, score, confidence, tokens_json, explanation, rejection_reason, matcher_version, first/last_matched_at, build_run_id |
+| comparisons | PK(item_key, scope_code), accelerator flyer_item_id, product identity/name, flyer normalized value/unit/basis, benchmark original/normalized value/unit, requested scope, actual geography/id/type, fallback reason, ref_month, signed absolute/percent difference, status, conditional flags, stale flag, quality flags, match method/score/confidence/explanation, source fingerprints, build_run_id |
+| curated_overrides | seed_id PK, kind force_match/force_no_match/alias, item selector or normalized alias, product_id nullable, reason, source seed checksum; deterministic specificity and reject conflicting seeds |
+
+Indexes on `(flyer_item_id, scope_code)`, `(scope_code, status, confidence, percent_difference, item_key)`, and `(product_id)`; verify plans using the real filtered hot queries. Precompute Canada plus available province scopes, allowing postal changes without request-time matching. Default scope is derived from flyer locations. Missing tables/fields must surface unavailability, never false comparisons. Seeds under `data/curated/` are version-controlled and always reloaded; DB rebuilds cannot erase them.
+
+### Python layout and commands
+
+Use a small `grocery_pipeline/` package:
+
+- `common/config.py`, `db.py`, `http.py`, `logging.py`, `units.py`: explicit paths, connection helpers, retry/timeout HTTP, structured logs, shared dimension factors/normalization. Extract flyer `calc_unit` behavior without changing output; add a stricter quantity-evidence validator for benchmark eligibility. Retain public imports/CLI in `flyer_ingest.py`.
+- `statscan/fetch.py`, `validate.py`, `parse.py`, `normalize.py`, `load.py`, `migrations/`: independently testable stages.
+- `matcher/normalize.py`, `candidates.py`, `score.py`, `compare.py`, `persist.py`, `migrations/`: deterministic decisions and explanation.
+- `jobs.py`, `status.py`, `__main__.py`: worker, audit/status, CLI.
+
+Proposed CLI: `python -m grocery_pipeline refresh-statscan [--force]`, `match`, `refresh-all`, `status`, and `worker --job-id <server-created-id>`. Add an offline raw-archive replay option on CLI only. Refresh-statscan triggers matching after a successful source update; after a 304 it still repairs missing/outdated comparisons. Existing flyer main may optionally trigger matching on success/partial data change, logging a separate matcher failure without changing flyer success semantics. The external checkout's cron requires a documented opt-in integration; no implied modification.
+
+Fetch with If-None-Match / If-Modified-Since, explicit timeouts/retries, maximum archive/uncompressed sizes, expected member allowlist and ZIP CRC checks; reject traversal and duplicate/unexpected members. Validate Content-Length when available and compute SHA-256 (local checksum, not a claim of upstream authenticity). Publish raw ZIP/CSV under git-ignored `data/raw/<release>-<checksum>/` only after complete validation. A forced redownload still skips a data rebuild when the validated content checksum is unchanged unless reprocessing/version change is requested.
+
+Validation defaults: reject missing required columns, conflicting duplicate natural keys, invalid dates/identities, >20% row drop vs previous successful full release, regressed latest month, or >0.5% malformed numeric nonmissing values. Recognized missing/status values are retained and excluded from the malformed denominator. Log unknown columns without dropping source fields; a renamed required column fails. Build first ingest sanity checks against nonempty products/geographies/months; record counts instead of hardcoding today's 110 products. Thresholds are server configuration and tested at boundaries.
+
+Copy the previous source DB via SQLite backup into a staging file, apply migrations, upsert the complete release (including revised historical values), retain prior full history and run records, refresh latest materialization/FTS, run foreign_key_check/integrity_check and count validation, close the builder, preserve a validated `.previous` generation, then os.replace the live file on the same filesystem. On first load build from scratch. Do not rename an open WAL DB or copy only its main file. Persist job/audit failure independently; unchanged requests update last-check metadata without manufacturing a new data generation.
+
+### Matching and comparison rules
+
+1. Food/category eligibility uses the existing vocabulary; unknown/low-confidence categories require explicit curated evidence. Store a reason for every rejected item. Baby formula and non-food StatCan products are ingested for completeness but initially excluded from automatic grocery savings views.
+2. Normalize Unicode/case and packaging tokens while retaining fat %, fresh/frozen, meat cuts, lactose-free, organic, species and other decisive qualifiers. Versioned aliases include singulars/synonyms/known brand boilerplate. Bilingual/unknown variants without maintained aliases can remain unmatched.
+3. FTS/token candidates are category and unit compatible. Hard disqualifications: missing decisive noun, contradictory cut/type/fat/storage qualifier, incompatible dimension, unsafe quantity, ambiguous multi-product offer. No mass↔volume density assumption or mass↔count guess. A curated match can select identity but cannot override unsafe numeric comparability.
+4. Initial score weights: identity noun 0.50, qualifiers 0.25, category 0.15, unit/size 0.10; missing mandatory qualifiers disqualify. High requires >=0.90 and >=0.15 lead over runner-up; tentative low requires >=0.80 and >=0.10 lead; below these or ambiguous ties remain unmatched. Golden-set evidence may tighten thresholds; record any change, version it and rerun all decisions. Equal-name milk size variants require package-size selection before scoring.
+5. Apply curated force-match/no-match last, with aliases feeding normalization. Store score/components/tokens/method/explanation even when unmatched. A force-match still passes unit/quantity/quality safety gates.
+6. Canonical price = price / quantity in grams or mL ×100, or price/count. kg/L → divide price by 10; 500 g → price/5; dozen → price/12; explicit each/unit → unchanged; tea bags → count only with explicit count evidence on both sides. Use shared legacy conversion factors consistently; no inferred density or default each. Round only display/snapshot fields as documented; calculation preserves precision.
+7. Multi-buy terms use the existing normalized per-item calculation and mark conditional. Member-only/limits/from/ranges are preserved if present; ambiguous price/size ranges are not comparable. Explicit conditional prices may display a labelled comparison but are excluded from default savings sort. Missing hidden image terms remain a documented limitation.
+8. Geography uses selected postal province, then that item's unambiguous flyer province, then national; fallback and reason are visible. Use province/national at the same applicable latest month. City series remain city context, not a proxy territory. Flag old benchmark months (>120 days) and exclude stale values from default savings views.
+9. Fixed statuses: `below_benchmark`, `near_benchmark`, `above_benchmark`, `not_comparable`, `no_benchmark`. Dataset unavailability/pending is a separate freshness/reason flag. Signed difference = flyer − benchmark; percent = difference/benchmark×100 with positive benchmark required. Near tolerance is inclusive ±3% (configurable). Sort by increasing signed percent; never claim guaranteed savings or a best price.
+10. Incremental input fingerprint includes source generations, item evidence, scopes, thresholds, matcher version and seed checksum; safely reuse only identical decisions. Compare all eligible new/changed items and retain bounded expired history. Log coverage for both all current items and eligible unit-priced items, plus separately evaluated golden precision; coverage is not accuracy.
+
+### Web access, API and cache design
+
+Keep connection ownership in `lib/db.ts` (or its internal `lib/data/` helpers) with typed queries in `lib/query.ts` / `lib/benchmarks.ts`; dataset orchestration in `lib/datasets/`. Routes/components never open SQLite. Before queries detect path/inode/device changes for replacement and generation changes for same-inode writes; close/reopen all affected attachments and prepared statements. Do not reconnect on every flyer WAL write; use source run/input validation for content changes. Recheck once on a swap-related read failure. Read transactions bound list totals/facets/items consistently.
+
+Add shared types to `lib/types.ts`, additive `item.benchmark` objects and `meta.datasets`/generation token, retaining all current fields. Reasons, units, geography/month, confidence/quality, derived basis and signed differences are explicit. When optional DBs are absent, browsing works with unavailable metadata and nullable comparisons.
+
+Proposed parameters: `benchmark=1`, `comparison=below_benchmark,near_benchmark,above_benchmark,...` (validated enum list), `benchmark_confidence=high|all` (high by default in comparison/savings views), `sort=benchmark` (label “Biggest difference below average”). Preserve all old sort/filters and cap 200. Comparison facets omit their own selection while following other filters. Use a LEFT JOIN and request-scope rows before WHERE/COUNT/ORDER/LIMIT; no per-item SQLite calls. Append a stable item key tie-breaker to sorts. Fix Show more to fetch additional pages with offset and merge/dedupe client-side, keeping existing API cap, restored item count and scroll.
+
+`getItem()` adds match explanation and selected-scope recent 12-month history (missing months remain gaps) plus other available geographies, using a bounded number of queries. Detail URLs should retain selected postal scope where present while existing `/item/:id` remains valid.
+
+Cache: version response shape to v2 and include canonicalized query + combined dataset generation. On mount/back-navigation/focus check lightweight dataset status before displaying cached benchmark values; ordinary flyer cached rendering may remain immediate. On changed generation purge both memory/session response caches and trigger current-page revalidation, preserving preferences, scroll and loaded count. Poll the status while a job is active and use BroadcastChannel/storage notification for other tabs; external CLI updates are detected on focus/periodic freshness checks. No saving a refresh token in browser storage. Add new filter keys to preference/URL/reset logic with defaults for v1 saved values; invalid fields safely fall back.
+
+### Dataset management, safety and configuration
+
+Registry entries: flyers, statscan, matcher, with source, capability/reason, last check, last successful source run, release month, counts, generation, suggested next check, active job. `GET /api/datasets`; `POST /api/datasets/:dataset/refresh` with validated boolean force only; `GET /api/jobs/:id`. Return 202 with job ID; duplicate refresh attaches to existing job. Preserve `{error,hint?}` and add optional machine error code; 400 invalid, 401 missing/invalid required credential, 403 origin/host forbidden, 404 unknown ID, 429 rate limited, 503 unavailable capability. Public status never exposes paths/tokens/raw exceptions.
+
+Spawn a fixed Python executable/module with fixed argument arrays, no shell and no user URLs/paths. A detached persistent-disk worker updates atomic JSON job records with checking/downloading/validating/loading/matching/done/failed stages. Lock acquisition uses OS locking where supported; it survives Node restarts and releases on worker death. Jobs contain PID, heartbeat and timeout; reconcile orphan running state only after verifying owner/lock state. Serialize derived builds against each other; source refresh jobs may attach to an existing matching job. Capture bounded logs, actionable errors and a seven-day job retention policy. Re-download/statcan operations cannot lock flyer writes. A source refresh can succeed while matching fails; report both outcomes and suppress stale comparisons.
+
+Default refresh permission: genuine loopback binding/peer plus strict allowed Host and same-origin checks; never trust arbitrary Host/X-Forwarded-For to prove localhost. If transport cannot establish that safely, disable local mode. Remote mode requires configured bearer token, constant-time compare, same-origin/CSRF checks and explicit server opt-in. UI uses transient token entry only when needed. Rate limit refresh attempts per identity (e.g. 5/minute) plus single-flight; bound body size and do not accept arbitrary dataset IDs, paths or executable arguments. Multiple Node processes rely on durable worker locks rather than only in-memory state.
+
+Capability checks: persistent writable state directory, configured Python executable/package, supported lock mode, readable source files. Disable/hide actions with a clear reason when unavailable/serverless. Flyer refresh initially disabled unless explicit server-side location/store configuration and writer ownership are configured; no client-supplied ingest locations. UI can trigger the local writer only, not the unrelated cron checkout.
+
+Document proposed environment defaults in `.env.local.example` and a Python example: existing FLYER_DB/FLYER_LOCATIONS; STATSCAN_DB and BENCHMARK_DB default next to resolved FLYER_DB; PIPELINE_RAW_DIR=data/raw; PIPELINE_STATE_DIR=data/state; PIPELINE_PYTHON; DATASET_REFRESH_ENABLED=local; DATASET_REFRESH_TOKEN unset; official STATSCAN_SOURCE_URL; NEAR_BENCHMARK_PCT=3, BENCHMARK_MAX_AGE_DAYS=120, BENCHMARK_RETENTION_DAYS=90; validation and lock/HTTP limits above. Resolve relative paths once and share with workers; never pass URLs/paths from clients. Additional configuration must have documented defaults and bounds.
+
+CLI scheduling recipe: weekly check, e.g. `0 7 * * 1 cd /path/to/flyer-web && /path/to/.venv/bin/python -m grocery_pipeline refresh-statscan`; flyer schedule remains as configured. Document absolute executable/data paths and timezone. A persistent Node host is required for UI workers; CLI scheduling remains available without the UI.
+
+### UI changes
+
+- Tile badge with arrow/equality icon **and text**, percent difference, calculated label, compact geography/month/confidence basis accessible on focus; dashed tentative match styling. No badge for no benchmark; item detail provides reason. Existing calculated unit line is retained.
+- Filter group for has benchmark, five statuses with context-sensitive counts, and high-confidence-only switch. Add comparison sort; high-confidence, nonconditional, fresh evidence is the default savings view. Persist in URL/preferences and clear/reset consistently.
+- Item section with source product, why matched, score/tokens/method/confidence, both same-unit prices, signed difference, conditions/quality/freshness, province/national fallback, month, attribution and source links. Lightweight SVG history plus accessible table, missing-month gaps; source mix warning. Plain reasons for unavailable/not-comparable states.
+- Data panel reachable from header/footer: every dataset's last check/success, release month and counts; refresh/re-match buttons with disabled reason, force toggle, job progress/results/retry. Source attribution remains accessible wherever derived data appears.
+- Preserve existing visual language and back-navigation. Reuse skeletons and empty/reset states, add actionable retry. Validate at 390 px and desktop, keyboard focus/sheet containment, screen-reader labels, text contrast and noncolor status cues.
+
+## 3. Ordered implementation and acceptance gates
+
+Each phase ends with relevant checks, measured results, and deviations appended here before proceeding. No network is required by automated tests. Do not auto-commit; keep logical reviewable changes.
+
+| Step | Work | Acceptance |
+| --- | --- | --- |
+| 1 (complete) | investigation and design; persist guideline and project agreement | source/DB findings, measured baseline and plan presented; no runtime changes |
+| 2 | shared Python helpers and offline fixtures | existing CLI/selftests pass; before/after derived columns and fixture SQLite rows identical, including legacy oddities; no network/live ingest |
+| 3 | StatCan migrations/stages/CLI | fresh build from archive; second request 304/no changes; offline replay idempotent; revised historical value updated; corrupt ZIP/schema/regression/drop failures leave previous DB usable; source audit/status accurate |
+| 4 | matcher, seeds and benchmark publication | >=50 independently hand-labelled fixtures with positives, near misses and must-not-match; initially require 100% precision on labelled positive predictions and zero forbidden matches; explicit coverage report without minimum; deterministic/incremental rebuild and all hard rules tested |
+| 5 | read-only DAL and additive API | old fields/filters/sorts intact; missing optional DB works; generation/input mismatch suppressed; SQL filtering/facets/pagination work before LIMIT; same-/cross-province cases and atomic swaps tested; no N+1 |
+| 6 | durable jobs and dataset routes | concurrent clicks/processes start one worker; 304 repairs stale matcher when needed; failure/restart/orphan recovery works; rate/origin/token tests; old good data remains readable; client observes generation changes |
+| 7 | UI, prefs/cache, history, data panel | browse→benchmark filter→detail E2E; old saved prefs migration; cache invalidation after CLI and UI update; restored multi-page count/scroll; mobile/desktop and keyboard checks; honest labels/attribution |
+| 8 | final documentation and verification | README, ARCHITECTURE.md, MATCHING.md, config/scheduling examples, offline test commands, quality checks, fresh-clone rehearsal, metrics and limitations recorded |
+
+Testing tools planned: pytest + small committed ZIP/CSV/metadata fixtures (missing/flagged values, malformed inputs and revisions), Ruff formatting/lint and typed Python boundaries; lightweight TS test runner for parsing/query construction, comparison arithmetic, preferences/cache; lint/format tooling compatible with the installed Next.js; Playwright with prebuilt local fixtures if dependencies/browser binaries can be installed. Add only tests that protect behavior, safety or compatibility. Keep all test database writes in temporary directories.
+
+Required Python scenarios include every mass/volume/count conversion, decimal-comma/range rejection, geography mapping including X FSAs and city distinction, dimension conflicts, cut/fat/storage contradictions, alternative-size ambiguity, seed precedence/conflicts, positive benchmark denominator, ±3% boundaries, conditional/stale/quality exclusion, date-aware lookup, idempotency, rollback and single-flight crash recovery. TS/API tests cover validation/clamping, SQL injection-shaped inputs, facets under combined filters, unavailable sources, no stale mismatched snapshots, swaps/reconnection, pagination >200 and default preference migration. Refresh authorization must be exercised against spoofed Host/forwarding and cross-origin requests.
+
+Performance acceptance: repeat the same warm 20-request method on the same data/host and record before/after. Initial target p95 <100 ms and median no more than 2× baseline for ordinary list queries; separately report benchmark-filter/sort timings and SQL query plans. Investigate target misses before accepting. Run checks once per meaningful change; avoid redundant broad reruns after clean gates.
+
+Documentation remaining for implementation: README setup with Python dependency manifest and one-command fresh builds; extended additive API; dataset refresh/security/deployment constraints; cron example and external-writer integration limits; all configuration; StatCan attribution and third-party image notice. ARCHITECTURE.md will carry topology/data-flow/schema/key lifecycle; MATCHING.md will carry confidence/seed/golden-set maintenance. Wrong-match feedback storage and legacy parser corrections are explicit follow-ups.
+
+## 4. Working log
+
+- 2026-11-06: Completed Phases 1–2; preserved original guideline, added persistent working agreement, and documented design. Verified source table/cube, conditional 304, real DB shape/data limitations, reference processor/data, installed schedule, offline selftests/typecheck/build and HTTP/SQL baseline. Downloads and profiling scratch files stayed in temporary storage. Existing flyer source DB was opened read-only. No application implementation, database migration, ingest run, external cron edit, commit or deployment performed.
+- 2026-11-06: User authorized implementation. Completed Steps 2–8; final evidence follows. No commits, external cron changes or deployments were made.
+
+
+## 5. Implementation results (2026-11-06)
+
+Implemented shared units/config/DB/HTTP helpers, staged StatCan fetch/validation/normalization/publication with forward migrations, conservative matching and curated seeds, archived expired/removed decisions, source-aware read-only attachments, additive items/detail APIs, durable protected jobs, comparison filters/sort/badges/history/Data panel, preference/cache updates, pagination past 200, mobile focus containment, documentation and offline tests.
+
+### Phase evidence
+
+- Shared-code gate: before/after derived output compared for **all 12,896 stored items**, identical both immediately after extraction and after final changes. Existing 22/22 ingest selftests still pass. No live flyer ingest, source migration or reclassification was run.
+- Source gate: built `statscan.db` from the verified archive: **142,740 observations**, 110 products, 13 geographies, full history through 2026-09. Offline tests prove idempotence, revised historical upserts, retained run history, threshold failures, missing/quality flags, ZIP rejection, integrity and rollback. Real network refresh and a second replay both reported already up to date.
+- Matcher gate: **314/12,896 retained items matched (2.43%)**, 141 retained comparisons; **161/7,297 current items matched (2.21%)**, 73 current comparable (all confidence bands). There are 640 current food items passing strict quantity eligibility; 73 match (11.41%). These denominators are distinct and recorded in build provenance.
+- Golden set: **60 hand-labelled cases**, 25 positive predictions, **100% precision**, **41.67% fixture coverage**. Golden evaluation now runs as a publication gate when the fixture is present and is recorded in build metadata; this is not a population accuracy claim. Original ambiguity defects prompted additional slash-size, prepared-pasta and percentage-token regression cases.
+- API gate: eight offline TypeScript integration tests verify parsing/clamping (including finite offset bound), additive data, filters/facets before pagination, self-omitting category counts, explicit national fallback, preferences/reset, cache generation checks, missing optional sources, read-only connections, atomic replacement and suppression after source changes.
+- Job gate: Python tests include real detached workers sharing one job under a held publication lock, simulated crash recovery, lock release and failures preserving published data. A real local POST to refresh StatCan completed with **Already up to date in 0.97 seconds**. Body/origin/authorization/rate checks have offline coverage. A failed source refresh never alters the published source DB; post-publication matching failures report source and matcher outcomes separately.
+- UI gate: **five Playwright tests pass**, including browse/filter/detail/back at 390 and 1280 px, restored 96-item count, loading 240 items within the API cap, mobile Tab/Shift+Tab containment, background matching, external-update cache invalidation, and rejected origin/input cases. Mobile/desktop screenshots were produced and mobile layout visually inspected. No external data or network is used by tests.
+- Quality gate: **41 pytest cases, 8 TypeScript tests, 5 browser tests**, 22 legacy selftests; Ruff lint/format, ESLint, Prettier, TypeScript and production build pass. Chromium and development tools were installed once; checks themselves run offline. Fixture builders use isolated temporary DBs.
+
+### Performance and query plans
+
+Same local development server/data and 20 warm sequential curl requests, discarding one warm-up. Values include HTTP and serialization, not just SQLite:
+
+| Query | Baseline median / p95 | Final median / p95 |
+| --- | --- | --- |
+| default, limit 48 | 27.46 / 29.91 ms | **52.58 / 54.47 ms** |
+| produce, limit 48 | 16.69 / 17.90 ms | **46.53 / 47.86 ms** |
+| unit sort, mass, limit 48 | 27.55 / 29.49 ms | **49.64 / 50.36 ms** |
+| benchmark sort, limit 48 | not available | **47.28 / 48.44 ms** |
+| below-benchmark filter, limit 48 | not available | **47.78 / 49.93 ms** |
+
+Initial implementation repeated the benchmark join for counts/facets and measured 129–155 ms median on broad list/comparison queries. Profiling identified repeated indexed snapshot lookups. The final query materializes the validated current-items join once within a single read transaction, then derives pagination/counts/facets from that shared relation. EXPLAIN confirms `MATERIALIZE cur` and `SEARCH b USING INDEX comparisons_item_scope (flyer_item_id=? AND scope_code=?) LEFT-JOIN`; no per-tile query or full benchmark scan is used.
+
+All queries meet the <100 ms p95 target. Default and unit sorts also meet the 2× median target. Produce is 2.79× its smaller original baseline: the new comparison facet and freshness checks add fixed work even to an otherwise cheap category view. This was investigated and accepted against the absolute responsiveness target; further narrow-query optimization is a follow-up, not an unreported performance pass.
+
+### Final design adjustments and limits
+
+1. Automatic scoring uses exact required identity-token containment with hard qualifier/category/unit gates, 0.90 exact / 0.85 tentative evidence bands and a 0.10 winner margin. This replaces the proposed weighted score with a smaller precision-first rule set supported by fixtures. Low bands, ambiguous quantities, member/limit terms, stale/cautionary values and source mismatches never silently enter default savings views.
+2. The small product vocabulary is preloaded for deterministic category/unit candidate generation; FTS remains available for search. `latest_prices`/national fallback are indexed views rather than materialized tables. Raw archives are stored by SHA-256 as ZIPs containing both CSVs, avoiding a redundant extracted copy. Fetch Last-Modified is retained when available; replay without headers honestly leaves release date unknown.
+3. Source files are read-only to Node, with source generation plus per-row source IDs/content/date/unit/category/storage/confidence checks. Separate files cannot publish in one multi-file transaction; pending comparisons are suppressed. File replacement reconnects attachments without restarting Node.
+4. Publication locks are next to their generated DB files so different state directories cannot race writers. Enqueue locks/status remain in the shared state directory. POSIX worker locks release on process death; orphan jobs are detected by PID state rather than an arbitrary stale-lock timeout. A hung live worker still requires operator intervention; there is no automatic kill policy for a long-running matcher. Completed jobs/logs expire after seven days.
+5. Failure audits stay in the state directory/job logs rather than modifying the last-good source DB. Successful runs and source revisions live in source provenance; failure audit summaries are not copied into later source generations. The UI reports actionable bounded failure messages; detailed errors remain server-side.
+6. Local refresh requires a launcher that actually binds loopback. Next.js rewrites its internal request URL, so same-origin validation uses the request Host with strict loopback validation; it permits Next's own loopback forwarding value and rejects nonloopback forwarding/Forwarded headers. Remote use requires explicit token mode. Rate limiting is process-local; durable single-flight/publication locks are cross-process. Do not tunnel local mode.
+7. Turbopack attempted to trace the Python virtual-environment symlink when worker paths were built as compile-time project asset paths. The worker interpreter now resolves at runtime, defaults to the relative `.venv/bin/python` under the server working directory, and can be explicitly configured. Python/state files remain runtime deployment resources. Production build now passes.
+8. Strict quantities intentionally reduce coverage, especially bilingual offers, broad alternatives and ranges. The legacy parser's decimal-comma/range defects remain visible as legacy calculations but are excluded from benchmarks. Image-only terms are unavailable. Wrong-match reporting remains curated seed editing; an in-app write-back review mechanism is deferred as allowed by the guideline.
+9. Existing source ingest and external daily cron were not modified at runtime. The local ingest code now optionally invokes matching when StatCan is present, without changing flyer success semantics. The other checkout still needs explicit integration to use this hook.
+10. Formatting was standardized across application/TS files so the added format gate runs cleanly. No secret/environment values, generated databases, raw archives, worker logs or browser artifacts are tracked. No automatic commit or deployment was made.

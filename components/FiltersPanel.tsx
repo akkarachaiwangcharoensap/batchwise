@@ -5,6 +5,9 @@ import { STORAGE_OPTIONS } from "@/lib/categories";
 import type { ItemsResponse } from "@/lib/types";
 
 export interface FilterState {
+  benchmarkOnly: boolean;
+  comparisons: string[];
+  benchmarkHigh: boolean;
   categories: string[];
   storage: string[];
   merchants: string[];
@@ -19,49 +22,104 @@ interface Props {
   data: ItemsResponse | null;
   open: boolean;
   resultLabel: string;
-  onToggle: (key: "storage" | "merchant", current: string[], value: string) => void;
+  onToggle: (
+    key: "storage" | "merchant",
+    current: string[],
+    value: string,
+  ) => void;
   onSet: (patch: Record<string, string | null>) => void;
   onClose: () => void;
   onReset: () => void;
   canReset: boolean;
 }
 
-function Switch({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+function Switch({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
   return (
     <label className="switch-row">
       <span className="switch-row__text">
         <span>{label}</span>
         {hint ? <small>{hint}</small> : null}
       </span>
-      <input type="checkbox" role="switch" className="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
     </label>
   );
 }
 
 /** Secondary filters. A sidebar on wide screens; a bottom sheet on phones. */
 const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
-  { state, data, open, resultLabel, onToggle, onSet, onClose, onReset, canReset },
+  {
+    state,
+    data,
+    open,
+    resultLabel,
+    onToggle,
+    onSet,
+    onClose,
+    onReset,
+    canReset,
+  },
   ref,
 ) {
-  const storageCounts = new Map(data?.facets.storage.map((f) => [f.value, f.count]));
+  const storageCounts = new Map(
+    data?.facets.storage.map((f) => [f.value, f.count]),
+  );
   const merchants = data?.facets.merchants ?? [];
-  const extraMerchants = state.merchants.filter((m) => !merchants.some((f) => f.value === m));
+  const extraMerchants = state.merchants.filter(
+    (m) => !merchants.some((f) => f.value === m),
+  );
 
   return (
-    <aside ref={ref} className={`side${open ? " is-open" : ""}`} aria-label="Filters" tabIndex={-1}>
+    <aside
+      ref={ref}
+      className={`side${open ? " is-open" : ""}`}
+      role={open ? "dialog" : undefined}
+      aria-modal={open ? true : undefined}
+      aria-label="Filters"
+      tabIndex={-1}
+    >
       <div className="side__head">
         <h2>Filters</h2>
-        <button type="button" className="link-btn" onClick={onReset} disabled={!canReset}>Reset</button>
+        <button
+          type="button"
+          className="link-btn"
+          onClick={onReset}
+          disabled={!canReset}
+        >
+          Reset
+        </button>
       </div>
 
       <section className="group">
         <h3>Freshness</h3>
         <div className="pills">
           {STORAGE_OPTIONS.map((o) => (
-            <button key={o.key} type="button" className="pill" aria-pressed={state.storage.includes(o.key)}
-                    onClick={() => onToggle("storage", state.storage, o.key)}>
+            <button
+              key={o.key}
+              type="button"
+              className="pill"
+              aria-pressed={state.storage.includes(o.key)}
+              onClick={() => onToggle("storage", state.storage, o.key)}
+            >
               {o.label}
-              {data ? <span>{(storageCounts.get(o.key) ?? 0).toLocaleString()}</span> : null}
+              {data ? (
+                <span>{(storageCounts.get(o.key) ?? 0).toLocaleString()}</span>
+              ) : null}
             </button>
           ))}
         </div>
@@ -70,16 +128,35 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
       <section className="group">
         <h3>Stores</h3>
         <div className="pills">
-          {!data ? [0, 1, 2].map((i) => <span key={i} className="pill pill--skeleton skeleton" aria-hidden="true" />) : null}
+          {!data
+            ? [0, 1, 2].map((i) => (
+                <span
+                  key={i}
+                  className="pill pill--skeleton skeleton"
+                  aria-hidden="true"
+                />
+              ))
+            : null}
           {merchants.map((m) => (
-            <button key={m.value} type="button" className="pill" aria-pressed={state.merchants.includes(m.value)}
-                    onClick={() => onToggle("merchant", state.merchants, m.value)}>
+            <button
+              key={m.value}
+              type="button"
+              className="pill"
+              aria-pressed={state.merchants.includes(m.value)}
+              onClick={() => onToggle("merchant", state.merchants, m.value)}
+            >
               {m.value}
               <span>{m.count.toLocaleString()}</span>
             </button>
           ))}
           {extraMerchants.map((m) => (
-            <button key={m} type="button" className="pill" aria-pressed onClick={() => onToggle("merchant", state.merchants, m)}>
+            <button
+              key={m}
+              type="button"
+              className="pill"
+              aria-pressed
+              onClick={() => onToggle("merchant", state.merchants, m)}
+            >
               {m}
               <span>0</span>
             </button>
@@ -90,30 +167,104 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
       {data && data.meta.locations.length > 1 ? (
         <section className="group">
           <h3>Location</h3>
-          <select className="select" aria-label="Location" value={state.postal}
-                  onChange={(e) => onSet({ postal: e.target.value || null })}>
+          <select
+            className="select"
+            aria-label="Location"
+            value={state.postal}
+            onChange={(e) => onSet({ postal: e.target.value || null })}
+          >
             <option value="">All locations</option>
             {data.meta.locations.map((l) => (
-              <option key={l.postal_code} value={l.postal_code}>{l.postal_code}</option>
+              <option key={l.postal_code} value={l.postal_code}>
+                {l.postal_code}
+              </option>
             ))}
           </select>
         </section>
       ) : null}
 
       <section className="group">
-        <h3>Show only</h3>
-        <Switch label="Food" hint="Hides clothing, household and similar" checked={state.foodOnly}
-                onChange={(v) => onSet({ food: v ? null : "0" })} />
-        <Switch label="Confident categories" hint="Hides items we weren’t sure how to categorize"
-                checked={state.confidentOnly} onChange={(v) => onSet({ confident: v ? "1" : null })} />
-        <Switch label="Freshness stated in the flyer" hint="Hides items where we only assumed it’s fresh"
-                checked={state.strict} onChange={(v) => onSet({ strict: v ? "1" : null })} />
+        <h3>Compared to StatCan</h3>
+        <Switch
+          label="Has a benchmark"
+          checked={state.benchmarkOnly}
+          onChange={(v) => onSet({ benchmark: v ? "1" : null })}
+        />
+        <div className="pills">
+          {[
+            ["below_benchmark", "Below average"],
+            ["near_benchmark", "Near average"],
+            ["above_benchmark", "Above average"],
+            ["not_comparable", "Not comparable"],
+            ["no_benchmark", "No benchmark"],
+          ].map(([key, label]) => (
+            <button
+              type="button"
+              key={key}
+              className="pill"
+              aria-pressed={state.comparisons.includes(key)}
+              onClick={() =>
+                onSet({
+                  comparison:
+                    (state.comparisons.includes(key)
+                      ? state.comparisons.filter((v) => v !== key)
+                      : [...state.comparisons, key]
+                    ).join(",") || null,
+                })
+              }
+            >
+              {label}
+              <span>
+                {data?.facets.comparison
+                  ?.find((v) => v.value === key)
+                  ?.count.toLocaleString() ?? "0"}
+              </span>
+            </button>
+          ))}
+        </div>
+        <Switch
+          label="High-confidence comparisons only"
+          hint="In savings views, also excludes conditional, older or cautionary data"
+          checked={state.benchmarkHigh}
+          onChange={(v) => onSet({ benchmark_confidence: v ? null : "all" })}
+        />
       </section>
 
-      <p className="legend">Labels with a dashed outline are our best guess, not something the flyer says.</p>
+      <section className="group">
+        <h3>Show only</h3>
+        <Switch
+          label="Food"
+          hint="Hides clothing, household and similar"
+          checked={state.foodOnly}
+          onChange={(v) => onSet({ food: v ? null : "0" })}
+        />
+        <Switch
+          label="Confident categories"
+          hint="Hides items we weren’t sure how to categorize"
+          checked={state.confidentOnly}
+          onChange={(v) => onSet({ confident: v ? "1" : null })}
+        />
+        <Switch
+          label="Freshness stated in the flyer"
+          hint="Hides items where we only assumed it’s fresh"
+          checked={state.strict}
+          onChange={(v) => onSet({ strict: v ? "1" : null })}
+        />
+      </section>
+
+      <p className="legend">
+        Labels with a dashed outline are our best guess, not something the flyer
+        says.
+      </p>
 
       <div className="side__foot">
-        <button type="button" className="btn btn--primary btn--block" onClick={onClose}>{resultLabel}</button>
+        <button
+          type="button"
+          className="btn btn--primary btn--block"
+          onClick={onClose}
+        >
+          {resultLabel}
+        </button>
       </div>
     </aside>
   );

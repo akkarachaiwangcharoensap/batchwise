@@ -2,11 +2,25 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CATEGORIES, NON_FOOD, SORT_OPTIONS, STORAGE_OPTIONS, UNIT_OPTIONS, categoryLabel } from "@/lib/categories";
-import { cacheGet, cacheSet, getLimit, setLimit } from "@/lib/cache";
+import {
+  CATEGORIES,
+  NON_FOOD,
+  SORT_OPTIONS,
+  STORAGE_OPTIONS,
+  UNIT_OPTIONS,
+  categoryLabel,
+} from "@/lib/categories";
+import {
+  cacheGet,
+  cacheSet,
+  getLimit,
+  setLimit,
+  invalidateResults,
+} from "@/lib/cache";
 import { daysSince, formatDateTime } from "@/lib/format";
 import { clearPrefs, loadPrefs, savePrefs } from "@/lib/prefs";
-import type { ApiError, ItemsResponse } from "@/lib/types";
+import DataPanel, { DATA_CHANGED } from "./DataPanel";
+import type { ApiError, ItemsResponse, DatasetStatus } from "@/lib/types";
 import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
 
@@ -39,6 +53,9 @@ export default function FlyerBrowser() {
 
   // ---- filters live in the URL (shareable); they are also remembered between visits
   const state: FilterState = {
+    benchmarkOnly: searchParams.get("benchmark") === "1",
+    comparisons: csv(searchParams.get("comparison")),
+    benchmarkHigh: searchParams.get("benchmark_confidence") !== "all",
     categories: csv(searchParams.get("category")),
     storage: csv(searchParams.get("storage")),
     merchants: csv(searchParams.get("merchant")),
@@ -64,8 +81,15 @@ export default function FlyerBrowser() {
     [router, pathname, searchParams],
   );
 
-  const toggleCsv = (key: string, current: string[], value: string, extra: Record<string, string | null> = {}) => {
-    const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
+  const toggleCsv = (
+    key: string,
+    current: string[],
+    value: string,
+    extra: Record<string, string | null> = {},
+  ) => {
+    const next = current.includes(value)
+      ? current.filter((v) => v !== value)
+      : [...current, value];
     setParams({ [key]: next.join(",") || null, ...extra });
   };
 
@@ -104,7 +128,12 @@ export default function FlyerBrowser() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (e.key === "/" && tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") {
+      if (
+        e.key === "/" &&
+        tag !== "INPUT" &&
+        tag !== "SELECT" &&
+        tag !== "TEXTAREA"
+      ) {
         e.preventDefault();
         searchRef.current?.focus();
       }
@@ -114,8 +143,14 @@ export default function FlyerBrowser() {
   }, []);
 
   // ---- data: show cached results at once, refresh behind them
-  const [more, setMore] = useState<{ key: string | null; limit: number }>({ key: null, limit: PAGE });
-  const limit = more.key === filterKey ? more.limit : (typeof window !== "undefined" ? getLimit(filterKey) : null) ?? PAGE;
+  const [more, setMore] = useState<{ key: string | null; limit: number }>({
+    key: null,
+    limit: PAGE,
+  });
+  const limit =
+    more.key === filterKey
+      ? more.limit
+      : ((typeof window !== "undefined" ? getLimit(filterKey) : null) ?? PAGE);
   const apiQuery = useMemo(() => {
     const p = new URLSearchParams(filterKey);
     p.set("limit", String(limit));
@@ -123,12 +158,37 @@ export default function FlyerBrowser() {
   }, [filterKey, limit]);
 
   const [data, setData] = useState<ItemsResponse | null>(() =>
-    typeof window !== "undefined" && filterKey !== "" ? cacheGet(apiQuery) : null,
+    typeof window !== "undefined" && filterKey !== ""
+      ? cacheGet(apiQuery)
+      : null,
   );
-  const [shownKey, setShownKey] = useState<string | null>(() => (data ? apiQuery : null));
+  const [shownKey, setShownKey] = useState<string | null>(() =>
+    data ? apiQuery : null,
+  );
   const [error, setError] = useState<ApiError | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const revalidate = () => {
+      invalidateResults();
+      setData((old) =>
+        old
+          ? {
+              ...old,
+              items: old.items.map((item) => ({ ...item, benchmark: null })),
+            }
+          : old,
+      );
+      setRevision((n) => n + 1);
+    };
+    window.addEventListener(DATA_CHANGED, revalidate);
+    window.addEventListener("focus", revalidate);
+    return () => {
+      window.removeEventListener(DATA_CHANGED, revalidate);
+      window.removeEventListener("focus", revalidate);
+    };
+  }, []);
 
   useEffect(() => {
     if (restoring) return;
@@ -141,12 +201,42 @@ export default function FlyerBrowser() {
     }
     setLoading(true);
     setRefreshFailed(false);
-    fetch(`/api/items?${apiQuery}`, { signal: ac.signal, cache: "no-store" })
-      .then(async (r) => {
-        const body = await r.json();
-        if (!r.ok) throw body;
-        return body as ItemsResponse;
-      })
+    (async () => {
+      const statusResponse = await fetch("/api/datasets", {
+        signal: ac.signal,
+        cache: "no-store",
+      });
+      const status = statusResponse.ok
+        ? ((await statusResponse.json()) as DatasetStatus)
+        : null;
+      if (status) {
+        const verified = cacheGet(apiQuery, status.datasets.generation);
+        if (verified) setData(verified);
+      }
+      let result: ItemsResponse | null = null;
+      // Keep each API request within the existing 200-item cap while restoring all loaded pages.
+      for (let offset = 0; offset < limit; offset += 200) {
+        const params = new URLSearchParams(filterKey);
+        params.set("limit", String(Math.min(200, limit - offset)));
+        params.set("offset", String(offset));
+        const response = await fetch(`/api/items?${params}`, {
+          signal: ac.signal,
+          cache: "no-store",
+        });
+        const body = (await response.json()) as ItemsResponse & ApiError;
+        if (!response.ok) throw body;
+        if (
+          result &&
+          result.meta.datasets?.generation !== body.meta.datasets?.generation
+        )
+          throw { error: "Data changed while loading. Retry this view." };
+        result = result
+          ? { ...body, items: [...result.items, ...body.items] }
+          : body;
+        if (result.items.length >= body.total) break;
+      }
+      return result!;
+    })()
       .then((body) => {
         cacheSet(apiQuery, body);
         setData(body);
@@ -156,52 +246,158 @@ export default function FlyerBrowser() {
       .catch((e) => {
         if ((e as Error)?.name === "AbortError") return;
         if (cached) setRefreshFailed(true);
-        else setError({ error: (e as ApiError)?.error ?? "Couldn’t load flyer items.", hint: (e as ApiError)?.hint });
+        else
+          setError({
+            error: (e as ApiError)?.error ?? "Couldn’t load flyer items.",
+            hint: (e as ApiError)?.hint,
+          });
       })
       .finally(() => {
         if (!ac.signal.aborted) setLoading(false);
       });
     return () => ac.abort();
-  }, [apiQuery, restoring]);
+  }, [apiQuery, restoring, revision, filterKey, limit]);
 
   // ---- phone filter sheet
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!sheetOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheetOpen(false);
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSheetOpen(false);
+      if (e.key !== "Tab" || !sheetRef.current) return;
+      const controls = Array.from(
+        sheetRef.current.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), input, select, a[href], [tabindex='0']",
+        ),
+      ).filter((el) => el.getClientRects().length > 0);
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (
+        e.shiftKey &&
+        (document.activeElement === first ||
+          document.activeElement === sheetRef.current)
+      ) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first?.focus();
+      }
+    };
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     sheetRef.current?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
+      previousFocus?.focus();
     };
   }, [sheetOpen]);
 
   // ---- derived
-  const categoryCounts = new Map(data?.facets.categories.map((f) => [f.value, f.count]));
-  const visibleCategories = CATEGORIES.filter((c) => (categoryCounts.get(c.key) ?? 0) > 0 || state.categories.includes(c.key));
-  const allCount = data ? data.facets.categories.reduce((n, f) => n + f.count, 0) : 0;
+  const categoryCounts = new Map(
+    data?.facets.categories.map((f) => [f.value, f.count]),
+  );
+  const visibleCategories = CATEGORIES.filter(
+    (c) =>
+      (categoryCounts.get(c.key) ?? 0) > 0 || state.categories.includes(c.key),
+  );
+  const allCount = data
+    ? data.facets.categories.reduce((n, f) => n + f.count, 0)
+    : 0;
   const run = data?.meta.lastRun ?? null;
   const stale = run ? daysSince(run.finished_at) >= 8 : false;
   const problem = !!run && run.status !== "ok";
   const dimmed = loading && shownKey !== apiQuery;
 
   const activeChips: { id: string; label: string; remove: () => void }[] = [
-    ...state.categories.map((c) => ({ id: `c-${c}`, label: categoryLabel(c), remove: () => toggleCsv("category", state.categories, c) })),
+    ...(state.benchmarkOnly
+      ? [
+          {
+            id: "benchmark",
+            label: "Has benchmark",
+            remove: () => setParams({ benchmark: null }),
+          },
+        ]
+      : []),
+    ...state.comparisons.map((c) => ({
+      id: `benchmark-${c}`,
+      label: c.replaceAll("_", " "),
+      remove: () =>
+        setParams({
+          comparison:
+            state.comparisons.filter((v) => v !== c).join(",") || null,
+        }),
+    })),
+    ...(!state.benchmarkHigh
+      ? [
+          {
+            id: "benchmark-low",
+            label: "Including tentative comparisons",
+            remove: () => setParams({ benchmark_confidence: null }),
+          },
+        ]
+      : []),
+    ...state.categories.map((c) => ({
+      id: `c-${c}`,
+      label: categoryLabel(c),
+      remove: () => toggleCsv("category", state.categories, c),
+    })),
     ...state.storage.map((s) => ({
-      id: `s-${s}`, label: STORAGE_OPTIONS.find((o) => o.key === s)?.label ?? s,
+      id: `s-${s}`,
+      label: STORAGE_OPTIONS.find((o) => o.key === s)?.label ?? s,
       remove: () => toggleCsv("storage", state.storage, s),
     })),
-    ...state.merchants.map((m) => ({ id: `m-${m}`, label: m, remove: () => toggleCsv("merchant", state.merchants, m) })),
-    ...(q ? [{ id: "q", label: `“${q}”`, remove: () => setParams({ q: null }) }] : []),
-    ...(state.postal ? [{ id: "p", label: state.postal, remove: () => setParams({ postal: null }) }] : []),
-    ...(state.confidentOnly ? [{ id: "conf", label: "Confident categories", remove: () => setParams({ confident: null }) }] : []),
-    ...(state.strict ? [{ id: "strict", label: "Freshness stated", remove: () => setParams({ strict: null }) }] : []),
-    ...(!state.foodOnly ? [{ id: "nf", label: "Including non-food", remove: () => setParams({ food: null }) }] : []),
+    ...state.merchants.map((m) => ({
+      id: `m-${m}`,
+      label: m,
+      remove: () => toggleCsv("merchant", state.merchants, m),
+    })),
+    ...(q
+      ? [{ id: "q", label: `“${q}”`, remove: () => setParams({ q: null }) }]
+      : []),
+    ...(state.postal
+      ? [
+          {
+            id: "p",
+            label: state.postal,
+            remove: () => setParams({ postal: null }),
+          },
+        ]
+      : []),
+    ...(state.confidentOnly
+      ? [
+          {
+            id: "conf",
+            label: "Confident categories",
+            remove: () => setParams({ confident: null }),
+          },
+        ]
+      : []),
+    ...(state.strict
+      ? [
+          {
+            id: "strict",
+            label: "Freshness stated",
+            remove: () => setParams({ strict: null }),
+          },
+        ]
+      : []),
+    ...(!state.foodOnly
+      ? [
+          {
+            id: "nf",
+            label: "Including non-food",
+            remove: () => setParams({ food: null }),
+          },
+        ]
+      : []),
   ];
-  const secondaryCount = activeChips.filter((c) => !c.id.startsWith("c-") && c.id !== "q").length;
+  const secondaryCount = activeChips.filter(
+    (c) => !c.id.startsWith("c-") && c.id !== "q",
+  ).length;
   const hasFilters = activeChips.length > 0 || sort !== "name";
   const resetAll = () => {
     clearPrefs();
@@ -215,19 +411,51 @@ export default function FlyerBrowser() {
           <span className="nav__brand">Flyers</span>
           <label className="nav__search">
             <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-              <circle cx="6.5" cy="6.5" r="4.75" fill="none" stroke="currentColor" strokeWidth="1.5" />
-              <path d="m10.2 10.2 4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <circle
+                cx="6.5"
+                cy="6.5"
+                r="4.75"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              />
+              <path
+                d="m10.2 10.2 4 4"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
             </svg>
             <span className="sr-only">Search products</span>
-            <input ref={searchRef} type="search" placeholder="Search products" value={qText}
-                   onChange={(e) => setQText(e.target.value)} />
-            {!qText ? <kbd className="nav__kbd" aria-hidden="true">/</kbd> : null}
+            <input
+              ref={searchRef}
+              type="search"
+              placeholder="Search products"
+              value={qText}
+              onChange={(e) => setQText(e.target.value)}
+            />
+            {!qText ? (
+              <kbd className="nav__kbd" aria-hidden="true">
+                /
+              </kbd>
+            ) : null}
           </label>
-          <button type="button" className="nav__filters" onClick={() => setSheetOpen(true)} aria-haspopup="dialog">
-            Filters{secondaryCount ? <span className="badge">{secondaryCount}</span> : null}
+          <button
+            type="button"
+            className="nav__filters"
+            onClick={() => setSheetOpen(true)}
+            aria-haspopup="dialog"
+          >
+            Filters
+            {secondaryCount ? (
+              <span className="badge">{secondaryCount}</span>
+            ) : null}
           </button>
         </div>
-        <div className={`progress${loading ? " is-on" : ""}`} aria-hidden="true" />
+        <div
+          className={`progress${loading ? " is-on" : ""}`}
+          aria-hidden="true"
+        />
       </header>
 
       <div className="page">
@@ -236,8 +464,12 @@ export default function FlyerBrowser() {
           <p>
             {run
               ? `Updated ${formatDateTime(run.finished_at)} from ${run.flyers_fetched} flyer${run.flyers_fetched === 1 ? "" : "s"}.`
-              : data ? "No update has been recorded yet." : " "}
-            {data ? ` ${data.meta.totalCurrentItems.toLocaleString()} items are valid right now.` : ""}
+              : data
+                ? "No update has been recorded yet."
+                : " "}
+            {data
+              ? ` ${data.meta.totalCurrentItems.toLocaleString()} items are valid right now.`
+              : ""}
           </p>
           {stale || problem ? (
             <p className="notice" role="status">
@@ -249,13 +481,31 @@ export default function FlyerBrowser() {
         </section>
 
         <nav className="rail" aria-label="Categories">
-          <button type="button" className="chip" aria-pressed={state.categories.length === 0}
-                  onClick={() => setParams({ category: null })}>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={state.categories.length === 0}
+            onClick={() => setParams({ category: null })}
+          >
             All{data ? <span>{allCount.toLocaleString()}</span> : null}
           </button>
           {visibleCategories.map((c) => (
-            <button key={c.key} type="button" className="chip" aria-pressed={state.categories.includes(c.key)}
-                    onClick={() => toggleCsv("category", state.categories, c.key, NON_FOOD.includes(c.key) && state.foodOnly ? { food: "0" } : {})}>
+            <button
+              key={c.key}
+              type="button"
+              className="chip"
+              aria-pressed={state.categories.includes(c.key)}
+              onClick={() =>
+                toggleCsv(
+                  "category",
+                  state.categories,
+                  c.key,
+                  NON_FOOD.includes(c.key) && state.foodOnly
+                    ? { food: "0" }
+                    : {},
+                )
+              }
+            >
               {c.label}
               <span>{(categoryCounts.get(c.key) ?? 0).toLocaleString()}</span>
             </button>
@@ -263,13 +513,23 @@ export default function FlyerBrowser() {
         </nav>
 
         <div className="layout">
-          {sheetOpen ? <div className="scrim" onClick={() => setSheetOpen(false)} aria-hidden="true" /> : null}
+          {sheetOpen ? (
+            <div
+              className="scrim"
+              onClick={() => setSheetOpen(false)}
+              aria-hidden="true"
+            />
+          ) : null}
           <FiltersPanel
             ref={sheetRef}
             state={state}
             data={data}
             open={sheetOpen}
-            resultLabel={data ? `Show ${data.total.toLocaleString()} ${data.total === 1 ? "item" : "items"}` : "Done"}
+            resultLabel={
+              data
+                ? `Show ${data.total.toLocaleString()} ${data.total === 1 ? "item" : "items"}`
+                : "Done"
+            }
             onToggle={(key, current, value) => toggleCsv(key, current, value)}
             onSet={setParams}
             onClose={() => setSheetOpen(false)}
@@ -282,7 +542,8 @@ export default function FlyerBrowser() {
               <p className="count" aria-live="polite">
                 {data ? (
                   <>
-                    <strong>{data.total.toLocaleString()}</strong> {data.total === 1 ? "item" : "items"}
+                    <strong>{data.total.toLocaleString()}</strong>{" "}
+                    {data.total === 1 ? "item" : "items"}
                   </>
                 ) : (
                   " "
@@ -290,8 +551,20 @@ export default function FlyerBrowser() {
               </p>
               <label className="sort">
                 <span>Sort by</span>
-                <select className="select" value={sort} onChange={(e) => setParams({ sort: e.target.value === "name" ? null : e.target.value })}>
-                  {SORT_OPTIONS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                <select
+                  className="select"
+                  value={sort}
+                  onChange={(e) =>
+                    setParams({
+                      sort: e.target.value === "name" ? null : e.target.value,
+                    })
+                  }
+                >
+                  {SORT_OPTIONS.map((s) => (
+                    <option key={s.key} value={s.key}>
+                      {s.label}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -300,67 +573,121 @@ export default function FlyerBrowser() {
               <div className="unitbar">
                 <div className="seg" role="group" aria-label="Unit to compare">
                   {UNIT_OPTIONS.map((u) => (
-                    <button key={u.key} type="button" aria-pressed={unit === u.key}
-                            onClick={() => setParams({ unit: u.key === "per_100g" ? null : u.key })}>
+                    <button
+                      key={u.key}
+                      type="button"
+                      aria-pressed={unit === u.key}
+                      onClick={() =>
+                        setParams({ unit: u.key === "per_100g" ? null : u.key })
+                      }
+                    >
                       {u.label}
                     </button>
                   ))}
                 </div>
-                <p>Only items priced in the same unit can be compared fairly.</p>
+                <p>
+                  Only items priced in the same unit can be compared fairly.
+                </p>
               </div>
             ) : null}
 
             {activeChips.length ? (
               <div className="active" aria-label="Active filters">
                 {activeChips.map((c) => (
-                  <button key={c.id} type="button" className="active__chip" onClick={c.remove} aria-label={`Remove filter ${c.label}`}>
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="active__chip"
+                    onClick={c.remove}
+                    aria-label={`Remove filter ${c.label}`}
+                  >
                     {c.label}
-                    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-                      <path d="m1.5 1.5 7 7m0-7-7 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    <svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="m1.5 1.5 7 7m0-7-7 7"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                      />
                     </svg>
                   </button>
                 ))}
-                <button type="button" className="link-btn" onClick={resetAll}>Clear all</button>
+                <button type="button" className="link-btn" onClick={resetAll}>
+                  Clear all
+                </button>
               </div>
             ) : null}
 
-            {refreshFailed ? <p className="notice" role="status">Couldn’t refresh just now. Showing the last results we loaded.</p> : null}
+            {refreshFailed ? (
+              <p className="notice" role="status">
+                Couldn’t refresh just now. Showing the last results we loaded.
+              </p>
+            ) : null}
 
             {error ? (
               <div className="state" role="alert">
                 <h2>Can’t show flyer items</h2>
                 <p>{error.error}</p>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setRevision((n) => n + 1)}
+                >
+                  Retry
+                </button>
                 {error.hint ? <p>{error.hint}</p> : null}
               </div>
             ) : !data || restoring ? (
               <SkeletonGrid />
             ) : data.total === 0 ? (
               <div className="state">
-                <h2>{data.meta.totalCurrentItems === 0 ? "No flyer data yet" : "Nothing matches these filters"}</h2>
+                <h2>
+                  {data.meta.totalCurrentItems === 0
+                    ? "No flyer data yet"
+                    : "Nothing matches these filters"}
+                </h2>
                 <p>
                   {data.meta.totalCurrentItems === 0
                     ? "No flyer is valid right now. Run flyer_ingest.py to fetch this week’s flyers."
                     : "Try removing a filter or searching for something else."}
                 </p>
-                {hasFilters ? <button type="button" className="btn" onClick={resetAll}>Clear all filters</button> : null}
+                {hasFilters ? (
+                  <button type="button" className="btn" onClick={resetAll}>
+                    Clear all filters
+                  </button>
+                ) : null}
               </div>
             ) : (
               <>
                 <ul className={`grid${dimmed ? " is-dimmed" : ""}`}>
                   {data.items.map((it) => (
-                    <li key={it.item_id}><ItemTile item={it} /></li>
+                    <li key={it.item_id}>
+                      <ItemTile item={it} postal={state.postal} />
+                    </li>
                   ))}
                 </ul>
                 {data.items.length < data.total ? (
                   <div className="more">
-                    <button type="button" className="btn" onClick={() => {
-                      const next = limit + PAGE;
-                      setLimit(filterKey, next);
-                      setMore({ key: filterKey, limit: next });
-                    }}>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        const next = limit + PAGE;
+                        setLimit(filterKey, next);
+                        setMore({ key: filterKey, limit: next });
+                      }}
+                    >
                       Show {Math.min(PAGE, data.total - data.items.length)} more
                     </button>
-                    <p>Showing {data.items.length.toLocaleString()} of {data.total.toLocaleString()}</p>
+                    <p>
+                      Showing {data.items.length.toLocaleString()} of{" "}
+                      {data.total.toLocaleString()}
+                    </p>
                   </div>
                 ) : null}
               </>
@@ -368,9 +695,11 @@ export default function FlyerBrowser() {
           </main>
         </div>
 
+        <DataPanel />
         <footer className="foot">
-          Prices, dates and images come from the flyers. Categories, freshness and unit prices are worked out by this
-          app and marked when they are guesses.
+          Prices, dates and images come from the flyers. Categories, freshness
+          and unit prices are worked out by this app and marked when they are
+          guesses.
         </footer>
       </div>
     </>

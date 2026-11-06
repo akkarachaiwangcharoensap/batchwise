@@ -4,7 +4,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Flyer items", template: "%s · Flyers" },
-  description: "Browse this week's grocery flyer items and filter them by category.",
+  description:
+    "Browse this week's grocery flyer items and filter them by category.",
 };
 
 export const viewport: Viewport = {
@@ -12,7 +13,11 @@ export const viewport: Viewport = {
   colorScheme: "light",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="en">
       <body>{children}</body>

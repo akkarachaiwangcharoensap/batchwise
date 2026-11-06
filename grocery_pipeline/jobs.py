@@ -1,0 +1,165 @@
+"""Durable background jobs with process-held dataset locks and atomic status files."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import uuid
+from typing import Callable
+from datetime import datetime, timedelta, timezone
+from grocery_pipeline.common.config import Config
+from grocery_pipeline.common.db import atomic_json, lock, now, read_json
+
+DATASETS = {"statscan", "matcher", "flyers"}
+
+
+def alive(pid: int | None) -> bool:
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+def enqueue(config: Config, dataset: str, force: bool = False) -> dict:
+    if dataset not in DATASETS:
+        raise ValueError("Unknown dataset")
+    config.state.mkdir(parents=True, exist_ok=True)
+    with lock(config.state / f"{dataset}.enqueue.lock"):
+        active = read_json(config.state / f"{dataset}.active.json", {})
+        if active:
+            job = read_json(config.state / "jobs" / (active["id"] + ".json"), {})
+            if job.get("status") in ["queued", "running"] and alive(job.get("pid")):
+                return job
+            if job.get("status") in ["queued", "running"]:
+                job.update(
+                    status="failed",
+                    stage="failed",
+                    message="Worker stopped unexpectedly. Retry this dataset.",
+                    finished_at=now(),
+                )
+                atomic_json(config.state / "jobs" / (job["id"] + ".json"), job)
+        identifier = str(uuid.uuid4())
+        job = {
+            "id": identifier,
+            "dataset": dataset,
+            "force": force,
+            "status": "queued",
+            "stage": "queued",
+            "started_at": now(),
+            "message": "Queued",
+        }
+        path = config.state / "jobs" / (identifier + ".json")
+        atomic_json(path, job)
+        log_path = config.state / "jobs" / (identifier + ".log")
+        with log_path.open("ab") as log:
+            child = subprocess.Popen(
+                [sys.executable, "-m", "grocery_pipeline", "worker", "--job-id", identifier],
+                stdout=log,
+                stderr=log,
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+                env={
+                    **os.environ,
+                    "FLYER_DB": str(config.flyer),
+                    "STATSCAN_DB": str(config.statscan),
+                    "BENCHMARK_DB": str(config.benchmark),
+                    "PIPELINE_STATE_DIR": str(config.state),
+                    "PIPELINE_RAW_DIR": str(config.raw),
+                    "BENCHMARK_SEEDS": str(config.seeds),
+                    "STATSCAN_SOURCE_URL": config.source,
+                    "NEAR_BENCHMARK_PCT": str(config.near),
+                    "BENCHMARK_MAX_AGE_DAYS": str(config.max_age),
+                    "BENCHMARK_RETENTION_DAYS": str(config.retention),
+                    "STATSCAN_MAX_ROW_DROP": str(config.max_drop),
+                    "STATSCAN_MAX_MALFORMED": str(config.malformed),
+                },
+            )
+        job["pid"] = child.pid
+        atomic_json(path, job)
+        atomic_json(config.state / f"{dataset}.active.json", {"id": identifier})
+        return job
+
+
+def execute(
+    config: Config,
+    dataset: str,
+    force: bool = False,
+    replay: Path | None = None,
+    progress: Callable[[str], None] = lambda _: None,
+) -> dict:
+    from grocery_pipeline.statscan.load import refresh
+    from grocery_pipeline.matcher.persist import rebuild
+
+    if dataset == "matcher":
+        with lock(Path(str(config.benchmark) + ".lock")):
+            return rebuild(config, progress)
+    if dataset == "statscan":
+        with lock(Path(str(config.statscan) + ".lock")):
+            result = refresh(config, force, replay, progress)
+            if config.flyer.exists():
+                try:
+                    matching = execute(config, "matcher", progress=progress)
+                    result["matching"] = matching
+                except Exception as error:
+                    result["matching_error"] = str(error)
+                    result["message"] += "; source is live but matching failed: " + str(error)
+            return result
+    if dataset == "flyers":
+        if os.environ.get("FLYER_REFRESH_ENABLED") != "1" or not os.environ.get("FLYER_LOCATIONS"):
+            raise ValueError(
+                "Flyer refresh requires FLYER_REFRESH_ENABLED=1 and server-owned FLYER_LOCATIONS"
+            )
+        progress("downloading")
+        result = subprocess.run(
+            [sys.executable, "flyer_ingest.py", "--db", str(config.flyer)], check=False, timeout=1800
+        )
+        if result.returncode not in [0, 1]:
+            raise ValueError(f"Flyer ingest exited {result.returncode}; check worker log")
+        return {"message": "Flyers refreshed", "matching": execute(config, "matcher", progress=progress)}
+    raise ValueError("Unknown dataset")
+
+
+def worker(config: Config, identifier: str) -> dict:
+    uuid.UUID(identifier)
+    path = config.state / "jobs" / (identifier + ".json")
+    # Enqueue holds this lock until it has persisted the child's PID.
+    initial = read_json(path)
+    if not initial:
+        raise ValueError("Job does not exist")
+    with lock(config.state / f"{initial['dataset']}.enqueue.lock"):
+        job = read_json(path)
+
+    def update(stage: str) -> None:
+        job.update(stage=stage, status="running", heartbeat_at=now(), message=stage.capitalize())
+        atomic_json(path, job)
+        print(__import__("json").dumps({"job": identifier, "stage": stage, "at": now()}), flush=True)
+
+    try:
+        update("checking")
+        result = execute(config, job["dataset"], job.get("force", False), progress=update)
+        job.update(
+            status="failed" if result.get("matching_error") else "done",
+            stage="failed" if result.get("matching_error") else "done",
+            result=result,
+            message=result["message"],
+            finished_at=now(),
+        )
+    except Exception as error:
+        job.update(status="failed", stage="failed", message=str(error), finished_at=now())
+    atomic_json(path, job)
+    # Completed jobs/logs have bounded retention; active jobs are never pruned.
+    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    for old in (config.state / "jobs").glob("*.json"):
+        record = read_json(old, {})
+        if (
+            record.get("status") in ["done", "failed"]
+            and datetime.fromisoformat(record["finished_at"]) < cutoff
+        ):
+            old.unlink(missing_ok=True)
+            old.with_suffix(".log").unlink(missing_ok=True)
+    return job

@@ -1,18 +1,37 @@
 import type { FlyerItem } from "./types";
 
-const dayFmt = new Intl.DateTimeFormat("en-CA", { weekday: "short", month: "short", day: "numeric" });
-const shortDayFmt = new Intl.DateTimeFormat("en-CA", { month: "short", day: "numeric" });
-const dateTimeFmt = new Intl.DateTimeFormat("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const dayFmt = new Intl.DateTimeFormat("en-CA", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+});
+const shortDayFmt = new Intl.DateTimeFormat("en-CA", {
+  month: "short",
+  day: "numeric",
+});
+const dateTimeFmt = new Intl.DateTimeFormat("en-CA", {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 
-export const formatDay = (iso: string | null) => (iso ? dayFmt.format(new Date(iso)) : null);
-export const formatShortDay = (iso: string | null) => (iso ? shortDayFmt.format(new Date(iso)) : null);
-export const formatDateTime = (iso: string) => dateTimeFmt.format(new Date(iso));
+export const formatDay = (iso: string | null) =>
+  iso ? dayFmt.format(new Date(iso)) : null;
+export const formatShortDay = (iso: string | null) =>
+  iso ? shortDayFmt.format(new Date(iso)) : null;
+export const formatDateTime = (iso: string) =>
+  dateTimeFmt.format(new Date(iso));
 
 export function daysSince(iso: string): number {
   return Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
 }
 
-const UNIT_TEXT: Record<string, string> = { per_100g: "per 100 g", per_100ml: "per 100 mL", per_each: "each" };
+const UNIT_TEXT: Record<string, string> = {
+  per_100g: "per 100 g",
+  per_100ml: "per 100 mL",
+  per_each: "each",
+};
 
 export function unitPriceText(item: FlyerItem): string | null {
   if (item.calc_unit_price == null || !item.calc_unit) return null;
@@ -22,7 +41,10 @@ export function unitPriceText(item: FlyerItem): string | null {
 }
 
 /** How we describe freshness. Anything we only guessed says so in words. */
-export function storageLabel(item: FlyerItem): { text: string; certain: boolean } {
+export function storageLabel(item: FlyerItem): {
+  text: string;
+  certain: boolean;
+} {
   const basis = item.storage_basis;
   switch (item.storage) {
     case "frozen":
@@ -30,7 +52,9 @@ export function storageLabel(item: FlyerItem): { text: string; certain: boolean 
         ? { text: "Frozen (from product type)", certain: false }
         : { text: "Frozen", certain: true };
     case "fresh":
-      return basis === "assumed" ? { text: "Fresh (assumed)", certain: false } : { text: "Fresh", certain: true };
+      return basis === "assumed"
+        ? { text: "Fresh (assumed)", certain: false }
+        : { text: "Fresh", certain: true };
     case "shelf_stable":
       return { text: "Shelf-stable", certain: false };
     default:
@@ -47,13 +71,17 @@ export const BASIS_TEXT: Record<string, string> = {
 
 export const money = (n: number) => `$${n.toFixed(2)}`;
 
-export function thumbSrc(item: Pick<FlyerItem, "cutout_image_url" | "image_url">): string | null {
+export function thumbSrc(
+  item: Pick<FlyerItem, "cutout_image_url" | "image_url">,
+): string | null {
   return item.cutout_image_url || item.image_url || null;
 }
 
 /** Savings are plain arithmetic on the two prices the flyer gives; nothing is estimated. */
 export function savings(item: FlyerItem): number | null {
-  return item.original_price != null && item.price != null && item.original_price > item.price
+  return item.original_price != null &&
+    item.price != null &&
+    item.original_price > item.price
     ? item.original_price - item.price
     : null;
 }

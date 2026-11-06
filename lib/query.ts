@@ -1,9 +1,24 @@
+import {
+  comparisonSql,
+  decodeBenchmark,
+  datasetMeta,
+  COMPARISON_STATUSES,
+} from "./benchmark";
 import { getDb } from "./db";
-import { NON_FOOD, categoryOrder, SORT_OPTIONS, STORAGE_OPTIONS, UNIT_OPTIONS } from "./categories";
+import {
+  NON_FOOD,
+  categoryOrder,
+  SORT_OPTIONS,
+  STORAGE_OPTIONS,
+  UNIT_OPTIONS,
+} from "./categories";
 import { coreTokens, jaccard } from "./similar";
 import type { Facet, FlyerItem, ItemDetail, ItemsResponse } from "./types";
 
 export interface Filters {
+  benchmarkOnly: boolean;
+  comparisons: string[];
+  benchmarkHigh: boolean;
   categories: string[];
   storage: string[];
   merchants: string[];
@@ -19,7 +34,11 @@ export interface Filters {
 }
 
 const csv = (v: string | null) =>
-  (v ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 30);
+  (v ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 30);
 
 export function parseFilters(sp: URLSearchParams): Filters {
   const sortKeys = SORT_OPTIONS.map((s) => s.key);
@@ -29,6 +48,11 @@ export function parseFilters(sp: URLSearchParams): Filters {
   const unit = sp.get("unit") ?? "per_100g";
   const postal = (sp.get("postal") ?? "").replace(/\s/g, "").toUpperCase();
   return {
+    benchmarkOnly: sp.get("benchmark") === "1",
+    comparisons: csv(sp.get("comparison")).filter((v) =>
+      (COMPARISON_STATUSES as readonly string[]).includes(v),
+    ),
+    benchmarkHigh: sp.get("benchmark_confidence") !== "all",
     categories: csv(sp.get("category")).filter((c) => /^[a-z_]+$/.test(c)),
     storage: csv(sp.get("storage")).filter((s) => storageKeys.includes(s)),
     merchants: csv(sp.get("merchant")),
@@ -39,8 +63,14 @@ export function parseFilters(sp: URLSearchParams): Filters {
     postal: /^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(postal) ? postal : "",
     sort: sortKeys.includes(sort) ? sort : "name",
     unit: unitKeys.includes(unit) ? unit : "per_100g",
-    limit: Math.min(Math.max(parseInt(sp.get("limit") ?? "60", 10) || 60, 1), 200),
-    offset: Math.max(parseInt(sp.get("offset") ?? "0", 10) || 0, 0),
+    limit: Math.min(
+      Math.max(parseInt(sp.get("limit") ?? "60", 10) || 60, 1),
+      200,
+    ),
+    offset: Math.min(
+      1_000_000_000,
+      Math.max(parseInt(sp.get("offset") ?? "0", 10) || 0, 0),
+    ),
   };
 }
 
@@ -55,21 +85,29 @@ const COLS = `i.id AS item_id, m.name AS merchant, f.id AS flyer_id, f.name AS f
 const FROM = `FROM items i JOIN flyers f ON f.id = i.flyer_id JOIN merchants m ON m.id = f.merchant_id`;
 const IS_CURRENT = `(COALESCE(i.valid_from, f.valid_from) IS NULL OR COALESCE(i.valid_from, f.valid_from) <= datetime('now'))
   AND (COALESCE(i.valid_to, f.valid_to) IS NULL OR COALESCE(i.valid_to, f.valid_to) >= datetime('now'))`;
-const CURRENT_CTE = `WITH cur AS (SELECT ${COLS} ${FROM} WHERE ${IS_CURRENT})`;
+function currentCte(postal = ""): string {
+  const b = comparisonSql(postal);
+  return `WITH cur AS (SELECT ${COLS}, ${b.cols} ${FROM} ${b.join} WHERE ${IS_CURRENT})`;
+}
 
-type Part = "categories" | "storage" | "merchants";
+type Part = "categories" | "storage" | "merchants" | "comparison";
 
 /** WHERE clause for the filters; `omit` leaves one facet's own filter out so its counts stay useful. */
-function buildWhere(f: Filters, omit?: Part): { sql: string; params: (string | number)[] } {
+function buildWhere(
+  f: Filters,
+  omit?: Part,
+): { sql: string; params: (string | number)[] } {
   const clauses: string[] = [];
   const params: (string | number)[] = [];
   const inList = (col: string, vals: string[]) => {
     clauses.push(`${col} IN (${vals.map(() => "?").join(",")})`);
     params.push(...vals);
   };
-  if (omit !== "categories" && f.categories.length) inList("category", f.categories);
+  if (omit !== "categories" && f.categories.length)
+    inList("category", f.categories);
   if (omit !== "storage" && f.storage.length) inList("storage", f.storage);
-  if (omit !== "merchants" && f.merchants.length) inList("merchant", f.merchants);
+  if (omit !== "merchants" && f.merchants.length)
+    inList("merchant", f.merchants);
   if (f.q) {
     const like = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`;
     clauses.push("(name LIKE ? ESCAPE '\\' OR brand LIKE ? ESCAPE '\\')");
@@ -80,21 +118,43 @@ function buildWhere(f: Filters, omit?: Part): { sql: string; params: (string | n
     params.push(...NON_FOOD);
   }
   if (f.confidentOnly) clauses.push("category_confidence IN ('high','medium')");
-  if (f.statedStorageOnly) clauses.push("NOT (storage = 'fresh' AND storage_basis = 'assumed')");
+  if (f.statedStorageOnly)
+    clauses.push("NOT (storage = 'fresh' AND storage_basis = 'assumed')");
   if (f.postal) {
     clauses.push(
       `flyer_id IN (SELECT fl.flyer_id FROM flyer_locations fl JOIN locations l ON l.id = fl.location_id WHERE l.postal_code = ?)`,
     );
     params.push(f.postal);
   }
+  if (f.benchmarkOnly)
+    clauses.push(
+      "benchmark_json IS NOT NULL AND json_extract(benchmark_json,'$.product_id') IS NOT NULL",
+    );
+  if (omit !== "comparison" && f.comparisons.length)
+    inList("benchmark_status", f.comparisons);
+  if (
+    (f.sort === "benchmark" ||
+      f.comparisons.some((v) =>
+        ["below_benchmark", "near_benchmark", "above_benchmark"].includes(v),
+      )) &&
+    f.benchmarkHigh
+  )
+    clauses.push(
+      "(benchmark_status IN ('no_benchmark','not_comparable') OR benchmark_safe = 1)",
+    );
+  if (f.sort === "benchmark") clauses.push("benchmark_difference IS NOT NULL");
   if (f.sort === "unit") {
     clauses.push("calc_unit = ? AND calc_unit_price IS NOT NULL");
     params.push(f.unit);
   }
-  return { sql: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", params };
+  return {
+    sql: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "",
+    params,
+  };
 }
 
 const ORDER: Record<string, string> = {
+  benchmark: "benchmark_difference ASC, name COLLATE NOCASE ASC",
   name: "name COLLATE NOCASE ASC, merchant COLLATE NOCASE ASC",
   store: "merchant COLLATE NOCASE ASC, name COLLATE NOCASE ASC",
   price: "price IS NULL, price ASC, name COLLATE NOCASE ASC",
@@ -103,60 +163,129 @@ const ORDER: Record<string, string> = {
 
 const toIso = (s: string | null) => (s ? `${s.replace(" ", "T")}Z` : null);
 
-export function runQuery(f: Filters): ItemsResponse {
+function queryInTransaction(f: Filters): ItemsResponse {
   const db = getDb();
+  const CURRENT_CTE = currentCte(f.postal);
 
   const main = buildWhere(f);
-  const total = (db.prepare(`${CURRENT_CTE} SELECT COUNT(*) AS n FROM cur ${main.sql}`).get(...main.params) as { n: number }).n;
-  const rows = db
-    .prepare(`${CURRENT_CTE} SELECT * FROM cur ${main.sql} ORDER BY ${ORDER[f.sort]} LIMIT ? OFFSET ?`)
-    .all(...main.params, f.limit, f.offset) as (FlyerItem & { flyer_id: number })[];
-  const items = rows.map((r) => ({ ...r, valid_from: toIso(r.valid_from), valid_to: toIso(r.valid_to) }));
-
-  const facet = (col: string, omit: Part): Facet[] => {
-    const w = buildWhere(f, omit);
-    return db
-      .prepare(`${CURRENT_CTE} SELECT ${col} AS value, COUNT(*) AS count FROM cur ${w.sql} GROUP BY ${col}`)
-      .all(...w.params) as Facet[];
+  const columns = db
+    .prepare(`${CURRENT_CTE} SELECT * FROM cur LIMIT 0`)
+    .columns()
+    .map((c) => c.name);
+  const object = columns.map((name) => `'${name}', "${name}"`).join(",");
+  const facets: [string, Part][] = [
+    ["category", "categories"],
+    ["merchant", "merchants"],
+    ["storage", "storage"],
+    ["benchmark_status", "comparison"],
+  ];
+  const facetQueries = facets.map(([col, omit]) => {
+    const where = buildWhere(f, omit);
+    return {
+      sql: `(SELECT json_group_array(json_object('value',value,'count',count)) FROM (SELECT ${col} AS value,COUNT(*) AS count FROM cur ${where.sql} GROUP BY ${col})) AS ${omit}`,
+      params: where.params,
+    };
+  });
+  // Share the validated source join across counts and all four facets. Repeating that join
+  // separately scans the large comparison snapshot once per facet and dominates list latency.
+  const sql = `${CURRENT_CTE.replace("cur AS (", "cur AS MATERIALIZED (")},
+    filtered AS (SELECT * FROM cur ${main.sql}),
+    paged AS (SELECT * FROM filtered ORDER BY ${ORDER[f.sort]}, item_id ASC LIMIT ? OFFSET ?)
+    SELECT (SELECT COUNT(*) FROM filtered) AS total,
+      (SELECT COUNT(*) FROM cur) AS total_current,
+      (SELECT json_group_array(json_object(${object})) FROM paged) AS items,
+      ${facetQueries.map((q) => q.sql).join(",")}`;
+  const result = db
+    .prepare(sql)
+    .get(
+      ...main.params,
+      f.limit,
+      f.offset,
+      ...facetQueries.flatMap((q) => q.params),
+    ) as {
+    total: number;
+    total_current: number;
+    items: string;
+    categories: string;
+    merchants: string;
+    storage: string;
+    comparison: string;
   };
-  const categories = facet("category", "categories").sort((a, b) => categoryOrder(a.value) - categoryOrder(b.value));
-  const merchants = facet("merchant", "merchants").sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
-  const storage = facet("storage", "storage");
-
-  const totalCurrentItems = (db.prepare(`${CURRENT_CTE} SELECT COUNT(*) AS n FROM cur`).get() as { n: number }).n;
+  const total = result.total;
+  const items = (JSON.parse(result.items) as FlyerItem[]).map((r) =>
+    decodeBenchmark({
+      ...r,
+      valid_from: toIso(r.valid_from),
+      valid_to: toIso(r.valid_to),
+    }),
+  );
+  const categories = (JSON.parse(result.categories) as Facet[]).sort(
+    (a, b) => categoryOrder(a.value) - categoryOrder(b.value),
+  );
+  const merchants = (JSON.parse(result.merchants) as Facet[]).sort(
+    (a, b) => b.count - a.count || a.value.localeCompare(b.value),
+  );
+  const storage = JSON.parse(result.storage) as Facet[];
+  const comparison = JSON.parse(result.comparison) as Facet[];
+  const totalCurrentItems = result.total_current;
   const locations = db
-    .prepare("SELECT postal_code, region_slug FROM locations ORDER BY postal_code")
+    .prepare(
+      "SELECT postal_code, region_slug FROM locations ORDER BY postal_code",
+    )
     .all() as { postal_code: string; region_slug: string | null }[];
   const run = db
     .prepare(
       "SELECT finished_at, status, flyers_fetched, error_count FROM fetch_runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1",
     )
-    .get() as { finished_at: string; status: string; flyers_fetched: number; error_count: number } | undefined;
+    .get() as
+    | {
+        finished_at: string;
+        status: string;
+        flyers_fetched: number;
+        error_count: number;
+      }
+    | undefined;
 
   return {
     items,
     total,
-    facets: { categories, merchants, storage },
+    facets: {
+      categories,
+      merchants,
+      storage,
+      comparison,
+    },
     meta: {
+      datasets: datasetMeta(),
       totalCurrentItems,
       locations,
-      lastRun: run ? { ...run, finished_at: toIso(run.finished_at) as string } : null,
+      lastRun: run
+        ? { ...run, finished_at: toIso(run.finished_at) as string }
+        : null,
     },
   };
 }
 
-function withIsoDates<T extends { valid_from: string | null; valid_to: string | null }>(r: T): T {
+function withIsoDates<
+  T extends { valid_from: string | null; valid_to: string | null },
+>(r: T): T {
   return { ...r, valid_from: toIso(r.valid_from), valid_to: toIso(r.valid_to) };
 }
 
 /** One item by id, whether or not its flyer is still valid. */
-export function getItem(id: number): ItemDetail | null {
+export function getItem(id: number, postal = ""): ItemDetail | null {
   const db = getDb();
+  const b = comparisonSql(postal);
   const row = db
-    .prepare(`SELECT ${COLS}, CASE WHEN ${IS_CURRENT} THEN 1 ELSE 0 END AS is_current ${FROM} WHERE i.id = ?`)
-    .get(id) as (Omit<ItemDetail, "is_current"> & { is_current: number }) | undefined;
+    .prepare(
+      `SELECT ${COLS}, ${b.cols}, CASE WHEN ${IS_CURRENT} THEN 1 ELSE 0 END AS is_current ${FROM} ${b.join} WHERE i.id = ?`,
+    )
+    .get(id) as
+    (Omit<ItemDetail, "is_current"> & { is_current: number }) | undefined;
   if (!row) return null;
-  return withIsoDates({ ...row, is_current: row.is_current === 1 });
+  return decodeBenchmark(
+    withIsoDates({ ...row, is_current: row.is_current === 1 }),
+  );
 }
 
 /**
@@ -167,19 +296,34 @@ export function findSimilar(item: ItemDetail, max = 10): FlyerItem[] {
   const mine = coreTokens(item.name);
   if (!mine.length) return [];
   const db = getDb();
+  const CURRENT_CTE = currentCte();
   const probes = [...mine].sort((a, b) => b.length - a.length).slice(0, 3);
   const likes = probes.map(() => "name LIKE ? ESCAPE '\\'").join(" OR ");
   const rows = db
     .prepare(
       `${CURRENT_CTE} SELECT * FROM cur WHERE item_id != ? AND storage = ? AND category = ? AND (${likes}) LIMIT 400`,
     )
-    .all(item.item_id, item.storage, item.category, ...probes.map((t) => `%${t.replace(/[\\%_]/g, "\\$&")}%`)) as FlyerItem[];
+    .all(
+      item.item_id,
+      item.storage,
+      item.category,
+      ...probes.map((t) => `%${t.replace(/[\\%_]/g, "\\$&")}%`),
+    ) as FlyerItem[];
 
   const mineSet = new Set(mine);
   return rows
     .filter((r) => jaccard(mineSet, new Set(coreTokens(r.name))) >= 0.6)
     .filter((r) => !item.calc_unit || r.calc_unit === item.calc_unit)
-    .sort((a, b) => (a.calc_unit_price ?? Infinity) - (b.calc_unit_price ?? Infinity) || a.price! - b.price!)
+    .sort(
+      (a, b) =>
+        (a.calc_unit_price ?? Infinity) - (b.calc_unit_price ?? Infinity) ||
+        a.price! - b.price!,
+    )
     .slice(0, max)
-    .map(withIsoDates);
+    .map(withIsoDates)
+    .map(decodeBenchmark);
+}
+
+export function runQuery(f: Filters): ItemsResponse {
+  return getDb().transaction(() => queryInTransaction(f))();
 }

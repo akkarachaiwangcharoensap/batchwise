@@ -1,4 +1,5 @@
 export interface FlyerItem {
+  benchmark?: Benchmark | null;
   item_id: number;
   merchant: string;
   flyer_name: string | null;
@@ -39,8 +40,14 @@ export interface Facet {
 export interface ItemsResponse {
   items: FlyerItem[];
   total: number;
-  facets: { categories: Facet[]; merchants: Facet[]; storage: Facet[] };
+  facets: {
+    categories: Facet[];
+    merchants: Facet[];
+    storage: Facet[];
+    comparison?: Facet[];
+  };
   meta: {
+    datasets?: DatasetMeta;
     totalCurrentItems: number;
     locations: { postal_code: string; region_slug: string | null }[];
     lastRun: {
@@ -61,4 +68,82 @@ export interface ItemDetail extends FlyerItem {
   flyer_id: number;
   /** false once the flyer's valid dates have passed */
   is_current: boolean;
+}
+
+export interface Benchmark {
+  product_id: string | null;
+  product_name: string | null;
+  method: string;
+  score: number;
+  confidence: "high" | "low" | "none";
+  tokens: string[];
+  explanation: string;
+  unit: string | null;
+  flyer_price: number | null;
+  benchmark_price: number | null;
+  source_price: number | null;
+  source_unit: string | null;
+  basis: string | null;
+  geography: string | null;
+  geography_id: string | null;
+  requested_scope: string;
+  fallback: boolean;
+  reference_month: string | null;
+  difference: number | null;
+  percent_difference: number | null;
+  status:
+    | "below_benchmark"
+    | "near_benchmark"
+    | "above_benchmark"
+    | "not_comparable"
+    | "no_benchmark";
+  reason: string;
+  conditional: boolean;
+  stale: boolean;
+  quality_flags: string[];
+  generation: string;
+}
+export interface DatasetMeta {
+  generation: string;
+  statscan: {
+    finished_at: string;
+    release_date: string | null;
+    latest_month: string;
+    rows_read: number;
+    generation_id: string;
+  } | null;
+  matcher: {
+    generation_id: string;
+    finished_at: string;
+    rows_read: number;
+    matched: number;
+    comparable: number;
+    coverage: number;
+    ready: boolean;
+  } | null;
+}
+export interface DatasetStatus {
+  registry: {
+    id: string;
+    label: string;
+    source: string | null;
+    cadence: string;
+    lastSuccess: string | null;
+    nextSuggested: string | null;
+    status: string;
+  }[];
+  datasets: DatasetMeta;
+  flyers: { finished_at: string | null; status: string; rows: number } | null;
+  refresh: { enabled: boolean; mode: string; reason: string; flyers: boolean };
+  jobs: Job[];
+  lastCheck: { checked_at: string } | null;
+}
+export interface Job {
+  id: string;
+  dataset: string;
+  status: "queued" | "running" | "done" | "failed";
+  stage: string;
+  message: string;
+  started_at: string;
+  finished_at?: string;
 }

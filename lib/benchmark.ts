@@ -1,0 +1,151 @@
+import {
+  benchmarkReady,
+  currentBuild,
+  flyerSignature,
+  getDb,
+  hasDataset,
+} from "./db";
+import type { Benchmark, DatasetMeta } from "./types";
+export const COMPARISON_STATUSES = [
+  "below_benchmark",
+  "near_benchmark",
+  "above_benchmark",
+  "not_comparable",
+  "no_benchmark",
+] as const;
+export const STATUS_LABELS: Record<string, string> = {
+  below_benchmark: "Below average",
+  near_benchmark: "Near average",
+  above_benchmark: "Above average",
+  not_comparable: "Not comparable",
+  no_benchmark: "No benchmark",
+};
+export function province(postal: string): string {
+  const p = postal.replace(/\s/g, "").toUpperCase();
+  if (p.startsWith("X"))
+    return (
+      (
+        {
+          X0A: "NU",
+          X0B: "NU",
+          X0C: "NU",
+          X0E: "NT",
+          X0G: "NT",
+          X1A: "NT",
+        } as Record<string, string>
+      )[p.slice(0, 3)] ?? "CA"
+    );
+  return (
+    (
+      {
+        A: "NL",
+        B: "NS",
+        C: "PE",
+        E: "NB",
+        G: "QC",
+        H: "QC",
+        J: "QC",
+        K: "ON",
+        L: "ON",
+        M: "ON",
+        N: "ON",
+        P: "ON",
+        R: "MB",
+        S: "SK",
+        T: "AB",
+        V: "BC",
+        Y: "YT",
+      } as Record<string, string>
+    )[p[0]] ?? "CA"
+  );
+}
+export function comparisonSql(postal: string): { cols: string; join: string } {
+  if (!benchmarkReady())
+    return {
+      cols: "NULL AS benchmark_json, 'no_benchmark' AS benchmark_status, 'none' AS benchmark_confidence, NULL AS benchmark_difference, 0 AS benchmark_safe",
+      join: "",
+    };
+  const normalizedPostal = postal.replace(/\s/g, "").toUpperCase();
+  const scope = /^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(normalizedPostal)
+    ? province(normalizedPostal)
+    : "DEFAULT";
+  return {
+    cols: "b.payload AS benchmark_json, COALESCE(b.status,'no_benchmark') AS benchmark_status, b.confidence AS benchmark_confidence, b.percent_difference AS benchmark_difference, b.safe_savings AS benchmark_safe",
+    join: `LEFT JOIN benchmark.comparisons b ON b.flyer_item_id=i.id AND b.scope_code='${scope}' AND b.content_hash IS i.content_hash AND b.calc_unit IS i.calc_unit AND b.calc_unit_price IS i.calc_unit_price AND b.category=i.category AND b.storage=i.storage AND b.category_confidence IS i.category_confidence AND b.source_flyer_id=f.source_flyer_id AND b.source_item_id=i.source_item_id AND b.effective_from IS COALESCE(i.valid_from,f.valid_from) AND b.effective_to IS COALESCE(i.valid_to,f.valid_to)`,
+  };
+}
+export function decodeBenchmark<T>(
+  row: T,
+): T & { benchmark: Benchmark | null } {
+  const data = row as T & {
+    benchmark_json?: string | null;
+    benchmark_status?: string;
+    benchmark_confidence?: string;
+    benchmark_difference?: number;
+    benchmark_safe?: number;
+  };
+  const {
+    benchmark_json,
+    benchmark_status: _status,
+    benchmark_confidence: _confidence,
+    benchmark_difference: _difference,
+    benchmark_safe: _safe,
+    ...rest
+  } = data;
+  return {
+    ...rest,
+    benchmark: benchmark_json
+      ? (JSON.parse(benchmark_json) as Benchmark)
+      : null,
+  } as T & { benchmark: Benchmark | null };
+}
+export function datasetMeta(): DatasetMeta {
+  const build = currentBuild();
+  const ready = benchmarkReady();
+  const source = hasDataset("statscan")
+    ? (getDb()
+        .prepare(
+          "SELECT finished_at,release_date,latest_month,rows_read,generation_id FROM statscan.ingest_runs ORDER BY id DESC LIMIT 1",
+        )
+        .get() as DatasetMeta["statscan"])
+    : null;
+  return {
+    generation: `${flyerSignature()}:${source?.generation_id ?? "missing"}:${build?.generation_id ?? "missing"}:${ready}`,
+    statscan: source,
+    matcher: build ? { ...build, ready } : null,
+  };
+}
+export interface HistoryPoint {
+  month: string;
+  value: number | null;
+  unit: string;
+  flags: string;
+}
+export function benchmarkExtras(benchmark: Benchmark | null): {
+  history: HistoryPoint[];
+  geographies: { name: string; month: string; value: number | null }[];
+} {
+  if (!benchmark?.product_id || !hasDataset("statscan"))
+    return { history: [], geographies: [] };
+  const db = getDb();
+  return {
+    history: db
+      .prepare(
+        `SELECT p.ref_month AS month,p.canonical_price AS value,pr.canonical_unit AS unit,p.status||p.symbol AS flags FROM statscan.prices p JOIN statscan.products pr USING(product_id) WHERE p.product_id=? AND p.geography_id=? AND p.ref_month<=? ORDER BY p.ref_month DESC LIMIT 12`,
+      )
+      .all(
+        benchmark.product_id,
+        benchmark.geography_id ?? "",
+        benchmark.reference_month ?? "",
+      ) as HistoryPoint[],
+    geographies: db
+      .prepare(
+        `SELECT g.original_label AS name,p.ref_month AS month,p.canonical_price AS value FROM statscan.latest_prices p JOIN statscan.geographies g USING(geography_id) WHERE p.product_id=? ORDER BY g.original_label`,
+      )
+      .all(benchmark.product_id) as {
+      name: string;
+      month: string;
+      value: number | null;
+    }[],
+  };
+}

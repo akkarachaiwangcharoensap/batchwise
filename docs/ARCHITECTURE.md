@@ -1,0 +1,42 @@
+# Benchmark architecture
+
+The existing flyer pipeline owns `flyers.db`. StatCan owns `statscan.db`. The matcher owns `benchmark.db`. Independent files isolate writer locks, refresh schedules and failures; a combined database would couple them. Node opens all sources read-only through `lib/db.ts`. It detects inode replacement and reconnects the connection and attachments together.
+
+```mermaid
+flowchart LR
+  Flipp --> Flyer[flyer_ingest.py]
+  Flyer --> F[(flyers.db)]
+  StatCan[StatCan CSV ZIP] --> Pipeline[fetch / validate / normalize / load]
+  Pipeline --> S[(statscan.db)]
+  F --> Matcher
+  S --> Matcher
+  Seeds[Tracked aliases / overrides] --> Matcher
+  Matcher --> B[(benchmark.db)]
+  F --> DAL[Read-only data access]
+  S --> DAL
+  B --> DAL
+  DAL --> API[Next.js API and item page]
+  API --> Browser
+  Browser --> Jobs[Protected refresh routes]
+  Jobs --> Worker[Detached Python worker]
+  Worker --> Pipeline
+  Worker --> Matcher
+```
+
+StatCan schema migrations describe products (source dimension member IDs and quantities), geography members, complete monthly observations with original values/flags/series identifiers, and successful ingest runs. `latest_prices` and `national_fallback` are indexed lookup views; source observations and monthly history are retained. FTS5 is built when available; indexed text is the fallback. Actual comparisons preload the small product vocabulary and use deterministic token sets instead of issuing one FTS query per flyer item. The candidate generation is bounded by category and unit.
+
+The derived schema stores versioned matches and explanation, one comparison per item/scope, curated seed snapshots, and build provenance. Denormalized comparison JSON accompanies indexed status/confidence/percentage fields. List queries use one LEFT JOIN before filtering, facets, sorting and pagination; they do not open a connection or run a lookup per tile. Detail uses bounded queries for history and other geographies.
+
+A benchmark key hashes source flyer ID, source item ID and flyer validity window. Numeric item IDs only accelerate joins within a verified source generation. Inputs include item content/derived values, location context, StatCan generation, settings and seed checksum. Unchanged matches are reused; comparison snapshots are regenerated. Expired source items remain eligible for a bounded 90 days. Removed items move to archived_matches with their explanation and comparison payloads, retained for up to 90 days after expiry or first observed disappearance. Original overrides remain in the tracked seed regardless of rebuilds.
+
+StatCan publishes a staged copy using forward migrations, a transaction, integrity/foreign-key checks, closed DELETE-mode files and a same-filesystem atomic rename. One previous generation remains as `.previous`. A corrupt download or failed build leaves the published file untouched. Source downloads are bounded, checksummed, CRC-validated and restricted to expected ZIP members. Successful runs remain in the source DB; failed attempts are recorded separately in the state directory so the previous good DB stays unchanged.
+
+The flyer DB remains in its existing WAL mode and uses existing upserts. Source reads are pinned to transactions; the matcher checks source identity again before publication. A source change invalidates old benchmark generations. There is no claim of multi-file atomicity across SQLite attachments: source generation checks and per-row content/date/unit/category/storage joins prevent stale comparisons. A concurrent source change aborts a matcher build with an actionable rerun error. SQLite attach limits are not a concern for these two optional attachments.
+
+The client cache uses a new response namespace and withholds cached benchmark values until freshness is checked. Status polling, focus revalidation and successful jobs expose generation changes; in-memory and session caches are invalidated while loaded counts/preferences remain. Existing filters/sort/search and scroll restoration remain URL/browser based. Requests beyond 200 loaded items are split into offset pages without increasing the API cap.
+
+The public dataset registry in `lib/datasets/registry.ts` declares names, sources, refresh actions and suggested check intervals; status derives last-success/next-check timestamps from provenance. Dataset jobs use atomic JSON records and OS `flock`, shared between CLI and UI processes. Enqueue returns immediately, identical concurrent active requests attach to one job, and workers survive Node restarts. Process death releases locks; orphan jobs are detected and retryable. Logs and completed job records are retained for seven days. There is no network requirement for matching. Refresh endpoints accept only fixed dataset names and a boolean force, and spawn Python without a shell or user paths.
+
+Local refresh requires the provided launcher to bind the process to loopback. Behind a proxy or for remote access use explicit token mode. Do not expose the loopback service through a tunnel/reverse proxy while treating its refresh capability as local-only. This project requires a persistent writable disk and a Python executable; workers do not run on a stateless serverless host.
+
+To add a dataset, give it a source-owned DB and migrations, validation/publication stage, registry/status/action entry, fixtures, source attribution, and generation-aware DAL integration. Cross-dataset derivations belong in benchmark storage, never in a source DB. File boundaries are hidden in the DAL and could be consolidated later if ownership requirements change.

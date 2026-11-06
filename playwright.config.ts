@@ -1,0 +1,21 @@
+import { defineConfig } from "@playwright/test";
+export default defineConfig({
+  testDir: "./tests/e2e",
+  fullyParallel: false,
+  workers: 1,
+  timeout: 30000,
+  use: { baseURL: "http://127.0.0.1:3101", browserName: "chromium" },
+  webServer: {
+    command:
+      ".venv/bin/python -m tests.setup_fixture /tmp/flyer-web-e2e && npm run dev:local -- --port 3101",
+    url: "http://127.0.0.1:3101",
+    reuseExistingServer: false,
+    timeout: 120000,
+    env: {
+      FLYER_DB: "/tmp/flyer-web-e2e/flyers.db",
+      STATSCAN_DB: "/tmp/flyer-web-e2e/statscan.db",
+      BENCHMARK_DB: "/tmp/flyer-web-e2e/benchmark.db",
+      PIPELINE_STATE_DIR: "/tmp/flyer-web-e2e/state",
+    },
+  },
+});

@@ -1,0 +1,25 @@
+# Matching and comparison
+
+The matcher favors precision over coverage. It considers food items with high/medium existing category confidence and compatible canonical units. Unknown categories and non-food products remain unmatched. Every decision has an explanation.
+
+Tokens preserve decisive qualifiers, including meat cut/species, fat percentage, organic/lactose-free, and frozen/canned state. Brand fields and a short maintained private-label list are removed. StatCan identity tokens must all be present, categories and unit dimensions must agree, and restrictive modifiers must agree. Equal token identities score 0.90 (high); additional nonspecific tokens score 0.85 (tentative low). A winner needs a 0.10 margin; ambiguous ties remain unmatched. Milk 1/2/4 L series require the exact package size. Canned/prepared pasta evidence disqualifies the dry/fresh pasta benchmark. This intentionally simpler scoring replaces the plan's proposed weighted score; it is deterministic, inspectable and covered by hand-labelled cases. Scores are evidence bands, not calibrated probabilities.
+
+Curated overrides always decide identity last, but cannot override numeric safety checks. In `data/curated/overrides.json`, aliases map an inflected token to its canonical token. `overrides` entries contain exactly one selector (`item_key`, `source_item_id`, or exact case-insensitive `name`), `kind` (`force_match` or `force_no_match`), a nonempty `reason`, and `product_id` for force-match. Product IDs are strings from the StatCan product dimension. Duplicate selectors (case-insensitive for names) and unknown product IDs fail the build. Specific item keys take precedence over source item IDs, which take precedence over names. Seed changes invalidate matches; seeds survive all DB rebuilds.
+
+Example:
+
+```json
+{"kind":"force_no_match","source_item_id":"123456","reason":"Offer combines several unrelated products"}
+```
+
+Run `python -m grocery_pipeline match` after editing seeds. Inspect `python -m grocery_pipeline status`, the item page explanation, and `matches` / `comparisons` in a read-only SQLite client. There is no write-back wrong-match button yet; corrections are reviewed edits to the tracked seed.
+
+Price bases are dollars per 100 g, per 100 mL, or each. Shared legacy conversion factors are preserved (lb=453.592 g, oz=28.3495 g, explicit fl oz=29.5735 mL); 1 kg and 1 L prices divide by ten, a dozen divides by twelve, and an explicit package divides by its canonical quantity. Bare ounce means mass, never an inferred fluid ounce. No density or mass-to-count conversion is assumed. StatCan's UOM is Dollars; quantities are extracted from the product label, not UOM.
+
+Decimal-comma quantities, ranges, slash-separated sizes and alternative-product offers are rejected for numeric comparison. The original flyer calculations remain visible with their original labels; the benchmark section explains why unsafe calculations were excluded. No explicit package/count/per-unit evidence means not comparable. Multi-buy arithmetic retains the existing calculation and conditional labeling. Detected member terms/limits/multi-buy conditions, stale observations and cautionary quality flags are excluded from default savings views. Undetected image-only conditions remain a limitation.
+
+Comparison status is fixed: below/near/above benchmark, not comparable, or no benchmark. Signed percentage is `(flyer - benchmark) / benchmark * 100`; near is inclusive ±3%, configurable. Source averages are not regular-only prices: StatCan includes sales and promotions. Differences are calculations, not claims of guaranteed savings or the best available deal.
+
+An explicit postal filter selects province; otherwise a single province shared by flyer locations wins, with Canada for ambiguity. Unsupported territorial aggregates fall back nationally; Whitehorse and Yellowknife remain city observations in detail. Province-to-national fallback uses the same reference month. History contains monthly observations; missing periods are gaps. Product composition can change, so this is not a pure inflation chart. Month selection never postdates flyer start; latest applicable release month is used, and values older than 120 days are flagged.
+
+The 60 hand-labelled cases in `tests/fixtures/golden.json` include positives and must-not-match examples. Add real near misses with independently reviewed expected IDs, preserving failures as regression cases. Run `python -m pytest -s tests/test_pipeline.py::test_golden_precision`; its precision is correct predictions divided by positive predictions, and coverage is predictions divided by all cases. Neither is a population accuracy estimate. A second test suite protects unsafe quantities and override safety. Report production coverage separately, and never lower thresholds merely to increase it.
