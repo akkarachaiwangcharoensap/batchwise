@@ -47,6 +47,7 @@ export interface ItemsResponse {
     comparison?: Facet[];
   };
   meta: {
+    benchmarksVerified?: boolean;
     datasets?: DatasetMeta;
     totalCurrentItems: number;
     locations: { postal_code: string; region_slug: string | null }[];
@@ -71,6 +72,8 @@ export interface ItemDetail extends FlyerItem {
 }
 
 export interface Benchmark {
+  unit_quantity?: number | null;
+  match_kind?: "exact" | "approximate";
   product_id: string | null;
   product_name: string | null;
   method: string;
@@ -146,4 +149,35 @@ export interface Job {
   message: string;
   started_at: string;
   finished_at?: string;
+}
+
+export interface BenchmarkProduct {
+  product_id: string;
+  display_name: string;
+  original_label: string;
+  canonical_unit: string | null;
+  unit_quantity: number | null;
+  source_unit: string | null;
+  category: string;
+}
+export interface BenchmarkLookup {
+  history: { month: string; value: number | null; flags: string }[];
+  products: BenchmarkProduct[];
+  generation: string;
+  selected: BenchmarkProduct | null;
+  observation: {
+    value: number;
+    canonical_price: number;
+    ref_month: string;
+    geography: string;
+    geography_id: string;
+    status: string;
+    symbol: string;
+    province_code: string;
+  } | null;
+  scope: string;
+  stale: boolean;
+  conditional: boolean;
+  safeStoredQuantity: boolean;
+  reason: string | null;
 }

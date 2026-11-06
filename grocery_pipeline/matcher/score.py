@@ -100,7 +100,9 @@ def choose(item: dict, products: list[dict], seed: dict) -> dict:
     options = []
     if item.get("category") not in NON_FOOD and item.get("category_confidence") in ["high", "medium"]:
         for product in products:
-            if product["category"] != item["category"] or product["canonical_unit"] != item.get("calc_unit"):
+            if product["category"] != item["category"] or (
+                item.get("calc_unit") and product["canonical_unit"] != item["calc_unit"]
+            ):
                 continue
             if product["display_name"] == "Dry or fresh pasta" and re.search(
                 r"chef boyardee|canned|ready|microwave", item.get("name") or "", re.I

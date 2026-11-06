@@ -395,3 +395,44 @@ def test_real_workers_share_one_job_and_publish(config):
             break
         time.sleep(0.05)
     assert result["status"] == "done", result
+
+
+def test_chicken_breast_category_mapping_without_quantity():
+    product = {
+        "product_id": "8",
+        "display_name": "Chicken breasts",
+        "category": "meat",
+        "canonical_unit": "per_100g",
+        "unit_quantity": 10,
+    }
+    item = {
+        "name": "Bone-in, Skin-on Split Chicken Breast",
+        "category": "meat",
+        "category_confidence": "high",
+        "storage": "fresh",
+        "calc_unit": None,
+        "calc_unit_price": None,
+    }
+    result = choose(item, [product], {})
+    assert result["product_id"] == "8"
+    assert result["confidence"] == "low" and result["score"] == 0.85
+
+
+@pytest.mark.parametrize("post", ["lb", "/lb", "per lb", "lbs"])
+def test_per_pound_price_converts_full_offer_price(post):
+    from flyer_ingest import derive
+
+    canonical, unit, _ = calc_unit({"price": 4.98, "post_price_text": post})
+    assert unit == "per_100g"
+    assert canonical * 10 == pytest.approx(4.98 / 0.45359237, abs=0.00001)
+    stored = derive({"price": 4.98, "post_price_text": post, "name": "Chicken breasts"})
+    assert f"{stored['calc_unit_price'] * 10:.2f}" == "10.98"
+    # The inverse price-per-unit conversion multiplies by kg in a pound.
+    assert canonical * 10 * 0.453592 == pytest.approx(4.98)
+
+
+def test_kg_package_and_per_kg_price_agree():
+    per_kg = calc_unit({"price": 4.98, "post_price_text": "kg"})[0]
+    package = calc_unit({"price": 4.98, "name": "Chicken breasts 1 kg"})[0]
+    assert per_kg == package == pytest.approx(0.498)
+    assert per_kg * 10 * 0.45359237 == pytest.approx(2.258889999)

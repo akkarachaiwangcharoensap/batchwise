@@ -4,6 +4,7 @@ import {
   datasetMeta,
   COMPARISON_STATUSES,
 } from "./benchmark";
+import { referenceArea } from "./reference-geography";
 import { getDb } from "./db";
 import {
   NON_FOOD,
@@ -27,6 +28,7 @@ export interface Filters {
   confidentOnly: boolean; // hide categories we are unsure about
   statedStorageOnly: boolean; // hide freshness we only assumed
   postal: string;
+  province: string;
   sort: string;
   unit: string;
   limit: number;
@@ -48,6 +50,7 @@ export function parseFilters(sp: URLSearchParams): Filters {
   const unit = sp.get("unit") ?? "per_100g";
   const postal = (sp.get("postal") ?? "").replace(/\s/g, "").toUpperCase();
   return {
+    province: referenceArea(sp.get("province") ?? ""),
     benchmarkOnly: sp.get("benchmark") === "1",
     comparisons: csv(sp.get("comparison")).filter((v) =>
       (COMPARISON_STATUSES as readonly string[]).includes(v),
@@ -85,8 +88,8 @@ const COLS = `i.id AS item_id, m.name AS merchant, f.id AS flyer_id, f.name AS f
 const FROM = `FROM items i JOIN flyers f ON f.id = i.flyer_id JOIN merchants m ON m.id = f.merchant_id`;
 const IS_CURRENT = `(COALESCE(i.valid_from, f.valid_from) IS NULL OR COALESCE(i.valid_from, f.valid_from) <= datetime('now'))
   AND (COALESCE(i.valid_to, f.valid_to) IS NULL OR COALESCE(i.valid_to, f.valid_to) >= datetime('now'))`;
-function currentCte(postal = ""): string {
-  const b = comparisonSql(postal);
+function currentCte(postal = "", referenceProvince = ""): string {
+  const b = comparisonSql(postal, referenceProvince);
   return `WITH cur AS (SELECT ${COLS}, ${b.cols} ${FROM} ${b.join} WHERE ${IS_CURRENT})`;
 }
 
@@ -165,7 +168,7 @@ const toIso = (s: string | null) => (s ? `${s.replace(" ", "T")}Z` : null);
 
 function queryInTransaction(f: Filters): ItemsResponse {
   const db = getDb();
-  const CURRENT_CTE = currentCte(f.postal);
+  const CURRENT_CTE = currentCte(f.postal, f.province);
 
   const main = buildWhere(f);
   const columns = db
@@ -273,9 +276,13 @@ function withIsoDates<
 }
 
 /** One item by id, whether or not its flyer is still valid. */
-export function getItem(id: number, postal = ""): ItemDetail | null {
+export function getItem(
+  id: number,
+  postal = "",
+  referenceProvince = "",
+): ItemDetail | null {
   const db = getDb();
-  const b = comparisonSql(postal);
+  const b = comparisonSql(postal, referenceProvince);
   const row = db
     .prepare(
       `SELECT ${COLS}, ${b.cols}, CASE WHEN ${IS_CURRENT} THEN 1 ELSE 0 END AS is_current ${FROM} ${b.join} WHERE i.id = ?`,

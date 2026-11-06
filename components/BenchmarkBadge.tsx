@@ -1,3 +1,8 @@
+import {
+  benchmarkBasis,
+  displayedPrice,
+  matchKind,
+} from "@/lib/benchmark-display";
 import type { Benchmark } from "@/lib/types";
 export default function BenchmarkBadge({
   benchmark: b,
@@ -9,7 +14,7 @@ export default function BenchmarkBadge({
     b.status === "near_benchmark" ? "=" : b.percent_difference < 0 ? "↓" : "↑";
   return (
     <p
-      className={`benchmark-badge ${b.confidence !== "high" ? "benchmark-badge--guess" : ""}`}
+      className={`benchmark-badge ${b.status === "above_benchmark" ? "benchmark-badge--above" : b.status === "near_benchmark" ? "benchmark-badge--near" : ""} ${b.confidence !== "high" || matchKind(b) === "approximate" ? "benchmark-badge--guess" : ""}`}
     >
       <span>
         {arrow} {Math.abs(b.percent_difference).toFixed(0)}%{" "}
@@ -18,13 +23,15 @@ export default function BenchmarkBadge({
           : b.percent_difference < 0
             ? "below"
             : "above"}{" "}
-        StatCan avg <small>(calculated)</small>
+        StatCan avg <small>(reference)</small>
       </span>
       <small>
-        {b.geography} · {b.reference_month} · {b.confidence} confidence
-        {b.conditional ? " · conditional offer" : ""}
+        {b.method === "personal_override" ? "Your reference" : "Reference"}:{" "}
+        {displayedPrice(b.benchmark_price, benchmarkBasis(b))} · {b.geography} ·{" "}
+        {b.reference_month}
+        {matchKind(b) === "approximate" ? " · approximate product" : ""}
         {b.stale ? " · older data" : ""}
-        {b.quality_flags.length ? ` · ${b.quality_flags.join(", ")}` : ""}
+        {b.conditional ? " · check flyer terms" : ""}
       </small>
     </p>
   );

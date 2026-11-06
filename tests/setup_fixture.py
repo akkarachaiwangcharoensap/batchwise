@@ -65,6 +65,20 @@ def build(directory: Path) -> None:
         row["REF_DATE"] = (
             now.replace(day=1) - timedelta(days=1 if row["REF_DATE"].endswith("09") else 32)
         ).strftime("%Y-%m")
+    # Synthetic previous-year observations exercise all 12 months and a true missing-month gap.
+    historical_year = min(int(row["REF_DATE"][:4]) for row in rows) - 1
+    for template in rows[:2]:
+        for month_number in range(1, 13):
+            if template["GEO"] == "Ontario" and month_number == 5:
+                continue
+            rows.append(
+                {
+                    **template,
+                    "REF_DATE": f"{historical_year}-{month_number:02d}",
+                    "VALUE": f"{3 + month_number / 10:.2f}",
+                    "STATUS": "",
+                }
+            )
     text = io.StringIO()
     writer = csv.DictWriter(text, fieldnames=list(rows[0]))
     writer.writeheader()

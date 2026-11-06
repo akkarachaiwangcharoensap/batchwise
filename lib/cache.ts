@@ -21,6 +21,7 @@ function safe<T>(fn: () => T, fallback: T): T {
 function withoutBenchmarks(data: ItemsResponse): ItemsResponse {
   return {
     ...data,
+    meta: { ...data.meta, benchmarksVerified: false },
     items: data.items.map((item) => ({ ...item, benchmark: null })),
   };
 }

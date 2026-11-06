@@ -15,7 +15,7 @@ from grocery_pipeline.matcher.score import choose, safe_quantity, NON_FOOD
 from grocery_pipeline.matcher.evaluate import golden_report
 from grocery_pipeline.matcher.compare import compare
 
-VERSION = "1.0.5"
+VERSION = "1.1.0"
 SIGNATURE_SQL = """SELECT (SELECT COALESCE(MAX(id),0) FROM fetch_runs)||':'||COUNT(*)||':'||COALESCE(MAX(updated_at),'')||':'||COALESCE(SUM(last_seen_run_id),0)||':'||COALESCE(SUM(id),0) FROM items"""
 
 

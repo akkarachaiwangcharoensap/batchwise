@@ -1,4 +1,14 @@
+import {
+  benchmarkBasis,
+  standardBasis,
+  displayedPrice,
+} from "./benchmark-display";
 import type { FlyerItem } from "./types";
+
+/** Keep source records with missing titles readable without inventing a product. */
+export function itemName(item: Pick<FlyerItem, "name">): string {
+  return item.name?.trim() || "Unnamed flyer item";
+}
 
 const dayFmt = new Intl.DateTimeFormat("en-CA", {
   weekday: "short",
@@ -27,17 +37,19 @@ export function daysSince(iso: string): number {
   return Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
 }
 
-const UNIT_TEXT: Record<string, string> = {
-  per_100g: "per 100 g",
-  per_100ml: "per 100 mL",
-  per_each: "each",
-};
-
 export function unitPriceText(item: FlyerItem): string | null {
+  if (item.benchmark?.method === "personal_override")
+    return item.benchmark.flyer_price == null
+      ? null
+      : displayedPrice(
+          item.benchmark.flyer_price,
+          benchmarkBasis(item.benchmark),
+        );
   if (item.calc_unit_price == null || !item.calc_unit) return null;
-  const v = item.calc_unit_price;
-  const money = v < 0.995 ? `${Math.round(v * 100)}¢` : `$${v.toFixed(2)}`;
-  return `${money} ${UNIT_TEXT[item.calc_unit] ?? ""}`.trim();
+  const basis = item.benchmark?.product_id
+    ? benchmarkBasis(item.benchmark)
+    : standardBasis(item.calc_unit);
+  return displayedPrice(item.calc_unit_price, basis);
 }
 
 /** How we describe freshness. Anything we only guessed says so in words. */

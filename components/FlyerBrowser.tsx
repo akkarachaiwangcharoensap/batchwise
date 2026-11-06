@@ -24,6 +24,12 @@ import type { ApiError, ItemsResponse, DatasetStatus } from "@/lib/types";
 import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
 
+import ProvinceSelect from "./ProvinceSelect";
+import {
+  PROVINCE_PREF,
+  referenceArea,
+  REFERENCE_AREAS,
+} from "@/lib/reference-geography";
 const PAGE = 48;
 const csv = (v: string | null) => (v ? v.split(",").filter(Boolean) : []);
 
@@ -64,6 +70,7 @@ export default function FlyerBrowser() {
     confidentOnly: searchParams.get("confident") === "1",
     strict: searchParams.get("strict") === "1",
   };
+  const province = referenceArea(searchParams.get("province") ?? "");
   const q = searchParams.get("q") ?? "";
   const sort = searchParams.get("sort") ?? "name";
   const unit = searchParams.get("unit") ?? "per_100g";
@@ -176,6 +183,7 @@ export default function FlyerBrowser() {
         old
           ? {
               ...old,
+              meta: { ...old.meta, benchmarksVerified: false },
               items: old.items.map((item) => ({ ...item, benchmark: null })),
             }
           : old,
@@ -313,6 +321,22 @@ export default function FlyerBrowser() {
   const dimmed = loading && shownKey !== apiQuery;
 
   const activeChips: { id: string; label: string; remove: () => void }[] = [
+    ...(province
+      ? [
+          {
+            id: "reference-province",
+            label: `Reference: ${REFERENCE_AREAS.find((a) => a.code === province)?.name ?? province}`,
+            remove: () => {
+              setParams({ province: null });
+              try {
+                localStorage.removeItem(PROVINCE_PREF);
+              } catch {
+                /* Storage may be unavailable. */
+              }
+            },
+          },
+        ]
+      : []),
     ...(state.benchmarkOnly
       ? [
           {
@@ -408,7 +432,22 @@ export default function FlyerBrowser() {
     <>
       <header className="nav">
         <div className="nav__inner">
-          <span className="nav__brand">Flyers</span>
+          <span className="nav__brand">
+            <span className="nav__brand-mark" aria-hidden="true">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+              >
+                <path d="M4 4h10l6 6-10 10-6-6V4Z" />
+                <circle cx="9" cy="9" r="1.5" />
+              </svg>
+            </span>
+            Flyers
+          </span>
           <label className="nav__search">
             <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
               <circle
@@ -460,7 +499,11 @@ export default function FlyerBrowser() {
 
       <div className="page">
         <section className="hero">
-          <h1>This week’s flyer items</h1>
+          <p className="eyebrow">Your grocery price guide</p>
+          <h1>This week’s flyer prices</h1>
+          <p className="hero-intro">
+            Browse local offers and use monthly retail averages for perspective.
+          </p>
           <p>
             {run
               ? `Updated ${formatDateTime(run.finished_at)} from ${run.flyers_fetched} flyer${run.flyers_fetched === 1 ? "" : "s"}.`
@@ -480,6 +523,24 @@ export default function FlyerBrowser() {
           ) : null}
         </section>
 
+        <div className="browse-reference">
+          <ProvinceSelect
+            value={province}
+            onChange={(value) => {
+              setParams({ province: value || null });
+              try {
+                if (value) localStorage.setItem(PROVINCE_PREF, value);
+                else localStorage.removeItem(PROVINCE_PREF);
+              } catch {
+                /* Browser storage may be unavailable. */
+              }
+            }}
+          />
+          <p>
+            Choose a province for Statistics Canada price comparisons. Flyer
+            stores stay the same.
+          </p>
+        </div>
         <nav className="rail" aria-label="Categories">
           <button
             type="button"
@@ -667,7 +728,16 @@ export default function FlyerBrowser() {
                 <ul className={`grid${dimmed ? " is-dimmed" : ""}`}>
                   {data.items.map((it) => (
                     <li key={it.item_id}>
-                      <ItemTile item={it} postal={state.postal} />
+                      <ItemTile
+                        item={it}
+                        postal={state.postal}
+                        referenceProvince={province}
+                        sourceGeneration={
+                          data.meta.benchmarksVerified === false
+                            ? ""
+                            : data.meta.datasets?.statscan?.generation_id
+                        }
+                      />
                     </li>
                   ))}
                 </ul>

@@ -99,8 +99,8 @@ export const STORAGE_OPTIONS: { key: string; label: string }[] = [
 ];
 
 export const UNIT_OPTIONS: { key: string; label: string }[] = [
-  { key: "per_100g", label: "per 100 g" },
-  { key: "per_100ml", label: "per 100 mL" },
+  { key: "per_100g", label: "per kg" },
+  { key: "per_100ml", label: "per L" },
   { key: "per_each", label: "each" },
 ];
 
@@ -109,5 +109,5 @@ export const SORT_OPTIONS: { key: string; label: string }[] = [
   { key: "store", label: "Store" },
   { key: "price", label: "Shelf price, low to high" },
   { key: "unit", label: "Unit price, low to high" },
-  { key: "benchmark", label: "Biggest difference below average" },
+  { key: "benchmark", label: "Price difference vs reference" },
 ];

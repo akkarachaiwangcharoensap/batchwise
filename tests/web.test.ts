@@ -61,6 +61,11 @@ test("SQL comparison filters/facets run before pagination; API retains old field
     body.facets.comparison?.find((f) => f.value === "below_benchmark")?.count,
     350,
   );
+  assert.equal(
+    runQuery(filters("province=CA")).items[0].benchmark?.geography,
+    "Canada",
+  );
+  assert.equal(runQuery(filters("province=CA")).total, 350);
   const emptyCategory = runQuery(filters("category=meat"));
   assert.equal(emptyCategory.total, 0);
   assert.equal(
@@ -223,4 +228,105 @@ test("source changes suppress stale comparisons and connections reject writes", 
   writer.close();
   assert.equal(benchmarkReady(), false);
   assert.equal(runQuery(filters()).items[0].benchmark, null);
+});
+
+test("series display uses published mass, volume, package and count quantities", async () => {
+  const { seriesBasis, displayedPrice, explicitUnitPrice } =
+    await import("../lib/benchmark-display");
+  assert.equal(
+    displayedPrice(0.75, seriesBasis("per_100g", 10, "kg")),
+    "$7.50 per kg",
+  );
+  assert.equal(
+    displayedPrice(0.5, seriesBasis("per_100g", 4.54, "g")),
+    "$2.27 per 454 g",
+  );
+  assert.equal(
+    displayedPrice(0.25, seriesBasis("per_100ml", 20, "l")),
+    "$5.00 per 2 L",
+  );
+  assert.equal(
+    displayedPrice(0.4, seriesBasis("per_each", 12, "dozen")),
+    "$4.80 per dozen",
+  );
+  assert.equal(explicitUnitPrice(10, 2, "kg", "per_100g"), 0.5);
+  assert.equal(explicitUnitPrice(10, 2, "L", "per_100g"), null);
+  assert.equal(explicitUnitPrice(10, 0, "kg", "per_100g"), null);
+  assert.equal(explicitUnitPrice(10, 1e-320, "g", "per_100g"), null);
+});
+
+test("per-item lookup exposes published units and works independently of match availability", async () => {
+  const { lookupBenchmark } = await import("../lib/benchmark-lookup");
+  const item = getItem(2)!;
+  const lookup = lookupBenchmark(item, "21", "")!;
+  assert.equal(lookup.selected?.source_unit, "kg");
+  assert.equal(lookup.selected?.unit_quantity, 10);
+  assert.equal(lookup.observation?.value, 4);
+  assert.equal(lookup.observation?.geography, "Ontario");
+  assert.equal(
+    lookupBenchmark(item, "21", "V1A1A1")?.observation?.geography,
+    "Canada",
+  );
+  assert.equal(lookupBenchmark(item, null, "")?.selected, null);
+});
+
+test("explicit reference province changes prices/history without filtering flyer stores", async () => {
+  const { lookupBenchmark } = await import("../lib/benchmark-lookup");
+  const item = getItem(2)!;
+  const on = lookupBenchmark(item, "21", "", "ON")!;
+  const ca = lookupBenchmark(item, "21", "", "CA")!;
+  assert.equal(on.observation?.value, 4);
+  assert.equal(ca.observation?.value, 4.5);
+  assert.equal(on.history.find((p) => p.value != null)?.value, 0.4);
+  assert.equal(ca.history.find((p) => p.value != null)?.value, 0.45);
+  assert.equal(filters("province=invalid").province, "");
+  assert.equal(filters("province=QC").province, "QC");
+});
+
+test("pound/kilogram price conversions use the entire price and invert the quantity factor", async () => {
+  const {
+    convertMassPrice,
+    explicitUnitPrice,
+    massDisplayBasis,
+    displayedPrice,
+  } = await import("../lib/benchmark-display");
+  const perKg = convertMassPrice(4.98, "lb", "kg")!;
+  assert.ok(Math.abs(perKg - 10.979020656806904) < 1e-10);
+  assert.equal(perKg.toFixed(2), "10.98");
+  assert.ok(Math.abs(convertMassPrice(perKg, "kg", "lb")! - 4.98) < 1e-10);
+  assert.equal(convertMassPrice(10, "kg", "lb")?.toFixed(2), "4.54");
+  const canonical = explicitUnitPrice(4.98, 1, "lb", "per_100g")!;
+  assert.equal(
+    displayedPrice(
+      canonical,
+      massDisplayBasis("kg", "per_100g", { factor: 10, label: "per kg" }),
+    ),
+    "$10.98 per kg",
+  );
+  assert.equal(
+    displayedPrice(
+      canonical,
+      massDisplayBasis("lb", "per_100g", { factor: 10, label: "per kg" }),
+    ),
+    "$4.98 per lb",
+  );
+  assert.equal(explicitUnitPrice(4.98, 1, "lb", "per_100ml"), null);
+});
+
+test("calendar trends show January to December, preserving gaps and unpublished months", async () => {
+  const { calendarYear, trendYears } = await import("../lib/price-trend");
+  const history = [
+    { month: "2026-01", value: 1, flags: "" },
+    { month: "2026-03", value: 2, flags: "" },
+    { month: "2025-12", value: 3, flags: "" },
+  ];
+  assert.deepEqual(trendYears(history), [2026, 2025]);
+  const points = calendarYear(history, 2026);
+  assert.equal(points.length, 12);
+  assert.equal(points[0].month, "2026-01");
+  assert.equal(points[11].month, "2026-12");
+  assert.equal(points[1].value, null);
+  assert.equal(points[1].missingReason, "No published price");
+  assert.equal(points[3].missingReason, "Not published yet");
+  assert.equal(points[2].value, 2);
 });

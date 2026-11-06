@@ -33,7 +33,7 @@ interface Props {
   canReset: boolean;
 }
 
-function Switch({
+function FilterCheckbox({
   label,
   hint,
   checked,
@@ -52,7 +52,6 @@ function Switch({
       </span>
       <input
         type="checkbox"
-        role="switch"
         className="switch"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
@@ -127,7 +126,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
 
       <section className="group">
         <h3>Stores</h3>
-        <div className="pills">
+        <div className="pills store-options">
           {!data
             ? [0, 1, 2].map((i) => (
                 <span
@@ -184,9 +183,9 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
       ) : null}
 
       <section className="group">
-        <h3>Compared to StatCan</h3>
-        <Switch
-          label="Has a benchmark"
+        <h3>Historical price reference</h3>
+        <FilterCheckbox
+          label="Has a reference"
           checked={state.benchmarkOnly}
           onChange={(v) => onSet({ benchmark: v ? "1" : null })}
         />
@@ -222,9 +221,9 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
             </button>
           ))}
         </div>
-        <Switch
-          label="High-confidence comparisons only"
-          hint="In savings views, also excludes conditional, older or cautionary data"
+        <FilterCheckbox
+          label="Reliable comparisons only"
+          hint="Excludes uncertain matches and conditional or older comparisons"
           checked={state.benchmarkHigh}
           onChange={(v) => onSet({ benchmark_confidence: v ? null : "all" })}
         />
@@ -232,24 +231,27 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
 
       <section className="group">
         <h3>Show only</h3>
-        <Switch
+        <FilterCheckbox
           label="Food"
           hint="Hides clothing, household and similar"
           checked={state.foodOnly}
           onChange={(v) => onSet({ food: v ? null : "0" })}
         />
-        <Switch
-          label="Confident categories"
-          hint="Hides items we weren’t sure how to categorize"
-          checked={state.confidentOnly}
-          onChange={(v) => onSet({ confident: v ? "1" : null })}
-        />
-        <Switch
-          label="Freshness stated in the flyer"
-          hint="Hides items where we only assumed it’s fresh"
-          checked={state.strict}
-          onChange={(v) => onSet({ strict: v ? "1" : null })}
-        />
+        <details className="quiet-details">
+          <summary>Label accuracy options</summary>
+          <FilterCheckbox
+            label="Confident categories"
+            hint="Hides items we weren’t sure how to categorize"
+            checked={state.confidentOnly}
+            onChange={(v) => onSet({ confident: v ? "1" : null })}
+          />
+          <FilterCheckbox
+            label="Freshness stated in the flyer"
+            hint="Hides items where we only assumed it’s fresh"
+            checked={state.strict}
+            onChange={(v) => onSet({ strict: v ? "1" : null })}
+          />
+        </details>
       </section>
 
       <p className="legend">

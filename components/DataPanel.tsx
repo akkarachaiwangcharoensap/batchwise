@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { referenceMonth } from "@/lib/reference-geography";
 import { DATASET_REGISTRY } from "@/lib/datasets/registry";
 import type { DatasetStatus } from "@/lib/types";
 export const DATA_CHANGED = "flyer:datasets-changed";
@@ -61,7 +62,7 @@ export default function DataPanel() {
       <summary>
         Data ·{" "}
         {status?.datasets.statscan
-          ? `StatCan ${status.datasets.statscan.latest_month}`
+          ? `reference data for ${referenceMonth(status.datasets.statscan.latest_month)}`
           : "benchmark status"}
       </summary>
       <div>
@@ -83,26 +84,29 @@ export default function DataPanel() {
               {status.datasets.statscan?.latest_month ?? "not loaded"} · loaded{" "}
               {status.datasets.statscan?.finished_at ?? "not yet"}
             </p>
-            <p>
-              Last update check: {status.lastCheck?.checked_at ?? "not yet"}.
-              Suggested cadence: weekly StatCan check; weekly flyer ingest.
-            </p>
-            <p>
-              Matching:{" "}
-              {status.datasets.matcher
-                ? `${status.datasets.matcher.matched.toLocaleString()} of ${status.datasets.matcher.rows_read.toLocaleString()} retained items matched; ${status.datasets.matcher.comparable.toLocaleString()} comparable · ${status.datasets.matcher.ready ? "current" : "needs rebuilding"} · ${status.datasets.matcher.finished_at}`
-                : "not built"}
-            </p>
-            <ul>
-              {status.registry?.map((entry) => (
-                <li key={entry.id}>
-                  {entry.label}: {entry.status} · {entry.cadence}
-                  {entry.nextSuggested
-                    ? ` · next suggested check ${entry.nextSuggested}`
-                    : ""}
-                </li>
-              ))}
-            </ul>
+            <details className="quiet-details">
+              <summary>Update history & technical details</summary>
+              <p>
+                Last update check: {status.lastCheck?.checked_at ?? "not yet"}.
+                Suggested cadence: weekly StatCan check; weekly flyer ingest.
+              </p>
+              <p>
+                Matching:{" "}
+                {status.datasets.matcher
+                  ? `${status.datasets.matcher.matched.toLocaleString()} of ${status.datasets.matcher.rows_read.toLocaleString()} retained items matched; ${status.datasets.matcher.comparable.toLocaleString()} comparable · ${status.datasets.matcher.ready ? "current" : "needs rebuilding"} · ${status.datasets.matcher.finished_at}`
+                  : "not built"}
+              </p>
+              <ul>
+                {status.registry?.map((entry) => (
+                  <li key={entry.id}>
+                    {entry.label}: {entry.status} · {entry.cadence}
+                    {entry.nextSuggested
+                      ? ` · next suggested check ${entry.nextSuggested}`
+                      : ""}
+                  </li>
+                ))}
+              </ul>
+            </details>
             {!status.refresh.enabled ? (
               <p className="notice">{status.refresh.reason}</p>
             ) : null}

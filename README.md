@@ -4,6 +4,17 @@ A Next.js interface for browsing the flyer data that `flyer_ingest.py` stores in
 Browse as a product grid with thumbnails, filter by category, freshness, store and keyword,
 and open any item for a full page with a cross-store price comparison.
 
+The UI uses Tailwind CSS 4 and Recharts 3. Its flat design uses neutral backgrounds,
+bordered cards, teal actions and restrained amber/blue price indicators. Shared controls
+and surfaces live in the Tailwind component layer in `app/globals.css`; theme colors and
+typography are defined with `@theme`. Tailwind scans only the application, component and
+library folders. PostCSS is configured in `postcss.config.mjs`.
+
+`ReferenceTrend` is the shared Recharts chart for both reference views. It keeps missing
+months as gaps, a dashed flyer-price line, a persistent monthly readout, keyboard/month
+controls and a monthly values table. Animations are disabled so inspecting a value and
+switching units stays immediate.
+
 ## Set up
 
 Needs Node.js 22 or newer (check with `node --version`).
@@ -177,3 +188,35 @@ npm run test:e2e
 Tests build isolated temporary SQLite fixtures; they never ingest live flyer data or use the network. E2E checks desktop/mobile filtering, detail/back-navigation, pagination past 200, and background matching. See [architecture](docs/ARCHITECTURE.md), [matching and overrides](docs/MATCHING.md), and [implementation plan/results](docs/PLAN.md).
 
 Adapted from Statistics Canada, *Monthly average retail prices for selected products*, reference month shown with each comparison. This does not constitute an endorsement by Statistics Canada of this product. [Source table 18-10-0245-01](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810024501), [Statistics Canada Open Licence](https://www.statcan.gc.ca/en/terms-conditions/open-licence). Prices are normalized calculations; source values and flags remain in the source database. Flyer images remain third-party content loaded directly from the source's servers.
+
+## Benchmark units and personal mappings
+
+Normalized prices now use the matched StatCan series' published basis: per kg for meat, or the actual reference package such as 454 g butter, 2 L milk, or a dozen eggs. Unlinked mass/volume prices display per kg/per L. Original flyer-stated prices and existing per-100 g/per-100 mL API fields remain unchanged; only display values are converted. Both the flyer and benchmark use the same basis, including dollar and percentage differences.
+
+On an item page, **Flyer price & market reference** puts the flyer price beside the dated Statistics Canada average and its monthly trend. Use **Change reference** to search the available series. A broader category match, such as split chicken breast to Chicken breasts, is approximate. If quantity is missing or ambiguous, enter the quantity covered by the stated offer price; mass, volume and counts cannot be mixed. The lookup shows conversion, reference month, geography, fallback, quality flags and freshness. Missing observations or incompatible quantities show “No comparable benchmark”.
+
+Personal mappings are stored in localStorage in this browser and appear on item tiles when the source generation and geography are current. Choose “No comparable reference for this item” to remove the reference, or “Reset to suggested reference” under the calculation details to clear your personal choice. They do not modify shared curated seeds, source databases, server filters or savings sorting. Changed item evidence invalidates a choice; after a new StatCan release, reopen the item and confirm against the refreshed prices. Browser storage must be available to save choices.
+
+`GET /api/items/:id/benchmark?product=<StatCan member ID>&postal=<postal code>` is a read-only lookup returning products, the selected series and an applicable provincial/national observation. `product=none` explicitly selects no benchmark. It remains available when automatic matching has no result; an unloaded StatCan dataset returns 503.
+
+
+## Price context and province selection
+
+Statistics Canada data is a historical point of reference, never an offer or retailer listing. The item page shows one comparison panel with the normalized flyer price, the dated StatCan average, the dollar/percentage difference and a twelve-month trend. The dashed chart line represents this flyer’s price; the solid line is the monthly retail average. Missing months remain gaps.
+
+Select a **Reference province** on the browse or item page. This changes the average and trend region without filtering out stores; postal/store location filters remain separate. Choices persist on this device and in `province=ON` (or another province code, or `CA`) URLs. An unavailable provincial value explicitly falls back to Canada for both the reference price and its history.
+
+**Change reference** opens a quick search with keyboard support (↑/↓, Enter, Escape). Selecting a series saves the preference without a confirmation form. Quantity corrections, product relationship details, source methodology, flyer descriptions, other-store prices and label evidence are expandable. Reference data never appears among other-store offers. Personal choices still affect display rather than the server’s shared filters/sorting.
+
+The read-only lookup endpoint also accepts `province`, returns `history` for the displayed geography, and validates province codes. `/api/items` accepts the same independent reference-region parameter. Existing price fields and query parameters remain supported.
+
+
+## Interactive annual trends and weight units
+
+The monthly trend now shows January–December for a selected year. Select a month by hovering/tapping the plot, clicking its month label, or focusing the chart and pressing ←/→, Home or End. The readout shows that month's reference price, source flags and the difference from this flyer's price. All twelve months remain visible; missing prices break the line and future reference months say “Not published yet”. The year selector uses the full available history for the displayed geography, up to the reference period applicable to the flyer. Changing the chart year does not change the latest-reference price card.
+
+For weight-based series, **per kg / per lb** controls change the comparison cards, dollar difference, chart and monthly table together. The source series unit remains available for fixed-package series. Percent differences stay the same because both prices use the same conversion.
+
+Weight and price conversions run in opposite directions. One pound is exactly 0.45359237 kg, so **$/kg = $/lb ÷ 0.45359237** and **$/lb = $/kg × 0.45359237**. Thus **$4.98/lb ≈ $10.98/kg**, and $10.98/kg rounds back to $4.98/lb. The number 2.20462 is the pounds-per-kilogram factor; it must be multiplied by the original per-pound price. Web calculations retain full precision until display. The ingest's legacy 453.592 g/lb factor is preserved for compatibility; its sub-part-per-million difference does not explain a $2.20/kg result.
+
+Under **Edit flyer price details**, choose **Per lb, kg, or another unit** and set **Priced per** to **Pound (lb)** for a flyer quoting $4.98/lb. This uses a quantity of **1 lb**. Use **For the whole package** only when the stated price covers that total weight or count. Entering 4.98 as the quantity in lb means $4.98 for 4.98 lb, which yields $2.20/kg. The flyer comparison card now shows the entered price and quantity alongside the calculated result. Save the corrected basis to update the device’s existing preference.

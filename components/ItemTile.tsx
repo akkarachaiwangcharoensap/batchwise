@@ -1,8 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { choiceKey, loadChoice } from "@/lib/benchmark-display";
+import type { PersonalChoice } from "@/lib/benchmark-display";
 import BenchmarkBadge from "./BenchmarkBadge";
-import { money, savings, thumbSrc, unitPriceText } from "@/lib/format";
+import {
+  itemName,
+  money,
+  savings,
+  thumbSrc,
+  unitPriceText,
+} from "@/lib/format";
 import type { FlyerItem } from "@/lib/types";
 import { FROM_LIST_FLAG } from "./BackLink";
 import PriceTag from "./PriceTag";
@@ -12,11 +21,37 @@ import Thumb from "./Thumb";
 export default function ItemTile({
   item,
   postal = "",
+  referenceProvince = "",
+  sourceGeneration = "",
 }: {
   item: FlyerItem;
   postal?: string;
+  referenceProvince?: string;
+  sourceGeneration?: string;
 }) {
-  const unit = unitPriceText(item);
+  const itemQuery = new URLSearchParams();
+  if (postal) itemQuery.set("postal", postal);
+  if (referenceProvince) itemQuery.set("province", referenceProvince);
+  const key = choiceKey(item);
+  const [choice, setChoice] = useState<PersonalChoice | null>(null);
+  useEffect(() => {
+    const update = () => setChoice(loadChoice(key));
+    update();
+    window.addEventListener("flyer:benchmark-choice", update);
+    window.addEventListener("storage", update);
+    return () => {
+      window.removeEventListener("flyer:benchmark-choice", update);
+      window.removeEventListener("storage", update);
+    };
+  }, [key]);
+  const benchmark = choice
+    ? choice.generation === sourceGeneration &&
+      (!choice.benchmark ||
+        choice.benchmark.requested_scope === item.benchmark?.requested_scope)
+      ? choice.benchmark
+      : null
+    : item.benchmark;
+  const unit = unitPriceText({ ...item, benchmark });
   const save = savings(item);
   const src = thumbSrc(item);
 
@@ -34,7 +69,7 @@ export default function ItemTile({
         <p className="tile__store">{item.merchant}</p>
         <h3 className="tile__name">
           <Link
-            href={`/item/${item.item_id}${postal ? `?postal=${encodeURIComponent(postal)}` : ""}`}
+            href={`/item/${item.item_id}${itemQuery.size ? `?${itemQuery}` : ""}`}
             prefetch={false}
             className="tile__link"
             onClick={() => {
@@ -45,11 +80,11 @@ export default function ItemTile({
               }
             }}
           >
-            {item.name}
+            {itemName(item)}
           </Link>
         </h3>
         <Tags item={item} />
-        <BenchmarkBadge benchmark={item.benchmark} />
+        <BenchmarkBadge benchmark={benchmark} />
         <div className="tile__price">
           <PriceTag item={item} />
           {save ? <p className="tile__save">Save {money(save)}</p> : null}

@@ -17,6 +17,7 @@ export const FILTER_PARAMS = [
   "confident",
   "strict",
   "postal",
+  "province",
   "benchmark",
   "comparison",
   "benchmark_confidence",
@@ -33,8 +34,20 @@ function safe<T>(fn: () => T, fallback: T): T {
 /** The saved query string, or null if nothing was ever saved (an empty string means "defaults"). */
 export function loadPrefs(): string | null {
   const saved = safe(() => localStorage.getItem(FILTERS_KEY), null);
-  if (saved === null) return null;
+  if (saved === null) {
+    const province = safe(
+      () => localStorage.getItem("flyer:reference-province:v1"),
+      null,
+    );
+    return province ? new URLSearchParams({ province }).toString() : null;
+  }
   const params = new URLSearchParams(saved);
+  const referenceProvince = safe(
+    () => localStorage.getItem("flyer:reference-province:v1"),
+    null,
+  );
+  if (referenceProvince && !params.has("province"))
+    params.set("province", referenceProvince);
   for (const key of [...params.keys()])
     if (!FILTER_PARAMS.includes(key)) params.delete(key);
   const q = safe(() => sessionStorage.getItem(QUERY_KEY), null);
@@ -60,4 +73,5 @@ export function savePrefs(queryString: string): void {
 
 export function clearPrefs(): void {
   savePrefs("");
+  safe(() => localStorage.removeItem("flyer:reference-province:v1"), undefined);
 }

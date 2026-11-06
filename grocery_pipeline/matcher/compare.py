@@ -17,7 +17,11 @@ def compare(item: dict, match: dict, product: dict | None, observation: dict | N
         "basis": item.get("calc_basis"),
         "benchmark_price": None,
         "source_price": None,
-        "source_unit": None,
+        "source_unit": product.get("source_unit") if product else None,
+        "unit_quantity": product.get("unit_quantity") if product else None,
+        "match_kind": "exact"
+        if match.get("method") == "token_match" and match.get("score", 0) >= 0.9
+        else "approximate",
         "geography": None,
         "geography_id": None,
         "reference_month": None,
@@ -34,9 +38,11 @@ def compare(item: dict, match: dict, product: dict | None, observation: dict | N
     result["status"] = "not_comparable"
     problem = safe_quantity(item)
     if problem:
+        result["flyer_price"] = None
         result["reason"] = problem
         return result
     if product["canonical_unit"] != item.get("calc_unit"):
+        result["flyer_price"] = None
         result["reason"] = "Flyer and benchmark use incompatible units."
         return result
     if not observation or not observation["comparable"] or not observation["canonical_price"]:

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import BenchmarkDetail from "@/components/BenchmarkDetail";
+import BenchmarkLookup from "@/components/BenchmarkLookup";
+
 import BackLink from "@/components/BackLink";
 import LocalDate from "@/components/LocalDate";
 import PriceTag from "@/components/PriceTag";
@@ -11,6 +12,7 @@ import { categoryLabel } from "@/lib/categories";
 import { DbUnavailable } from "@/lib/db";
 import {
   BASIS_TEXT,
+  itemName,
   money,
   savings,
   storageLabel,
@@ -24,17 +26,18 @@ export const dynamic = "force-dynamic";
 
 type Params = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ postal?: string }>;
+  searchParams: Promise<{ postal?: string; province?: string }>;
 };
 
 function load(
   id: string,
   postal = "",
+  province = "",
 ): { item: ItemDetail | null; error?: DbUnavailable } {
   const n = Number(id);
   if (!Number.isInteger(n) || n < 1) return { item: null };
   try {
-    return { item: getItem(n, postal) };
+    return { item: getItem(n, postal, province) };
   } catch (e) {
     if (e instanceof DbUnavailable) return { item: null, error: e };
     throw e;
@@ -43,7 +46,9 @@ function load(
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { item } = load((await params).id);
-  return { title: item ? `${item.name} at ${item.merchant}` : "Flyer item" };
+  return {
+    title: item ? `${itemName(item)} at ${item.merchant}` : "Flyer item",
+  };
 }
 
 function Nav() {
@@ -74,8 +79,8 @@ function compareLabel(mine: ItemDetail, other: FlyerItem): string | null {
 }
 
 export default async function ItemPage({ params, searchParams }: Params) {
-  const { postal } = await searchParams;
-  const { item, error } = load((await params).id, postal ?? "");
+  const { postal, province } = await searchParams;
+  const { item, error } = load((await params).id, postal ?? "", province ?? "");
 
   if (error) {
     return (
@@ -114,13 +119,13 @@ export default async function ItemPage({ params, searchParams }: Params) {
               src={src}
               category={item.category}
               name={item.name}
-              alt={item.name}
+              alt={itemName(item)}
             />
           </div>
 
           <div className="detail__info">
             <p className="eyebrow">{item.merchant}</p>
-            <h1>{item.name}</h1>
+            <h1>{itemName(item)}</h1>
             {item.brand ? <p className="detail__brand">{item.brand}</p> : null}
             <Tags item={item} />
 
@@ -181,27 +186,30 @@ export default async function ItemPage({ params, searchParams }: Params) {
             </div>
             {item.link_source === "constructed" ? (
               <p className="fineprint">
-                These links were built from the flyer’s ID because Flipp didn’t
-                supply them. If one doesn’t open, try the other.
+                Links open on Flipp; availability may vary.
               </p>
             ) : null}
           </div>
         </div>
 
         {item.description ? (
-          <section className="panel">
-            <h2>From the flyer</h2>
+          <details className="panel quiet-details">
+            <summary>Flyer description</summary>
             <p className="prose">{item.description}</p>
             {item.sale_story ? (
               <p className="prose">{item.sale_story}</p>
             ) : null}
-          </section>
+          </details>
         ) : null}
 
-        <BenchmarkDetail benchmark={item.benchmark} />
+        <BenchmarkLookup
+          item={item}
+          postal={postal ?? ""}
+          referenceProvince={province ?? ""}
+        />
 
-        <section className="panel">
-          <h2>How this was labelled</h2>
+        <details className="panel quiet-details">
+          <summary>Product labels & source details</summary>
           <dl className="facts">
             <dt>Category in the flyer data</dt>
             <dd>{item.source_category ?? "None supplied"}</dd>
@@ -242,10 +250,12 @@ export default async function ItemPage({ params, searchParams }: Params) {
                 : "Not calculated. No weight, volume or count was found."}
             </dd>
           </dl>
-        </section>
+        </details>
 
-        <section className="panel">
-          <h2>Same product at other stores</h2>
+        <details className="panel quiet-details">
+          <summary>
+            Other flyer prices{similar.length ? ` (${similar.length})` : ""}
+          </summary>
           {similar.length === 0 ? (
             <p className="muted">
               No matching{" "}
@@ -267,7 +277,10 @@ export default async function ItemPage({ params, searchParams }: Params) {
                 </li>
                 {similar.map((o) => {
                   const diff = compareLabel(item, o);
-                  const oUnit = unitPriceText(o);
+                  const oUnit = unitPriceText({
+                    ...o,
+                    benchmark: item.benchmark,
+                  });
                   return (
                     <li key={o.item_id}>
                       <Link
@@ -276,7 +289,7 @@ export default async function ItemPage({ params, searchParams }: Params) {
                         prefetch={false}
                       >
                         <span className="compare__store">{o.merchant}</span>
-                        <span className="compare__name">{o.name}</span>
+                        <span className="compare__name">{itemName(o)}</span>
                         <span className="compare__price">
                           {o.price_display ??
                             (o.price != null ? money(o.price) : "–")}
@@ -299,7 +312,7 @@ export default async function ItemPage({ params, searchParams }: Params) {
               </p>
             </>
           )}
-        </section>
+        </details>
       </main>
     </>
   );
