@@ -1,0 +1,185 @@
+import { getDb } from "./db";
+import { NON_FOOD, categoryOrder, SORT_OPTIONS, STORAGE_OPTIONS, UNIT_OPTIONS } from "./categories";
+import { coreTokens, jaccard } from "./similar";
+import type { Facet, FlyerItem, ItemDetail, ItemsResponse } from "./types";
+
+export interface Filters {
+  categories: string[];
+  storage: string[];
+  merchants: string[];
+  q: string;
+  foodOnly: boolean;
+  confidentOnly: boolean; // hide categories we are unsure about
+  statedStorageOnly: boolean; // hide freshness we only assumed
+  postal: string;
+  sort: string;
+  unit: string;
+  limit: number;
+  offset: number;
+}
+
+const csv = (v: string | null) =>
+  (v ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 30);
+
+export function parseFilters(sp: URLSearchParams): Filters {
+  const sortKeys = SORT_OPTIONS.map((s) => s.key);
+  const storageKeys = STORAGE_OPTIONS.map((s) => s.key);
+  const unitKeys = UNIT_OPTIONS.map((s) => s.key);
+  const sort = sp.get("sort") ?? "name";
+  const unit = sp.get("unit") ?? "per_100g";
+  const postal = (sp.get("postal") ?? "").replace(/\s/g, "").toUpperCase();
+  return {
+    categories: csv(sp.get("category")).filter((c) => /^[a-z_]+$/.test(c)),
+    storage: csv(sp.get("storage")).filter((s) => storageKeys.includes(s)),
+    merchants: csv(sp.get("merchant")),
+    q: (sp.get("q") ?? "").trim().slice(0, 100),
+    foodOnly: sp.get("food") !== "0",
+    confidentOnly: sp.get("confident") === "1",
+    statedStorageOnly: sp.get("strict") === "1",
+    postal: /^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(postal) ? postal : "",
+    sort: sortKeys.includes(sort) ? sort : "name",
+    unit: unitKeys.includes(unit) ? unit : "per_100g",
+    limit: Math.min(Math.max(parseInt(sp.get("limit") ?? "60", 10) || 60, 1), 200),
+    offset: Math.max(parseInt(sp.get("offset") ?? "0", 10) || 0, 0),
+  };
+}
+
+// "Current" = the flyer (or the item) is valid right now. Timestamps are stored in UTC.
+// These queries read the base tables directly so they don't depend on the ingest views.
+const COLS = `i.id AS item_id, m.name AS merchant, f.id AS flyer_id, f.name AS flyer_name, f.flyer_url,
+  i.name, i.brand, i.description, i.price, i.original_price, i.pre_price_text, i.post_price_text,
+  i.sale_story, i.price_display, i.source_category, i.category, i.category_basis, i.category_rule,
+  i.category_confidence, i.category_note, i.storage, i.storage_basis, i.calc_unit_price, i.calc_unit,
+  i.calc_basis, i.image_url, i.cutout_image_url, i.item_url, i.link_source,
+  COALESCE(i.valid_from, f.valid_from) AS valid_from, COALESCE(i.valid_to, f.valid_to) AS valid_to`;
+const FROM = `FROM items i JOIN flyers f ON f.id = i.flyer_id JOIN merchants m ON m.id = f.merchant_id`;
+const IS_CURRENT = `(COALESCE(i.valid_from, f.valid_from) IS NULL OR COALESCE(i.valid_from, f.valid_from) <= datetime('now'))
+  AND (COALESCE(i.valid_to, f.valid_to) IS NULL OR COALESCE(i.valid_to, f.valid_to) >= datetime('now'))`;
+const CURRENT_CTE = `WITH cur AS (SELECT ${COLS} ${FROM} WHERE ${IS_CURRENT})`;
+
+type Part = "categories" | "storage" | "merchants";
+
+/** WHERE clause for the filters; `omit` leaves one facet's own filter out so its counts stay useful. */
+function buildWhere(f: Filters, omit?: Part): { sql: string; params: (string | number)[] } {
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+  const inList = (col: string, vals: string[]) => {
+    clauses.push(`${col} IN (${vals.map(() => "?").join(",")})`);
+    params.push(...vals);
+  };
+  if (omit !== "categories" && f.categories.length) inList("category", f.categories);
+  if (omit !== "storage" && f.storage.length) inList("storage", f.storage);
+  if (omit !== "merchants" && f.merchants.length) inList("merchant", f.merchants);
+  if (f.q) {
+    const like = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`;
+    clauses.push("(name LIKE ? ESCAPE '\\' OR brand LIKE ? ESCAPE '\\')");
+    params.push(like, like);
+  }
+  if (f.foodOnly) {
+    clauses.push(`category NOT IN (${NON_FOOD.map(() => "?").join(",")})`);
+    params.push(...NON_FOOD);
+  }
+  if (f.confidentOnly) clauses.push("category_confidence IN ('high','medium')");
+  if (f.statedStorageOnly) clauses.push("NOT (storage = 'fresh' AND storage_basis = 'assumed')");
+  if (f.postal) {
+    clauses.push(
+      `flyer_id IN (SELECT fl.flyer_id FROM flyer_locations fl JOIN locations l ON l.id = fl.location_id WHERE l.postal_code = ?)`,
+    );
+    params.push(f.postal);
+  }
+  if (f.sort === "unit") {
+    clauses.push("calc_unit = ? AND calc_unit_price IS NOT NULL");
+    params.push(f.unit);
+  }
+  return { sql: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", params };
+}
+
+const ORDER: Record<string, string> = {
+  name: "name COLLATE NOCASE ASC, merchant COLLATE NOCASE ASC",
+  store: "merchant COLLATE NOCASE ASC, name COLLATE NOCASE ASC",
+  price: "price IS NULL, price ASC, name COLLATE NOCASE ASC",
+  unit: "calc_unit_price ASC, name COLLATE NOCASE ASC",
+};
+
+const toIso = (s: string | null) => (s ? `${s.replace(" ", "T")}Z` : null);
+
+export function runQuery(f: Filters): ItemsResponse {
+  const db = getDb();
+
+  const main = buildWhere(f);
+  const total = (db.prepare(`${CURRENT_CTE} SELECT COUNT(*) AS n FROM cur ${main.sql}`).get(...main.params) as { n: number }).n;
+  const rows = db
+    .prepare(`${CURRENT_CTE} SELECT * FROM cur ${main.sql} ORDER BY ${ORDER[f.sort]} LIMIT ? OFFSET ?`)
+    .all(...main.params, f.limit, f.offset) as (FlyerItem & { flyer_id: number })[];
+  const items = rows.map((r) => ({ ...r, valid_from: toIso(r.valid_from), valid_to: toIso(r.valid_to) }));
+
+  const facet = (col: string, omit: Part): Facet[] => {
+    const w = buildWhere(f, omit);
+    return db
+      .prepare(`${CURRENT_CTE} SELECT ${col} AS value, COUNT(*) AS count FROM cur ${w.sql} GROUP BY ${col}`)
+      .all(...w.params) as Facet[];
+  };
+  const categories = facet("category", "categories").sort((a, b) => categoryOrder(a.value) - categoryOrder(b.value));
+  const merchants = facet("merchant", "merchants").sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  const storage = facet("storage", "storage");
+
+  const totalCurrentItems = (db.prepare(`${CURRENT_CTE} SELECT COUNT(*) AS n FROM cur`).get() as { n: number }).n;
+  const locations = db
+    .prepare("SELECT postal_code, region_slug FROM locations ORDER BY postal_code")
+    .all() as { postal_code: string; region_slug: string | null }[];
+  const run = db
+    .prepare(
+      "SELECT finished_at, status, flyers_fetched, error_count FROM fetch_runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1",
+    )
+    .get() as { finished_at: string; status: string; flyers_fetched: number; error_count: number } | undefined;
+
+  return {
+    items,
+    total,
+    facets: { categories, merchants, storage },
+    meta: {
+      totalCurrentItems,
+      locations,
+      lastRun: run ? { ...run, finished_at: toIso(run.finished_at) as string } : null,
+    },
+  };
+}
+
+function withIsoDates<T extends { valid_from: string | null; valid_to: string | null }>(r: T): T {
+  return { ...r, valid_from: toIso(r.valid_from), valid_to: toIso(r.valid_to) };
+}
+
+/** One item by id, whether or not its flyer is still valid. */
+export function getItem(id: number): ItemDetail | null {
+  const db = getDb();
+  const row = db
+    .prepare(`SELECT ${COLS}, CASE WHEN ${IS_CURRENT} THEN 1 ELSE 0 END AS is_current ${FROM} WHERE i.id = ?`)
+    .get(id) as (Omit<ItemDetail, "is_current"> & { is_current: number }) | undefined;
+  if (!row) return null;
+  return withIsoDates({ ...row, is_current: row.is_current === 1 });
+}
+
+/**
+ * The same or a very similar product in other current flyers. Only items with the same
+ * freshness and (when we have one) the same unit price basis, so the comparison is fair.
+ */
+export function findSimilar(item: ItemDetail, max = 10): FlyerItem[] {
+  const mine = coreTokens(item.name);
+  if (!mine.length) return [];
+  const db = getDb();
+  const probes = [...mine].sort((a, b) => b.length - a.length).slice(0, 3);
+  const likes = probes.map(() => "name LIKE ? ESCAPE '\\'").join(" OR ");
+  const rows = db
+    .prepare(
+      `${CURRENT_CTE} SELECT * FROM cur WHERE item_id != ? AND storage = ? AND category = ? AND (${likes}) LIMIT 400`,
+    )
+    .all(item.item_id, item.storage, item.category, ...probes.map((t) => `%${t.replace(/[\\%_]/g, "\\$&")}%`)) as FlyerItem[];
+
+  const mineSet = new Set(mine);
+  return rows
+    .filter((r) => jaccard(mineSet, new Set(coreTokens(r.name))) >= 0.6)
+    .filter((r) => !item.calc_unit || r.calc_unit === item.calc_unit)
+    .sort((a, b) => (a.calc_unit_price ?? Infinity) - (b.calc_unit_price ?? Infinity) || a.price! - b.price!)
+    .slice(0, max)
+    .map(withIsoDates);
+}
