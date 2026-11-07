@@ -25,6 +25,7 @@ import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
 
 import ProvinceSelect from "./ProvinceSelect";
+import { PlannerLink } from "./PlannerActions";
 import {
   PROVINCE_PREF,
   referenceArea,
@@ -479,6 +480,7 @@ export default function FlyerBrowser() {
               </kbd>
             ) : null}
           </label>
+          <PlannerLink />
           <button
             type="button"
             className="nav__filters"

@@ -220,3 +220,44 @@ For weight-based series, **per kg / per lb** controls change the comparison card
 Weight and price conversions run in opposite directions. One pound is exactly 0.45359237 kg, so **$/kg = $/lb ÷ 0.45359237** and **$/lb = $/kg × 0.45359237**. Thus **$4.98/lb ≈ $10.98/kg**, and $10.98/kg rounds back to $4.98/lb. The number 2.20462 is the pounds-per-kilogram factor; it must be multiplied by the original per-pound price. Web calculations retain full precision until display. The ingest's legacy 453.592 g/lb factor is preserved for compatibility; its sub-part-per-million difference does not explain a $2.20/kg result.
 
 Under **Edit flyer price details**, choose **Per lb, kg, or another unit** and set **Priced per** to **Pound (lb)** for a flyer quoting $4.98/lb. This uses a quantity of **1 lb**. Use **For the whole package** only when the stated price covers that total weight or count. Entering 4.98 as the quantity in lb means $4.98 for 4.98 lb, which yields $2.20/kg. The flyer comparison card now shows the entered price and quantity alongside the calculated result. Save the corrected basis to update the device’s existing preference.
+
+## Shopping cart
+
+Tap the cart icon on any flyer card or item page to add it; tap again to remove it.
+The selected icon has a check mark and a pressed state. Open **Cart** in the header
+for thumbnails, stores, flyer prices, quantities, sale dates, and StatCan comparisons.
+Quantity controls change the number of flyer offers. Removed items can be restored with
+**Undo**. Cart membership and quantities persist on this device and synchronize across tabs.
+
+Each comparable item shows the flyer and benchmark in the same unit, its dollar and
+percentage difference, reference period and geography, and approximate/personal match labels.
+Differences are labelled **below/above the StatCan average**, not guaranteed retail savings.
+Valid personal reference choices from item details are reused only for the same item evidence,
+source generation and geography. Missing, pending or incompatible comparisons say
+“No comparable benchmark”. Expired or unverified prices are excluded from the estimate.
+
+The cart refreshes current item/benchmark facts on opening, focus, source/reference changes
+and every five minutes while open. The read-only `GET /api/cart` endpoint accepts up to 100
+IDs per batch plus the existing postal/reference-province context. A source failure preserves
+saved items and suppresses unverified benchmark values. No cart data is stored server-side.
+
+The cart replaces the former planning/watch dashboard. Existing unchecked flyer selections
+across old lists appear once per item; compatible quantities are combined. Old watch rules,
+generic needs and completed items remain in browser storage but are not part of the cart UI.
+No data is deleted merely by opening the simplified cart. Existing storage validation and
+write-failure reporting remain in place. The old planner lookup is retained for API compatibility.
+
+The price-details editor still defaults to **Per lb, kg, or another unit** for new choices.
+Existing saved package choices remain intact.
+
+Per-unit comparison defaults now use **one selected unit** when there is no reliable stored
+unit price, so the price card, chart, differences and saved reference calculate immediately.
+Explicit source rate labels such as `/lb` initialize the unit selector. Default assumptions
+are labelled; reliable stored package calculations stay in use until explicitly overridden.
+An empty package quantity remains incomplete, and incompatible source/reference dimensions
+remain unavailable with an explanation. Previously saved empty-quantity references are
+recalculated and repaired when the item is opened.
+
+For weight prices without an explicit flyer rate or saved choice, **Priced per** defaults
+to **Pound (lb)**. Stated flyer units and saved choices take precedence; comparisons still
+normalize to the benchmark unit.

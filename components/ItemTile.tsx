@@ -17,6 +17,7 @@ import { FROM_LIST_FLAG } from "./BackLink";
 import PriceTag from "./PriceTag";
 import Tags from "./Tags";
 import Thumb from "./Thumb";
+import PlannerActions from "./PlannerActions";
 
 export default function ItemTile({
   item,
@@ -94,6 +95,7 @@ export default function ItemTile({
             </p>
           ) : null}
         </div>
+        <PlannerActions item={item} />
       </div>
     </article>
   );

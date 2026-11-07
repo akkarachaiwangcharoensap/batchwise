@@ -3,6 +3,7 @@ import {
   decodeBenchmark,
   datasetMeta,
   COMPARISON_STATUSES,
+  province,
 } from "./benchmark";
 import { referenceArea } from "./reference-geography";
 import { getDb } from "./db";
@@ -333,4 +334,143 @@ export function findSimilar(item: ItemDetail, max = 10): FlyerItem[] {
 
 export function runQuery(f: Filters): ItemsResponse {
   return getDb().transaction(() => queryInTransaction(f))();
+}
+
+export interface PlannerSearch {
+  key: string;
+  query: string;
+  kind: "product" | "brand" | "category";
+  store: string;
+}
+/** Read-only planner lookup: all published offers through next week, including saved expired rows. */
+export function plannerOffers(
+  requests: PlannerSearch[],
+  ids: number[],
+  postal: string,
+) {
+  const db = getDb();
+  const hydrate = (row: unknown): FlyerItem => {
+    const i = row as FlyerItem;
+    return {
+      ...i,
+      valid_from: toIso(i.valid_from),
+      valid_to: toIso(i.valid_to),
+      benchmark: null,
+    };
+  };
+  const results: Record<string, { items: FlyerItem[]; truncated: boolean }> =
+    {};
+  return db.transaction(() => {
+    for (const r of requests) {
+      const clauses = [
+        "COALESCE(i.valid_to,f.valid_to,'9999-12-31') >= datetime('now','-1 day')",
+        "COALESCE(i.valid_from,f.valid_from,'0001-01-01') <= datetime('now','+8 days')",
+      ];
+      const args: (string | number)[] = [];
+      if (r.kind === "category") {
+        clauses.push("i.category = ?");
+        args.push(r.query);
+      } else {
+        const tokens = r.query.normalize("NFKC").match(/[\p{L}\p{N}]+/gu) ?? [];
+        if (!tokens.length) {
+          results[r.key] = { items: [], truncated: false };
+          continue;
+        }
+        for (const t of tokens.slice(0, 12)) {
+          clauses.push(
+            "(COALESCE(i.name,'')||' '||COALESCE(i.brand,'')) LIKE ? ESCAPE '\\'",
+          );
+          args.push(`%${t.replace(/[\\%_]/g, "\\$&")}%`);
+        }
+      }
+      if (r.store) {
+        clauses.push("m.name = ?");
+        args.push(r.store);
+      }
+      if (postal) {
+        clauses.push(
+          "f.id IN (SELECT fl.flyer_id FROM flyer_locations fl JOIN locations l ON l.id=fl.location_id WHERE l.postal_code=?)",
+        );
+        args.push(postal);
+      }
+      const rows = db
+        .prepare(
+          `SELECT ${COLS} ${FROM} WHERE ${clauses.join(" AND ")} ORDER BY i.calc_unit_price IS NULL,i.calc_unit_price,i.price,i.id LIMIT 501`,
+        )
+        .all(...args);
+      results[r.key] = {
+        items: rows.slice(0, 500).map(hydrate),
+        truncated: rows.length > 500,
+      };
+    }
+    const saved = ids.length
+      ? db
+          .prepare(
+            `SELECT ${COLS} ${FROM} WHERE i.id IN (${ids.map(() => "?").join(",")})`,
+          )
+          .all(...ids)
+          .map(hydrate)
+      : [];
+    const stores = (
+      db
+        .prepare(
+          `SELECT DISTINCT m.name ${FROM} WHERE ${IS_CURRENT} ORDER BY m.name`,
+        )
+        .all() as { name: string }[]
+    ).map((r) => r.name);
+    return { results, saved, stores, checkedAt: new Date().toISOString() };
+  })();
+}
+
+/** One bounded cart batch, reusing the same freshness/evidence checks as item pages. */
+export function cartSnapshot(
+  ids: number[],
+  postal: string,
+  referenceProvince: string,
+) {
+  const db = getDb();
+  return db.transaction(() => {
+    const b = comparisonSql(postal, referenceProvince);
+    const rows = ids.length
+      ? db
+          .prepare(
+            `SELECT ${COLS},${b.cols},CASE WHEN ${IS_CURRENT} THEN 1 ELSE 0 END AS is_current ${FROM} ${b.join} WHERE i.id IN (${ids.map(() => "?").join(",")})`,
+          )
+          .all(...ids)
+      : [];
+    const items = rows.map((r) => {
+      const row = r as Omit<ItemDetail, "is_current"> & { is_current: number };
+      return decodeBenchmark(
+        withIsoDates({ ...row, is_current: row.is_current === 1 }),
+      );
+    });
+    const flyers = [...new Set(items.map((i) => i.flyer_id))];
+    const locations = flyers.length
+      ? (db
+          .prepare(
+            `SELECT fl.flyer_id,l.postal_code FROM flyer_locations fl JOIN locations l ON l.id=fl.location_id WHERE fl.flyer_id IN (${flyers.map(() => "?").join(",")})`,
+          )
+          .all(...flyers) as { flyer_id: number; postal_code: string }[])
+      : [];
+    const scopes: Record<number, string> = {};
+    for (const item of items) {
+      const possible = new Set(
+        locations
+          .filter((l) => l.flyer_id === item.flyer_id)
+          .map((l) => province(l.postal_code)),
+      );
+      scopes[item.item_id] =
+        referenceArea(referenceProvince) ||
+        (postal
+          ? province(postal)
+          : possible.size === 1
+            ? [...possible][0]
+            : "CA");
+    }
+    return {
+      items,
+      scopes,
+      generation: datasetMeta().statscan?.generation_id ?? null,
+    };
+  })();
 }

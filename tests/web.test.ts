@@ -250,6 +250,8 @@ test("series display uses published mass, volume, package and count quantities",
     "$4.80 per dozen",
   );
   assert.equal(explicitUnitPrice(10, 2, "kg", "per_100g"), 0.5);
+  assert.equal(explicitUnitPrice(4.98, 1, "100g", "per_100g"), 4.98);
+  assert.equal(explicitUnitPrice(4.98, 1, "100mL", "per_100ml"), 4.98);
   assert.equal(explicitUnitPrice(10, 2, "L", "per_100g"), null);
   assert.equal(explicitUnitPrice(10, 0, "kg", "per_100g"), null);
   assert.equal(explicitUnitPrice(10, 1e-320, "g", "per_100g"), null);
@@ -329,4 +331,555 @@ test("calendar trends show January to December, preserving gaps and unpublished 
   assert.equal(points[1].missingReason, "No published price");
   assert.equal(points[3].missingReason, "Not published yet");
   assert.equal(points[2].value, 2);
+});
+
+test("shopping quotes round packages, preserve rates, and exclude unsafe deals", async () => {
+  const { quote, pricePer, dateOnly, isDay } = await import("../lib/planner");
+  const base = {
+    ...getItem(2)!,
+    price: 5,
+    original_price: 7,
+    calc_unit_price: 1,
+    calc_unit: "per_100g" as const,
+    calc_basis: "package size '500g'",
+    name: "Apples 500g",
+    valid_from: "2026-01-01T00:00:00Z",
+    valid_to: "2026-12-31T23:59:59Z",
+  };
+  const q = quote(base, { amount: 1, unit: "kg" }, "2026-06-01");
+  assert.equal(q.cost, 10);
+  assert.equal(q.offers, 2);
+  assert.equal(q.savings, 4);
+  assert.equal(
+    quote(
+      {
+        ...base,
+        price: 8,
+        calc_unit_price: 0.8,
+        name: "Apples 2 x 500g",
+        calc_basis: "package size '2 x 500g'",
+      },
+      { amount: 1, unit: "kg" },
+      "2026-06-01",
+    ).cost,
+    8,
+  );
+  const rate = {
+    ...base,
+    price: 4.98,
+    calc_unit_price: 4.98 / 4.5359237,
+    post_price_text: "lb",
+    calc_basis: "priced per 1 lb",
+  };
+  assert.ok(Math.abs(pricePer(rate, "kg")! - 10.9790206568) < 1e-8);
+  assert.equal(
+    quote(rate, { amount: 1, unit: "kg" }, "2026-06-01").cost,
+    10.98,
+  );
+  assert.equal(
+    quote(
+      { ...base, sale_story: "limit 1" },
+      { amount: 1, unit: "kg" },
+      "2026-06-01",
+    ).cost,
+    null,
+  );
+  assert.equal(
+    quote(
+      { ...base, sale_story: "buy 2 get 1 free" },
+      { amount: 1, unit: "offer" },
+      "2026-06-01",
+    ).cost,
+    null,
+  );
+  assert.equal(
+    quote(
+      { ...base, post_price_text: "with PC Optimum card" },
+      { amount: 1, unit: "offer" },
+      "2026-06-01",
+    ).cost,
+    null,
+  );
+  assert.equal(
+    quote(
+      { ...base, pre_price_text: "2/" },
+      { amount: 1, unit: "offer" },
+      "2026-06-01",
+    ).cost,
+    5,
+  );
+  assert.equal(quote(base, { amount: 1, unit: "L" }, "2026-06-01").cost, null);
+  assert.equal(quote(base, { amount: 1, unit: "kg" }, "2027-01-01").cost, null);
+  assert.equal(isDay("2026-99-44"), false);
+  assert.equal(isDay("2026-02-30"), false);
+  assert.equal(dateOnly("bad-date"), null);
+});
+
+test("shopping state validates persistence and watches do not invent price history", async () => {
+  const { EMPTY_PLAN, parsePlan, addDeal, watchDeal, watchMatches } =
+    await import("../lib/planner");
+  const item = getItem(2)!;
+  const p = addDeal(EMPTY_PLAN, item);
+  assert.equal(
+    parsePlan(JSON.stringify(p)).lists[0].entries[0].deal?.merchant,
+    item.merchant,
+  );
+  assert.equal(addDeal(p, item).lists[0].entries[0].amount, 2);
+  assert.throws(() => parsePlan(JSON.stringify({ ...p, version: 99 })));
+  assert.throws(() =>
+    parsePlan(
+      JSON.stringify({
+        ...p,
+        lists: [
+          {
+            ...p.lists[0],
+            entries: [{ ...p.lists[0].entries[0], unit: "__proto__" }],
+          },
+        ],
+      }),
+    ),
+  );
+  const w = watchDeal(p, item).watches[0];
+  assert.equal(watchMatches({ ...w, target: 1, unit: "kg" }, item), false);
+  assert.equal(watchMatches({ ...w, target: 3, unit: "kg" }, item), true);
+  assert.equal(watchMatches({ ...w, percentOff: 30 }, item), false); // No stated original price.
+  assert.equal(watchMatches({ ...w, paused: true }, item), false);
+  assert.equal(watchMatches({ ...w, target: null, unit: "L" }, item), false);
+  assert.equal(watchMatches(w, { ...item, price: null }), false);
+});
+
+test("complete baskets compare stores without treating missing items as free", async () => {
+  const { basketOptions } = await import("../lib/planner");
+  const item = getItem(2)!;
+  const a = {
+    ...item,
+    item_id: 800,
+    merchant: "A",
+    price: 3,
+    original_price: null,
+  };
+  const b = {
+    ...item,
+    item_id: 801,
+    merchant: "B",
+    price: 2,
+    original_price: null,
+  };
+  const c = {
+    ...item,
+    item_id: 802,
+    merchant: "A",
+    price: 4,
+    original_price: null,
+  };
+  const d = {
+    ...item,
+    item_id: 803,
+    merchant: "B",
+    price: 6,
+    original_price: null,
+  };
+  const entries = [
+    {
+      id: "one",
+      name: "one",
+      query: "one",
+      amount: 1,
+      unit: "offer" as const,
+      checked: false,
+      deal: null,
+    },
+    {
+      id: "two",
+      name: "two",
+      query: "two",
+      amount: 1,
+      unit: "offer" as const,
+      checked: false,
+      deal: null,
+    },
+  ];
+  const q = basketOptions(
+    entries,
+    { one: [a, b], two: [c, d] },
+    new Date().toISOString().slice(0, 10),
+  );
+  assert.equal(q.splitTotal, 6);
+  assert.equal(q.single[0].store, "A");
+  assert.equal(q.single[0].total, 7);
+  assert.equal(
+    basketOptions(
+      entries,
+      { one: [a], two: [] },
+      new Date().toISOString().slice(0, 10),
+    ).complete,
+    false,
+  );
+});
+
+test("planner searches are read-only, bounded and expose saved prices independently of match snapshots", async () => {
+  const { plannerOffers } = await import("../lib/query");
+  const q = plannerOffers(
+    [
+      {
+        key: "apples",
+        query: "Apples",
+        kind: "product",
+        store: "Fixture Store",
+      },
+    ],
+    [2],
+    "K1N7K8",
+  );
+  assert.ok(q.results.apples.items.length > 0);
+  assert.equal(q.saved[0].item_id, 2);
+  assert.equal(q.results.apples.items[0].benchmark, null);
+  assert.equal(
+    plannerOffers(
+      [
+        {
+          key: "injection",
+          query: "%'; DROP TABLE items;--",
+          kind: "product",
+          store: "",
+        },
+      ],
+      [],
+      "",
+    ).results.injection.items.length,
+    0,
+  );
+});
+
+test("alternative packages preserve requested weight and combined limits", async () => {
+  const { comparisonNeed, basketOptions, combinedLimitExceeded, quote } =
+    await import("../lib/planner");
+  const base = {
+    ...getItem(2)!,
+    price: 4.97,
+    original_price: null,
+    name: "Apples 1kg",
+    calc_basis: "package size '1kg'",
+    calc_unit_price: 0.497,
+    calc_unit: "per_100g" as const,
+  };
+  const entry = {
+    id: "size",
+    name: base.name,
+    query: "apples",
+    amount: 1,
+    unit: "offer" as const,
+    checked: false,
+    deal: base,
+  };
+  const eggs = {
+    ...base,
+    name: "Eggs 12ct",
+    price: 5,
+    calc_unit: "per_each" as const,
+    calc_unit_price: 0.4167,
+    calc_basis: "count '12ct'",
+  };
+  assert.equal(quote(eggs, { amount: 12, unit: "each" }).cost, 5);
+  assert.deepEqual(comparisonNeed(entry), { amount: 1, unit: "kg" });
+  const small = {
+    ...base,
+    item_id: 900,
+    price: 2.99,
+    name: "Apples 500g",
+    calc_basis: "package size '500g'",
+    calc_unit_price: 0.598,
+  };
+  const large = {
+    ...base,
+    item_id: 901,
+    price: 4,
+    name: "Apples 2 x 500g",
+    calc_basis: "package size '2 x 500g'",
+    calc_unit_price: 0.4,
+  };
+  assert.equal(quote(small, comparisonNeed(entry)).cost, 5.98);
+  assert.equal(
+    basketOptions(
+      [entry],
+      { size: [small, large] },
+      new Date().toISOString().slice(0, 10),
+    ).split[0].item.item_id,
+    901,
+  );
+  const rounded = {
+    ...base,
+    price: 4.97,
+    calc_unit_price: 0.1096,
+    name: "Apples 10lb",
+    calc_basis: "package size '10lb'",
+  };
+  assert.ok(
+    Math.abs(comparisonNeed({ ...entry, deal: rounded }).amount - 4.5359237) <
+      1e-10,
+  );
+  const limited = { ...large, sale_story: "limit: 4" };
+  assert.equal(
+    combinedLimitExceeded([
+      { item: limited, offers: 3 },
+      { item: limited, offers: 2 },
+    ]),
+    true,
+  );
+});
+
+test("shopping plan storage synchronizes writes and preserves damaged state", async () => {
+  const { PLANNER_KEY, EMPTY_PLAN } = await import("../lib/planner");
+  const { updatePlanner } = await import("../lib/planner-store");
+  const oldWindow = globalThis.window;
+  // Existing storage fixture implements getItem/setItem; exercise the real store boundary.
+  Object.defineProperty(globalThis, "window", {
+    value: { dispatchEvent: () => true },
+    configurable: true,
+  });
+  try {
+    localStorage.setItem(PLANNER_KEY, JSON.stringify(EMPTY_PLAN));
+    assert.equal(
+      updatePlanner((p) => ({
+        ...p,
+        lists: p.lists.map((l) => ({ ...l, name: "Party" })),
+      })),
+      true,
+    );
+    assert.equal(
+      JSON.parse(localStorage.getItem(PLANNER_KEY)!).lists[0].name,
+      "Party",
+    );
+    localStorage.setItem(PLANNER_KEY, '{"version":999}');
+    assert.equal(
+      updatePlanner(() => EMPTY_PLAN),
+      false,
+    );
+    assert.equal(localStorage.getItem(PLANNER_KEY), '{"version":999}');
+  } finally {
+    localStorage.removeItem(PLANNER_KEY);
+    Object.defineProperty(globalThis, "window", {
+      value: oldWindow,
+      configurable: true,
+    });
+  }
+});
+
+test("cart membership toggles across old lists without deleting watch or completed data", async () => {
+  const { EMPTY_PLAN, addDeal } = await import("../lib/planner");
+  const {
+    cartIds,
+    toggleCartItem,
+    removeCartItem,
+    removedEntries,
+    restoreCartItem,
+    setCartAmount,
+  } = await import("../lib/cart");
+  const item = getItem(2)!;
+  const p = addDeal(EMPTY_PLAN, item);
+  const old = {
+    ...p,
+    lists: [
+      ...p.lists,
+      {
+        id: "party",
+        name: "Party",
+        shoppingDay: "",
+        entries: [
+          { ...p.lists[0].entries[0], id: "other" },
+          { ...p.lists[0].entries[0], id: "bought", checked: true },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(cartIds(old), [2]);
+  const removed = removedEntries(old, 2),
+    off = toggleCartItem(old, item);
+  assert.deepEqual(cartIds(off), []);
+  assert.equal(off.lists[1].entries.length, 1);
+  assert.deepEqual(off.watches, old.watches);
+  assert.deepEqual(cartIds(toggleCartItem(off, item)), [2]);
+  assert.deepEqual(restoreCartItem(off, removed), old);
+  assert.deepEqual(cartIds(removeCartItem(old, 2)), []);
+  const resized = setCartAmount(old, item, 3);
+  const twoItems = addDeal(p, { ...item, item_id: 44 });
+  assert.deepEqual(cartIds(setCartAmount(twoItems, item, 3)), [2, 44]);
+  assert.equal(
+    resized.lists
+      .flatMap((l) => l.entries)
+      .filter((e) => !e.checked && e.deal?.item_id === 2).length,
+    1,
+  );
+  assert.equal(resized.lists[0].entries[0].amount, 3);
+});
+
+test("cart combines reliable legacy quantities and keeps unknown quantities explicit", async () => {
+  const { EMPTY_PLAN } = await import("../lib/planner");
+  const { cartRows } = await import("../lib/cart");
+  const item = {
+    ...getItem(2)!,
+    price: 5,
+    name: "Apples 500g",
+    calc_unit_price: 1,
+    calc_basis: "package size '500g'",
+  };
+  const entry = {
+    id: "old",
+    name: item.name,
+    query: "apples",
+    amount: 1,
+    unit: "kg" as const,
+    checked: false,
+    deal: item,
+  };
+  const p = {
+    ...EMPTY_PLAN,
+    lists: [{ ...EMPTY_PLAN.lists[0], entries: [entry] }],
+  };
+  assert.equal(cartRows(p)[0].amount, 2);
+  assert.equal(
+    cartRows({
+      ...p,
+      lists: [
+        {
+          ...p.lists[0],
+          entries: [{ ...entry, deal: { ...item, calc_unit_price: null } }],
+        },
+      ],
+    })[0].amount,
+    null,
+  );
+});
+
+test("cart batch preserves source freshness and returns region context", async () => {
+  const { cartSnapshot } = await import("../lib/query");
+  const body = cartSnapshot([2], "K1N7K8", "ON");
+  assert.equal(body.items[0].item_id, 2);
+  assert.equal(body.scopes[2], "ON");
+  assert.ok(body.generation);
+  // Earlier source-change test invalidated matching; the cart must not recover a stale comparison.
+  assert.equal(body.items[0].benchmark, null);
+  assert.deepEqual(cartSnapshot([], "", "").items, []);
+  assert.throws(() => getDb().exec("DELETE FROM items"));
+});
+
+test("cart personal references require matching evidence, generation and geography", async () => {
+  const { cartBenchmark } = await import("../lib/cart");
+  const { choiceKey } = await import("../lib/benchmark-display");
+  const item = getItem(2)!;
+  const key = choiceKey(item),
+    b = {
+      product_id: "21",
+      product_name: "Apples",
+      geography: "Ontario",
+      reference_month: "2026-09",
+      benchmark_price: 0.4,
+      flyer_price: 0.2,
+      requested_scope: "ON",
+    };
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      productId: "21",
+      kind: "approximate",
+      quantity: "1",
+      quantityUnit: "kg",
+      generation: "valid",
+      benchmark: b,
+    }),
+  );
+  assert.equal(cartBenchmark(item, "valid", "ON")?.product_id, "21");
+  assert.equal(cartBenchmark(item, "new-source", "ON"), null);
+  assert.equal(cartBenchmark(item, "valid", "CA"), null);
+  assert.equal(
+    cartBenchmark({ ...item, price: item.price! + 1 }, "valid", "ON"),
+    null,
+  );
+  localStorage.removeItem(key);
+});
+
+test("default per-unit pricing resolves one unit without an input change event", async () => {
+  const { resolveFlyerPrice, initialPriceUnit, displayedPrice } =
+    await import("../lib/benchmark-display");
+  const item = { price: 4.98, calc_unit: null, calc_unit_price: null };
+  const missing = {
+    item,
+    quantity: "",
+    quantityUnit: "lb",
+    mode: "rate" as const,
+    canonicalUnit: "per_100g",
+    safeStoredQuantity: false,
+  };
+  const resolved = resolveFlyerPrice(missing);
+  assert.equal(resolved.quantity, "1");
+  assert.equal(resolved.unit, "lb");
+  assert.equal(resolved.from, "default");
+  assert.equal(
+    displayedPrice(resolved.price, { factor: 10, label: "per kg" }),
+    "$10.98 per kg",
+  );
+  assert.ok(
+    Math.abs(
+      resolveFlyerPrice({ ...missing, quantityUnit: "kg" }).price! - 0.498,
+    ) < 1e-12,
+  );
+  assert.equal(resolveFlyerPrice({ ...missing, mode: "package" }).price, null);
+  assert.equal(
+    resolveFlyerPrice({ ...missing, item: { ...item, price: null } }).price,
+    null,
+  );
+  assert.equal(
+    initialPriceUnit({ calc_basis: null, post_price_text: "/lb" }),
+    "lb",
+  );
+  assert.equal(
+    initialPriceUnit({ calc_basis: null, post_price_text: null }),
+    "lb",
+  );
+  assert.equal(
+    initialPriceUnit({ calc_basis: "priced per 1 kg", post_price_text: null }),
+    "kg",
+  );
+  assert.equal(
+    initialPriceUnit({ calc_basis: null, post_price_text: "per 100 g" }),
+    "100g",
+  );
+  assert.equal(
+    initialPriceUnit({ calc_basis: "priced per 1 lbs", post_price_text: null }),
+    "lb",
+  );
+  const pack = resolveFlyerPrice({
+    ...missing,
+    item: { price: 4.98, calc_unit: "per_100g", calc_unit_price: 0.2196 },
+    quantityUnit: "kg",
+    safeStoredQuantity: true,
+  });
+  assert.equal(pack.price, 0.2196);
+  assert.equal(pack.from, "stored"); // Default mode must preserve a reliable package calculation.
+  assert.equal(
+    resolveFlyerPrice({
+      ...missing,
+      item: { price: 4.98, calc_unit: "per_100g", calc_unit_price: 0.2196 },
+      canonicalUnit: "per_100ml",
+      safeStoredQuantity: true,
+    }).price,
+    null,
+  );
+  assert.equal(
+    resolveFlyerPrice({
+      ...missing,
+      quantityUnit: "kg",
+      canonicalUnit: "per_100ml",
+    }).unit,
+    "L",
+  );
+  assert.equal(
+    resolveFlyerPrice({
+      ...missing,
+      quantity: "2",
+      quantityUnit: "kg",
+      canonicalUnit: "per_100ml",
+    }).price,
+    null,
+  ); // An explicit incompatible input is not reinterpreted.
 });

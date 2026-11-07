@@ -8,6 +8,7 @@ import LocalDate from "@/components/LocalDate";
 import PriceTag from "@/components/PriceTag";
 import Tags from "@/components/Tags";
 import Thumb from "@/components/Thumb";
+import PlannerActions, { PlannerLink } from "@/components/PlannerActions";
 import { categoryLabel } from "@/lib/categories";
 import { DbUnavailable } from "@/lib/db";
 import {
@@ -57,7 +58,7 @@ function Nav() {
       <div className="nav__inner">
         <BackLink />
         <span className="nav__brand">Flyers</span>
-        <span />
+        <PlannerLink />
       </div>
     </header>
   );
@@ -128,6 +129,7 @@ export default async function ItemPage({ params, searchParams }: Params) {
             <h1>{itemName(item)}</h1>
             {item.brand ? <p className="detail__brand">{item.brand}</p> : null}
             <Tags item={item} />
+            <PlannerActions item={item} />
 
             <div className="detail__price">
               <PriceTag item={item} size="lg" />
@@ -146,7 +148,14 @@ export default async function ItemPage({ params, searchParams }: Params) {
 
             {!item.is_current ? (
               <p className="notice" role="status">
-                This flyer is no longer valid, so the price may have changed.
+                {item.valid_from && Date.parse(item.valid_from) > Date.now() ? (
+                  <>
+                    This flyer starts on <LocalDate iso={item.valid_from} />.
+                    This price is not active yet.
+                  </>
+                ) : (
+                  "This flyer is no longer valid, so the price may have changed."
+                )}
               </p>
             ) : null}
 
@@ -203,6 +212,7 @@ export default async function ItemPage({ params, searchParams }: Params) {
         ) : null}
 
         <BenchmarkLookup
+          key={item.item_id}
           item={item}
           postal={postal ?? ""}
           referenceProvince={province ?? ""}

@@ -69,9 +69,11 @@ export function matchKind(b: Benchmark): "exact" | "approximate" {
 export const QUANTITY_UNITS = {
   kg: { unit: "per_100g", factor: 10 },
   g: { unit: "per_100g", factor: 0.01 },
+  "100g": { unit: "per_100g", factor: 1 },
   lb: { unit: "per_100g", factor: 0.45359237 * 10 },
   L: { unit: "per_100ml", factor: 10 },
   mL: { unit: "per_100ml", factor: 0.01 },
+  "100mL": { unit: "per_100ml", factor: 1 },
   each: { unit: "per_each", factor: 1 },
   dozen: { unit: "per_each", factor: 12 },
 } as const;
@@ -93,6 +95,103 @@ export function explicitUnitPrice(
   if (basis.unit !== canonicalUnit) return null;
   const result = price / (quantity * basis.factor);
   return Number.isFinite(result) && result > 0 ? result : null;
+}
+/** Missing per-unit input means one selected unit; an empty package input is incomplete. */
+export function resolveFlyerPrice({
+  item,
+  quantity,
+  quantityUnit,
+  mode,
+  canonicalUnit,
+  safeStoredQuantity,
+}: {
+  item: Pick<FlyerItem, "price" | "calc_unit" | "calc_unit_price">;
+  quantity: string;
+  quantityUnit: string;
+  mode: "rate" | "package";
+  canonicalUnit: string | null;
+  safeStoredQuantity: boolean;
+}): {
+  price: number | null;
+  quantity: string;
+  unit: string;
+  from: "entered" | "stored" | "default";
+  reason?: string;
+} {
+  if (quantity !== "")
+    return {
+      price: explicitUnitPrice(
+        item.price ?? NaN,
+        Number(quantity),
+        quantityUnit,
+        canonicalUnit,
+      ),
+      quantity,
+      unit: quantityUnit,
+      from: "entered",
+    };
+  if (mode === "rate" && item.calc_unit && item.calc_unit !== canonicalUnit)
+    return {
+      price: null,
+      quantity: "",
+      unit: quantityUnit,
+      from: "stored",
+      reason:
+        "Flyer and reference units are incompatible. Check the selected unit or reference product.",
+    };
+  if (
+    mode === "rate" &&
+    safeStoredQuantity &&
+    item.calc_unit === canonicalUnit &&
+    item.calc_unit_price != null &&
+    Number.isFinite(item.calc_unit_price) &&
+    item.calc_unit_price > 0
+  )
+    return {
+      price: item.calc_unit_price,
+      quantity: "",
+      unit: quantityUnit,
+      from: "stored",
+    };
+  const unit =
+    QUANTITY_UNITS[quantityUnit as keyof typeof QUANTITY_UNITS]?.unit ===
+    canonicalUnit
+      ? quantityUnit
+      : canonicalUnit === "per_100ml"
+        ? "L"
+        : canonicalUnit === "per_each"
+          ? "each"
+          : "lb";
+  return mode === "rate"
+    ? {
+        price: explicitUnitPrice(item.price ?? NaN, 1, unit, canonicalUnit),
+        quantity: "1",
+        unit,
+        from: "default",
+      }
+    : { price: null, quantity: "", unit: quantityUnit, from: "entered" };
+}
+
+/** Read only supported, explicit flyer rate denominations; package sizes remain separate. */
+export function initialPriceUnit(
+  item: Pick<FlyerItem, "calc_basis" | "post_price_text">,
+): string {
+  const rate =
+    /\bpriced per ([\d.]+) (kg|g|lbs?|ml|l)\b/i.exec(item.calc_basis ?? "") ??
+    /^\s*\/?\s*(?:per\s+)?([\d.]+)?\s*(kg|g|lbs?|ml|l)\b/i.exec(
+      item.post_price_text ?? "",
+    );
+  const quantity = Number(rate?.[1] ?? 1),
+    unit = rate?.[2].toLowerCase();
+  if (quantity === 100 && unit === "g") return "100g";
+  if (quantity === 100 && unit === "ml") return "100mL";
+  return unit === "ml"
+    ? "mL"
+    : unit === "l"
+      ? "L"
+      : unit === "lbs"
+        ? "lb"
+        : (unit ?? "lb");
 }
 export function choiceKey(
   item: Pick<

@@ -123,6 +123,13 @@ test("searchable reference, province, trend and quantity preferences", async ({
   await search.press("Enter");
   await expect(panel.getByRole("listbox")).toHaveCount(0);
   await panel.getByText("Edit flyer price details", { exact: true }).click();
+  await expect(panel.getByLabel("Priced per", { exact: true })).toHaveValue(
+    "lb",
+  );
+  await expect(
+    panel.getByRole("radio", { name: /Per lb, kg, or another unit/ }),
+  ).toBeChecked();
+  await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
   await expect(panel).toContainText("$1.00 per kg");
@@ -277,6 +284,10 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
     "$10.98 per kg",
   );
   await panel.getByText("Edit flyer price details", { exact: true }).click();
+  await expect(
+    panel.getByRole("radio", { name: /Per lb, kg, or another unit/ }),
+  ).toBeChecked();
+  await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel
     .getByLabel("Package weight or count", { exact: true })
     .fill("4.98");
@@ -315,4 +326,296 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   await expect(panel.locator(".price-context-card").first()).toContainText(
     "$10.98 per kg",
   );
+});
+
+for (const width of [390, 1280]) {
+  test(`simple cart toggles, persists and shows benchmarks at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { default: Database } = await import("better-sqlite3");
+    const db = new Database("/tmp/flyer-web-e2e/flyers.db");
+    db.prepare(
+      "UPDATE items SET image_url='https://example.test/apple.png' WHERE id=2",
+    ).run();
+    db.close();
+    await page.route("https://example.test/apple.png", (r) =>
+      r.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1cAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      }),
+    );
+    await page.goto("/item/2");
+    const add = page.getByRole("button", {
+      name: "Add Apples 1 kg to cart",
+      exact: true,
+    });
+    await expect(add).toHaveAttribute("aria-pressed", "false");
+    await add.click();
+    await expect(
+      page.getByRole("button", {
+        name: "Remove Apples 1 kg from cart",
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page
+      .getByRole("link", { name: "Shopping cart, 1 items", exact: true })
+      .click();
+    await expect(page.locator(".cart-row")).toHaveCount(1);
+    await expect(page.locator(".cart-thumb img")).toBeVisible();
+    await expect(page.locator(".cart-benchmark")).toContainText(
+      "50.0% below average",
+    );
+    await expect(page.locator(".cart-benchmark")).toContainText("$4.00 per kg");
+    await expect(page.locator(".cart-benchmark")).toContainText(
+      "$2.00 per kg less",
+    );
+    await expect(page.locator(".cart-benchmark")).toContainText("Ontario");
+    await page
+      .getByRole("button", {
+        name: "Increase quantity for Apples 1 kg",
+        exact: true,
+      })
+      .click();
+    await expect(page.locator(".cart-summary")).toContainText("$4.00");
+    await page.reload();
+    await expect(
+      page.getByRole("spinbutton", {
+        name: "Quantity for Apples 1 kg",
+        exact: true,
+      }),
+    ).toHaveValue("2");
+    await expect(page.locator(".cart-benchmark")).toContainText(
+      "50.0% below average",
+    );
+    const quantity = page.getByRole("spinbutton", {
+      name: "Quantity for Apples 1 kg",
+      exact: true,
+    });
+    await quantity.fill("");
+    await quantity.fill("2");
+    await expect(page.locator(".cart-summary")).toContainText("$4.00");
+    await page.getByRole("link", { name: "Apples 1 kg", exact: true }).click();
+    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(/\/plan$/);
+    await expect(page.locator(".cart-row")).toHaveCount(1);
+    await page.getByRole("link", { name: "Apples 1 kg", exact: true }).click();
+    await page
+      .getByRole("button", {
+        name: "Remove Apples 1 kg from cart",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("button", {
+        name: "Add Apples 1 kg to cart",
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await page
+      .getByRole("button", { name: "Add Apples 1 kg to cart", exact: true })
+      .click();
+    await page.getByRole("link", { name: /Shopping cart/ }).click();
+    await page
+      .getByRole("button", {
+        name: "Remove Apples 1 kg from cart",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Your cart is empty", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.locator(".cart-row")).toHaveCount(1);
+    await expect(page.locator(".cart-benchmark")).toContainText(
+      "50.0% below average",
+    );
+    await expect(
+      page.getByRole("button", { name: /Watch|Create list|Add need/ }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `test-results/cart-${width}.png`,
+      fullPage: true,
+    });
+    await page.goto("/");
+    const tile = page.locator(".tile").first();
+    await tile
+      .getByRole("button", { name: "Add Apples 1 kg to cart", exact: true })
+      .click();
+    await expect(page).not.toHaveURL(/\/item\//);
+    await expect(
+      tile.getByRole("button", {
+        name: "Remove Apples 1 kg from cart",
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await tile
+      .getByRole("button", {
+        name: "Remove Apples 1 kg from cart",
+        exact: true,
+      })
+      .click();
+    await expect(
+      tile.getByRole("button", {
+        name: "Add Apples 1 kg to cart",
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-pressed", "false");
+  });
+}
+
+test("cart reuses a current personal benchmark choice", async ({ page }) => {
+  await page.goto("/item/2");
+  const panel = page.locator(".reference-context");
+  await expect(panel).toContainText("$2.00 per kg");
+  await panel.getByText("Edit flyer price details", { exact: true }).click();
+  await panel.getByRole("radio", { name: /For the whole package/ }).check();
+  await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
+  await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
+  await panel
+    .getByRole("button", { name: "Save price details", exact: true })
+    .click();
+  await expect(panel).toContainText("Reference saved on this device.");
+  await page
+    .getByRole("button", { name: "Add Apples 1 kg to cart", exact: true })
+    .click();
+  await page.getByRole("link", { name: /Shopping cart/ }).click();
+  await expect(page.locator(".cart-benchmark")).toContainText(
+    "75.0% below average",
+  );
+  await expect(page.locator(".cart-benchmark")).toContainText("Your reference");
+});
+
+test("cart rejects invalid lookups", async ({ request }) => {
+  expect((await request.get("/api/cart?ids=1,2,not-an-id")).status()).toBe(400);
+  expect(
+    (
+      await request.get(
+        "/api/cart?ids=" +
+          Array.from({ length: 101 }, (_, i) => i + 1).join(","),
+      )
+    ).status(),
+  ).toBe(400);
+  expect((await request.get("/api/cart?ids=2&province=unknown")).status()).toBe(
+    400,
+  );
+});
+
+test("cart updates changed prices and hides stale benchmarks", async ({
+  page,
+}) => {
+  await page.goto("/item/2");
+  await page
+    .getByRole("button", { name: "Add Apples 1 kg to cart", exact: true })
+    .click();
+  await page.getByRole("link", { name: /Shopping cart/ }).click();
+  await expect(page.locator(".cart-benchmark")).toContainText(
+    "50.0% below average",
+  );
+  const { default: Database } = await import("better-sqlite3");
+  const db = new Database("/tmp/flyer-web-e2e/flyers.db");
+  db.prepare(
+    "UPDATE items SET price=9,calc_unit_price=.9,updated_at=? WHERE id=2",
+  ).run("2099-02-01 00:00:00");
+  db.close();
+  await page
+    .getByRole("button", { name: "Refresh cart prices", exact: true })
+    .click();
+  await expect(page.locator(".cart-summary")).toContainText("$9.00");
+  await expect(
+    page.getByText("No comparable benchmark", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".cart-benchmark")).toHaveCount(0);
+  await page.route("**/api/cart?**", (r) => r.abort());
+  await page
+    .getByRole("button", { name: "Refresh cart prices", exact: true })
+    .click();
+  await expect(page.locator(".cart-page").getByRole("alert")).toContainText(
+    "Showing last available prices",
+  );
+  await expect(page.locator(".cart-row")).toHaveCount(1);
+  await expect(page.locator(".cart-benchmark")).toHaveCount(0);
+});
+
+test("default per-pound pricing calculates and repairs empty saved quantities", async ({
+  page,
+}) => {
+  const { default: Database } = await import("better-sqlite3");
+  const db = new Database("/tmp/flyer-web-e2e/flyers.db");
+  db.prepare(
+    "UPDATE items SET name='Apples',price=4.98,post_price_text='lb',calc_unit_price=NULL,calc_unit=NULL,calc_basis=NULL WHERE id=6",
+  ).run();
+  db.close();
+  await page.goto("/item/6");
+  const panel = page.locator(".reference-context");
+  await panel
+    .getByRole("button", { name: "Find a reference", exact: true })
+    .click();
+  const search = panel.getByRole("combobox", {
+    name: "Search reference products",
+  });
+  await search.fill("apple");
+  await search.press("Enter");
+  const flyer = panel.locator(".price-context-card--flyer");
+  await expect(flyer).toContainText("$10.98 per kg");
+  await expect(flyer).toContainText("Assuming $4.98 per lb");
+  await panel.getByText("Edit flyer price details", { exact: true }).click();
+  await expect(
+    panel.getByRole("radio", { name: /Per lb, kg, or another unit/ }),
+  ).toBeChecked();
+  await expect(panel.getByLabel("Priced per", { exact: true })).toHaveValue(
+    "lb",
+  );
+  await expect(panel.locator(".flyer-pricing-preview")).toContainText(
+    "$10.98 per kg",
+  );
+  const choiceKey = await page.evaluate(() =>
+    Object.keys(localStorage).find((k) =>
+      k.startsWith("flyer:benchmark-choice:v1:"),
+    )!,
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key)!).quantity,
+        choiceKey,
+      ),
+    )
+    .toBe("1");
+  // Reproduce an earlier saved reference whose selected rate had no denominator.
+  await page.evaluate((key) => {
+    const choice = JSON.parse(localStorage.getItem(key)!);
+    choice.quantity = "";
+    choice.benchmark.flyer_price = null;
+    choice.benchmark.percent_difference = null;
+    choice.benchmark.difference = null;
+    localStorage.setItem(key, JSON.stringify(choice));
+  }, choiceKey);
+  await page.reload();
+  await expect(flyer).toContainText("$10.98 per kg");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key)!).quantity,
+        choiceKey,
+      ),
+    )
+    .toBe("1");
+  await panel.getByRole("button", { name: "per lb", exact: true }).click();
+  await expect(flyer).toContainText("$4.98 per lb");
+  await page.reload();
+  await expect(flyer).toContainText("$10.98 per kg");
+  await page
+    .getByRole("button", { name: "Add Apples to cart", exact: true })
+    .click();
+  await page.getByRole("link", { name: /Shopping cart/ }).click();
+  await expect(page.locator(".cart-benchmark")).toContainText("$10.98 per kg");
 });
