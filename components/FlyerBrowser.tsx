@@ -16,6 +16,8 @@ import { useFlyerResults } from "./useFlyerResults";
 import { daysSince, formatDateTime } from "@/lib/format";
 import { clearPrefs, loadPrefs, savePrefs } from "@/lib/prefs";
 import DataPanel from "./DataPanel";
+import FlyerRefresh from "./FlyerRefresh";
+import { useDatasetRefresh } from "./useDatasetRefresh";
 import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
 
@@ -48,6 +50,7 @@ function SkeletonGrid({ n = 12 }: { n?: number }) {
 }
 
 export default function FlyerBrowser() {
+  const datasetRefresh = useDatasetRefresh();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -390,7 +393,10 @@ export default function FlyerBrowser() {
 
       <div className="page">
         <section className="hero">
-          <h1>This week’s flyer prices</h1>
+          <div className="hero-heading">
+            <h1>This week’s flyer prices</h1>
+            <FlyerRefresh control={datasetRefresh} />
+          </div>
           <p>
             {data?.meta.locations.length === 1
               ? `Flyers for ${data.meta.locations[0].postal_code} · `
@@ -658,7 +664,7 @@ export default function FlyerBrowser() {
           </main>
         </div>
 
-        <DataPanel />
+        <DataPanel control={datasetRefresh} />
         <footer className="foot">
           Prices, dates and images come from the flyers. Categories, freshness
           and unit prices are worked out by this app and marked when they are

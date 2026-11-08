@@ -52,7 +52,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlencode
 
 import requests
@@ -674,7 +674,7 @@ def flyer_is_current(valid_from: str | None, valid_to: str | None) -> bool:
     return True
 
 
-def run(args, conn: sqlite3.Connection, session) -> int:
+def run(args, conn: sqlite3.Connection, session, progress: Callable[[dict], None] | None = None) -> int:
     conn.execute("INSERT INTO fetch_runs (started_at) VALUES (?)", (now_str(),))
     run_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
     conn.commit()
@@ -684,6 +684,16 @@ def run(args, conn: sqlite3.Connection, session) -> int:
     stores = {s.strip().lower() for s in args.stores.split(",")} if args.stores else None
     want_cat = (args.category or "").strip().lower()
 
+    def report(stage: str, message: str, merchant: str | None = None) -> None:
+        if progress is not None:
+            try:
+                progress({"stage": stage, "message": message[:240], "current_store": merchant[:100] if merchant else None,
+                          "flyers_fetched": stats["fetched"], "items_written": stats["written"],
+                          "items_removed": stats["removed"], "errors": stats["errors"]})
+            except Exception:
+                # Status reporting must never change ingest success or stored flyer facts.
+                log.warning("Could not report ingest progress", exc_info=True)
+
     def problem(msg: str) -> None:
         stats["errors"] += 1
         notes.append(msg)
@@ -691,10 +701,12 @@ def run(args, conn: sqlite3.Connection, session) -> int:
 
     for postal, region in parse_locations(args.location):
         log.info("Location %s (%s)", postal, region or "no region")
+        report("listing", f"Fetching the flyer list for {postal}.")
         try:
             data = fetch_flyers(session, postal)
         except Exception as e:
             problem(f"{postal}: could not list flyers: {e}")
+            report("fetch_error", f"Could not fetch the flyer list for {postal}; continuing.")
             continue
         with conn:
             loc_id = upsert_location(conn, postal, region)
@@ -722,6 +734,7 @@ def run(args, conn: sqlite3.Connection, session) -> int:
                                      (done_this_run[sid], loc_id, now_str()))
                     continue
                 time.sleep(args.delay)
+                report("fetching", f"Fetching {f['merchant']} flyer.", f["merchant"])
                 raw_items = fetch_items(session, sid)
                 items, seen = [], set()
                 for raw in raw_items:
@@ -747,8 +760,10 @@ def run(args, conn: sqlite3.Connection, session) -> int:
                 done_this_run[sid] = flyer_db_id
                 stats["fetched"] += 1
                 log.info("  %-14s flyer %s: %d items", f["merchant"], sid, len(items))
+                report("saved", f"Fetched {f['merchant']} flyer: {len(items)} items processed.", f["merchant"])
             except Exception as e:
                 problem(f"{f['merchant']} flyer {sid}: {e}")
+                report("fetch_error", f"Could not fetch {f['merchant']} flyer; continuing.", f["merchant"])
 
     if args.keep_days:
         with conn:
@@ -765,6 +780,7 @@ def run(args, conn: sqlite3.Connection, session) -> int:
                       stats["errors"], "\n".join(notes[:50]) or None, run_id))
     summarize(conn, run_id)
     log.info("Run %d finished: %s %s", run_id, status, stats)
+    report("complete", f"Ingest {status}: {stats['fetched']} flyers fetched, {stats['written']} items saved, {stats['errors']} errors.")
     return {"ok": 0, "partial": 1, "failed": 2}[status]
 
 
@@ -847,6 +863,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--reclassify", action="store_true", help="re-derive categories/storage/unit prices from stored data")
     p.add_argument("--selftest", action="store_true", help="run offline checks of the classification rules")
     p.add_argument("--log-file", help="also log to this file")
+    p.add_argument("--progress-json", action="store_true", help="emit structured progress events on stdout for a background worker")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
@@ -868,7 +885,9 @@ def main(argv: list[str] | None = None) -> int:
             args.location = args.location or [v for v in os.environ.get("FLYER_LOCATIONS", "").split(",") if v.strip()]
             if not args.location:
                 p.error("provide at least one --location (or set FLYER_LOCATIONS)")
-            result = run(args, conn, make_session())
+            def progress(event: dict) -> None:
+                print(json.dumps({"event": "flyer_progress", **event}, ensure_ascii=False), flush=True)
+            result = run(args, conn, make_session(), progress if args.progress_json else None)
             conn.close()
             if result in (0, 1) and os.environ.get("BENCHMARK_AFTER_INGEST", "1") != "0":
                 try:

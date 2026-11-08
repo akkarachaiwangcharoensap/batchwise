@@ -26,6 +26,7 @@ import { loadItems } from "../lib/browse-data";
 import { choicePricingMode, resolveFlyerPrice } from "../lib/benchmark-display";
 import { cartQuantityBasis } from "../lib/cart";
 import { compatibleQualifiers } from "../lib/similar";
+import { getJob } from "../lib/datasets/server";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flyer-web-tests-"));
 execFileSync(path.resolve(".venv/bin/python"), [
@@ -37,6 +38,63 @@ process.env.FLYER_DB = path.join(dir, "flyers.db");
 process.env.STATSCAN_DB = path.join(dir, "statscan.db");
 process.env.BENCHMARK_DB = path.join(dir, "benchmark.db");
 const filters = (qs = "") => parseFilters(new URLSearchParams(qs));
+
+test("public flyer jobs retain live counts/activity without worker internals or raw matching errors", () => {
+  const previous = process.env.PIPELINE_STATE_DIR;
+  process.env.PIPELINE_STATE_DIR = path.join(dir, "job-status");
+  const id = "11111111-1111-4111-8111-111111111111";
+  const jobs = path.join(process.env.PIPELINE_STATE_DIR, "jobs");
+  fs.mkdirSync(jobs, { recursive: true });
+  const progress = {
+    stage: "saved",
+    message: "Fixture Store saved",
+    current_store: "Fixture Store",
+    flyers_fetched: 1,
+    items_written: 123,
+    items_removed: 0,
+    errors: 0,
+    updated_at: "2026-11-08T12:00:00Z",
+  };
+  const file = path.join(jobs, `${id}.json`);
+  const job = {
+    id,
+    dataset: "flyers",
+    status: "running",
+    stage: "saved",
+    message: "Fixture Store saved",
+    pid: process.pid,
+    started_at: progress.updated_at,
+    progress: { ...progress, private_path: "SECRET_INTERNAL_PATH" },
+    events: Array.from({ length: 40 }, () => ({
+      at: progress.updated_at,
+      stage: "saved",
+      message: "Saved",
+      private_path: "SECRET_INTERNAL_PATH",
+    })),
+  };
+  try {
+    fs.writeFileSync(file, JSON.stringify(job));
+    const live = getJob(id)!;
+    assert.deepEqual(live.progress, progress);
+    assert.equal(live.events?.length, 30);
+    assert.ok(!JSON.stringify(live).includes("SECRET_INTERNAL_PATH"));
+    assert.ok(!("pid" in live));
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        ...job,
+        status: "failed",
+        message: "SECRET_INTERNAL_PATH",
+        result: { flyer_status: "ok", matching_error: "SECRET_INTERNAL_PATH" },
+      }),
+    );
+    assert.match(getJob(id)!.message, /Flyers were saved/);
+    assert.ok(!JSON.stringify(getJob(id)).includes("SECRET_INTERNAL_PATH"));
+  } finally {
+    if (previous === undefined) delete process.env.PIPELINE_STATE_DIR;
+    else process.env.PIPELINE_STATE_DIR = previous;
+  }
+});
 
 test("paging fetches only additional offers and restarts safely after a generation change", async (t) => {
   const requests: URLSearchParams[] = [];

@@ -149,6 +149,17 @@ export interface Job {
   message: string;
   started_at: string;
   finished_at?: string;
+  progress?: {
+    stage: string;
+    message: string;
+    current_store: string | null;
+    flyers_fetched: number;
+    items_written: number;
+    items_removed: number;
+    errors: number;
+    updated_at: string;
+  };
+  events?: { at: string; stage: string; message: string }[];
 }
 
 export interface BenchmarkProduct {

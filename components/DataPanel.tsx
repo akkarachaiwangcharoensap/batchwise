@@ -1,62 +1,26 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import type { DatasetRefreshControl } from "./useDatasetRefresh";
+export { DATA_CHANGED } from "./useDatasetRefresh";
 import { referenceMonth } from "@/lib/reference-geography";
 import { DATASET_REGISTRY } from "@/lib/datasets/registry";
-import type { DatasetStatus } from "@/lib/types";
-export const DATA_CHANGED = "flyer:datasets-changed";
-export default function DataPanel() {
-  const [status, setStatus] = useState<DatasetStatus | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+export default function DataPanel({
+  control,
+}: {
+  control: DatasetRefreshControl;
+}) {
+  const {
+    status,
+    error,
+    setError,
+    busy,
+    running,
+    token,
+    setToken,
+    update,
+    refresh,
+  } = control;
   const [force, setForce] = useState(false);
-  const [token, setToken] = useState("");
-  const generation = useRef<string | null>(null);
-  const update = useCallback(async () => {
-    try {
-      const res = await fetch("/api/datasets", { cache: "no-store" });
-      if (!res.ok)
-        throw new Error("Couldn’t check dataset status. Retry in a moment.");
-      const next = (await res.json()) as DatasetStatus;
-      if (generation.current && generation.current !== next.datasets.generation)
-        window.dispatchEvent(new Event(DATA_CHANGED));
-      generation.current = next.datasets.generation;
-      setStatus(next);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-  const running =
-    status?.jobs.some((j) => ["queued", "running"].includes(j.status)) ?? false;
-  useEffect(() => {
-    void update();
-    const timer = setInterval(() => void update(), running ? 2000 : 30000);
-    window.addEventListener("focus", update);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", update);
-    };
-  }, [update, running]);
-  async function refresh(dataset: string) {
-    setBusy(true);
-    setError("");
-    try {
-      const res = await fetch(`/api/datasets/${dataset}/refresh`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ force }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Refresh failed to start.");
-      await update();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <details className="data-panel">
       <summary>
@@ -137,7 +101,7 @@ export default function DataPanel() {
                     type="button"
                     className="btn"
                     key={id}
-                    onClick={() => void refresh(id)}
+                    onClick={() => void refresh(id, force)}
                     disabled={
                       busy ||
                       running ||

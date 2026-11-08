@@ -27,9 +27,12 @@ function read<T>(file: string): T | null {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export function getJob(id: string): Job | null {
   if (!UUID.test(id)) return null;
-  const job = read<Job & { pid?: number }>(
-    path.join(stateDir(), "jobs", `${id}.json`),
-  );
+  const job = read<
+    Job & {
+      pid?: number;
+      result?: { flyer_status?: string; matching_error?: string };
+    }
+  >(path.join(stateDir(), "jobs", `${id}.json`));
   if (!job) return null;
   if (["queued", "running"].includes(job.status) && job.pid) {
     try {
@@ -48,10 +51,33 @@ export function getJob(id: string): Job | null {
     stage: job.stage,
     message:
       job.status === "failed"
-        ? "Refresh failed. Previous data is retained. Check CLI status and the server worker log, then retry."
+        ? job.dataset === "flyers"
+          ? job.result?.flyer_status
+            ? "Flyers were saved, but price matching failed. Re-run matching from Data."
+            : "Flyer ingestion did not finish. Some offers may have updated; retry the refresh."
+          : "Refresh failed. Previous data is retained. Check CLI status and the server worker log, then retry."
         : job.message,
     started_at: job.started_at,
     finished_at: job.finished_at,
+    ...(job.dataset === "flyers"
+      ? {
+          progress: job.progress
+            ? {
+                stage: job.progress.stage,
+                message: job.progress.message,
+                current_store: job.progress.current_store,
+                flyers_fetched: job.progress.flyers_fetched,
+                items_written: job.progress.items_written,
+                items_removed: job.progress.items_removed,
+                errors: job.progress.errors,
+                updated_at: job.progress.updated_at,
+              }
+            : undefined,
+          events: job.events
+            ?.slice(-30)
+            .map(({ at, stage, message }) => ({ at, stage, message })),
+        }
+      : {}),
   };
 }
 export function capabilities(): DatasetStatus["refresh"] {

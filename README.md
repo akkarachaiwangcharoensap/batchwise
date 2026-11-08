@@ -40,6 +40,12 @@ platform's build tools, and run `npm install` again.
 
 ## Using it
 
+- **Refresh flyers** beside “This week’s flyer prices” reruns the existing `flyer_ingest.py`
+  pipeline for the server-configured locations. The page shows the current store, fetched-flyer
+  and saved-item counts, errors, and a live activity list, updated every two seconds. When finished,
+  results reload with your filters intact. Existing running jobs are reused rather than duplicated.
+  Run with `npm run dev:local` / `start:local` for local access and configure
+  `FLYER_REFRESH_ENABLED=1` plus `FLYER_LOCATIONS`; remote access retains token protection.
 - **Categories** run across the top. Pick one or several; counts follow your other filters.
 - **Filters** (sidebar on desktop, a bottom sheet on phones): freshness, store, location (when you
   ingest more than one postal code) and three switches:
@@ -139,6 +145,14 @@ Downloaded archives and generated databases/jobs are ignored by Git; tracked cur
 Use `npm run dev:local` or `npm run start:local` (after build) to bind Next to 127.0.0.1 and enable local refresh. Ordinary `npm run dev` / `npm start` retain their original behavior and do not assert that refresh is safely local. For remote refresh set `DATASET_REFRESH_ENABLED=token` and a strong `DATASET_REFRESH_TOKEN` on the server. Enter it transiently in Data; the browser does not persist it. Keep TLS and same-origin access. Do not reverse-proxy/tunnel local mode as a substitute for token mode.
 
 Refresh runs in a detached Python background worker and returns a job ID immediately. Progress and errors appear in Data; duplicate active requests attach to one job. Failed worker details are in `data/state/jobs/<id>.log` and the CLI failure audit. Refresh uses process locks, token/origin checks and a small rate limit. Python and writable persistent storage are required; unsupported hosts show disabled controls. Paths and upstream URLs cannot be supplied by clients. Optional flyer refresh also needs `FLYER_REFRESH_ENABLED=1` and server-owned `FLYER_LOCATIONS`.
+
+Flyer refresh launches the original CLI with `--progress-json`, an additive option that streams
+structured status without changing ordinary CLI output or stored calculations. The worker publishes
+committed progress and the latest 30 activity messages through the existing dataset/job APIs;
+full ingest logging stays in the worker log. Partial fetch failures are reported explicitly.
+Worker-owned ingestion disables the child's automatic benchmark hook and runs matching once after
+fetching, when StatCan data exists. Missing StatCan data never blocks flyer fetching; a matching
+failure reports that flyers were saved. The original CLI's automatic matching behavior is unchanged.
 
 See [.env.python.example](.env.python.example) and [.env.local.example](.env.local.example). New thresholds: near ±3%, stale after 120 days, expired match retention 90 days, maximum row drop 20%, malformed numeric share 0.5%, compressed/uncompressed size limits 20/100 MB. Shared raw/state directories default to `data/raw` and `data/state`. Python supports POSIX process locks; Windows refresh workers are not currently supported. The web UI remains usable when optional benchmark DBs are absent.
 

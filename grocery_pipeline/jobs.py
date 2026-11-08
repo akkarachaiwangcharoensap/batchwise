@@ -91,6 +91,7 @@ def execute(
     force: bool = False,
     replay: Path | None = None,
     progress: Callable[[str], None] = lambda _: None,
+    flyer_progress: Callable[[dict], None] = lambda _: None,
 ) -> dict:
     from grocery_pipeline.statscan.load import refresh
     from grocery_pipeline.matcher.persist import rebuild
@@ -114,13 +115,26 @@ def execute(
             raise ValueError(
                 "Flyer refresh requires FLYER_REFRESH_ENABLED=1 and server-owned FLYER_LOCATIONS"
             )
+        from grocery_pipeline.flyers import ingest
+
         progress("downloading")
-        result = subprocess.run(
-            [sys.executable, "flyer_ingest.py", "--db", str(config.flyer)], check=False, timeout=1800
-        )
-        if result.returncode not in [0, 1]:
-            raise ValueError(f"Flyer ingest exited {result.returncode}; check worker log")
-        return {"message": "Flyers refreshed", "matching": execute(config, "matcher", progress=progress)}
+        code = ingest(config, flyer_progress)
+        if code not in [0, 1]:
+            raise ValueError(f"Flyer ingest exited {code}; check worker log")
+        result = {
+            "message": "Flyers refreshed"
+            if code == 0
+            else "Flyers refreshed with some fetch errors; review the activity and retry.",
+            "flyer_status": "ok" if code == 0 else "partial",
+        }
+        if config.statscan.exists():
+            progress("matching")
+            try:
+                result["matching"] = execute(config, "matcher", progress=progress)
+            except Exception as error:
+                result["matching_error"] = str(error)
+                result["message"] += "; flyer data is saved but price matching failed."
+        return result
     raise ValueError("Unknown dataset")
 
 
@@ -139,9 +153,27 @@ def worker(config: Config, identifier: str) -> dict:
         atomic_json(path, job)
         print(__import__("json").dumps({"job": identifier, "stage": stage, "at": now()}), flush=True)
 
+    def update_flyer(event: dict) -> None:
+        timestamp = now()
+        job.update(
+            stage=event["stage"],
+            status="running",
+            heartbeat_at=timestamp,
+            message=event["message"],
+            progress={**event, "updated_at": timestamp},
+        )
+        job["events"] = [
+            *job.get("events", []),
+            {"at": timestamp, "stage": event["stage"], "message": event["message"]},
+        ][-30:]
+        atomic_json(path, job)
+        print(__import__("json").dumps({"job": identifier, **event, "at": timestamp}), flush=True)
+
     try:
         update("checking")
-        result = execute(config, job["dataset"], job.get("force", False), progress=update)
+        result = execute(
+            config, job["dataset"], job.get("force", False), progress=update, flyer_progress=update_flyer
+        )
         job.update(
             status="failed" if result.get("matching_error") else "done",
             stage="failed" if result.get("matching_error") else "done",

@@ -194,6 +194,31 @@
   .hero h1 {
     @apply text-2xl font-bold tracking-tight sm:text-3xl;
   }
+  .hero-heading {
+    @apply flex flex-wrap items-start justify-between gap-2;
+  }
+  .flyer-refresh {
+    @apply grid w-full gap-1 sm:w-auto sm:max-w-sm sm:justify-items-end;
+  }
+  .hero .flyer-refresh p,
+  .hero .flyer-refresh summary {
+    @apply m-0 text-xs;
+  }
+  .flyer-refresh-token {
+    @apply grid w-full gap-1 text-xs font-medium;
+  }
+  .flyer-refresh-token input {
+    @apply min-h-10 min-w-0 rounded-md border border-line bg-white px-3;
+  }
+  .flyer-fetch-activity {
+    @apply w-full;
+  }
+  .flyer-fetch-activity ol {
+    @apply mt-1 max-h-40 w-full overflow-y-auto rounded-md border border-line bg-white p-3 text-left text-xs;
+  }
+  .flyer-fetch-activity li + li {
+    @apply mt-2;
+  }
   .hero p:not(.eyebrow) {
     @apply mt-2 text-sm text-muted;
   }

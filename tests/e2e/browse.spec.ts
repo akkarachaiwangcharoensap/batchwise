@@ -1,4 +1,116 @@
 import { test, expect } from "@playwright/test";
+import fs from "node:fs";
+import type { Job } from "../../lib/types";
+
+for (const width of [390, 1280]) {
+  test(`flyer ingest activity and counters update live at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const state = "/tmp/flyer-web-e2e/state";
+    const id = `11111111-1111-4111-8111-${width === 390 ? "111111111111" : "222222222222"}`;
+    const active = `${state}/flyers.active.json`;
+    const file = `${state}/jobs/${id}.json`;
+    const old = fs.existsSync(active) ? fs.readFileSync(active, "utf8") : null;
+    fs.mkdirSync(`${state}/jobs`, { recursive: true });
+    const job: Job = {
+      id,
+      dataset: "flyers",
+      status: "running",
+      stage: "fetching",
+      message: "Fetching Fixture Market flyer.",
+      started_at: new Date().toISOString(),
+      progress: {
+        stage: "fetching",
+        message: "Fetching Fixture Market flyer.",
+        current_store: "Fixture Market",
+        flyers_fetched: 0,
+        items_written: 0,
+        items_removed: 0,
+        errors: 0,
+        updated_at: new Date().toISOString(),
+      },
+      events: [],
+    };
+    const publish = () => {
+      job.events!.push({
+        at: new Date().toISOString(),
+        stage: job.stage,
+        message: job.message,
+      });
+      fs.writeFileSync(
+        `${file}.tmp`,
+        JSON.stringify({ ...job, pid: process.pid }),
+      );
+      fs.renameSync(`${file}.tmp`, file);
+      fs.writeFileSync(active, JSON.stringify({ id }));
+    };
+    let starts = 0,
+      loads = 0;
+    page.on("request", (req) => {
+      if (new URL(req.url()).pathname === "/api/items") loads++;
+    });
+    await page.route("**/api/datasets", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.refresh = { enabled: true, flyers: true, mode: "local", reason: "" };
+      await route.fulfill({ response, json: body });
+    });
+    await page.route("**/api/datasets/flyers/refresh", (route) => {
+      starts++;
+      expect(route.request().postDataJSON()).toEqual({ force: false });
+      publish();
+      return route.fulfill({ status: 202, json: job });
+    });
+    try {
+      await page.goto("/");
+      await expect(page.locator(".tile")).toHaveCount(48);
+      const header = page.locator(".hero");
+      const initial = loads;
+      await header
+        .getByRole("button", { name: "Refresh flyers", exact: true })
+        .click();
+      await expect(
+        header.getByRole("button", { name: "Refreshing flyers…", exact: true }),
+      ).toBeDisabled();
+      await expect(
+        header.getByRole("log", { name: "Flyer ingestion activity" }),
+      ).toContainText("Fetching Fixture Market");
+      job.progress!.flyers_fetched = 1;
+      job.progress!.items_written = 139;
+      job.progress!.stage = "saved";
+      job.stage = "saved";
+      job.message = "Fetched Fixture Market flyer: 139 items processed.";
+      publish();
+      await expect(header.locator(".flyer-fetch-counts")).toContainText(
+        "1 flyers fetched · 139 items saved",
+        { timeout: 10000 },
+      );
+      await expect(header.getByRole("log")).toContainText(
+        "139 items processed",
+      );
+      await header.screenshot({
+        path: `test-results/live-flyer-ingest-${width}.png`,
+      });
+      job.status = "done";
+      job.stage = "done";
+      job.message = "Flyers refreshed";
+      publish();
+      await expect(
+        header.getByRole("button", { name: "Refresh flyers", exact: true }),
+      ).toBeEnabled({ timeout: 10000 });
+      await expect.poll(() => loads).toBeGreaterThan(initial);
+      expect(starts).toBe(1);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
+    } finally {
+      if (old === null) fs.rmSync(active, { force: true });
+      else fs.writeFileSync(active, old);
+      fs.rmSync(file, { force: true });
+    }
+  });
+}
 
 test("flyers load when optional status is offline and Show more only fetches the next page", async ({
   page,
