@@ -46,3 +46,26 @@ export function jaccard(a: Set<string>, b: Set<string>): number {
   for (const x of a) if (b.has(x)) inter++;
   return inter / (a.size + b.size - inter);
 }
+
+/** Numeric fat levels and decisive product qualifiers cannot disappear during name matching. */
+export function compatibleQualifiers(a: string, b: string): boolean {
+  const qualifiers = (name: string) => {
+    const text = name.toLowerCase();
+    const percentages = [...text.matchAll(/\b\d+(?:[.,]\d+)?\s*%/g)].map((m) =>
+      m[0].replace(/\s/g, "").replace(",", "."),
+    );
+    const words =
+      text.match(
+        /\b(?:organic|lactose[- ]free|skim(?:med)?|unsalted|salted|dried|canned|breast|thigh|ground|boneless|bone[- ]in)\b/g,
+      ) ?? [];
+    return [
+      ...new Set([
+        ...percentages,
+        ...words.map((w) => w.replace(/[ -]/g, "").replace("skimmed", "skim")),
+      ]),
+    ]
+      .sort()
+      .join("|");
+  };
+  return qualifiers(a) === qualifiers(b);
+}

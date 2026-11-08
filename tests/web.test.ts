@@ -22,6 +22,10 @@ import {
 } from "../lib/cache";
 import { loadPrefs, savePrefs, clearPrefs } from "../lib/prefs";
 import { province } from "../lib/benchmark";
+import { loadItems } from "../lib/browse-data";
+import { choicePricingMode, resolveFlyerPrice } from "../lib/benchmark-display";
+import { cartQuantityBasis } from "../lib/cart";
+import { compatibleQualifiers } from "../lib/similar";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flyer-web-tests-"));
 execFileSync(path.resolve(".venv/bin/python"), [
@@ -33,6 +37,120 @@ process.env.FLYER_DB = path.join(dir, "flyers.db");
 process.env.STATSCAN_DB = path.join(dir, "statscan.db");
 process.env.BENCHMARK_DB = path.join(dir, "benchmark.db");
 const filters = (qs = "") => parseFilters(new URLSearchParams(qs));
+
+test("paging fetches only additional offers and restarts safely after a generation change", async (t) => {
+  const requests: URLSearchParams[] = [];
+  let generation = "first";
+  const body = runQuery(filters());
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    assert.ok(input.startsWith("/api/items?"));
+    const params = new URLSearchParams(input.split("?")[1]);
+    requests.push(params);
+    const offset = Number(params.get("offset"));
+    const count = Number(params.get("limit"));
+    return new Response(
+      JSON.stringify({
+        ...body,
+        items: Array.from(
+          { length: Math.min(count, 350 - offset) },
+          (_, n) => ({ ...body.items[0], item_id: offset + n + 1 }),
+        ),
+        meta: { ...body.meta, datasets: { ...body.meta.datasets, generation } },
+      }),
+    );
+  });
+  const signal = new AbortController().signal;
+  const first = await loadItems("q=apple", 48, signal);
+  const more = await loadItems("q=apple", 96, signal, first);
+  assert.equal(more.items.length, 96);
+  assert.equal(requests[1].get("offset"), "48");
+  assert.equal(requests[1].get("limit"), "48");
+  generation = "second";
+  const updated = await loadItems("q=apple", 144, signal, more);
+  assert.equal(updated.meta.datasets?.generation, "second");
+  assert.equal(updated.items.length, 144);
+  assert.equal(requests.at(-1)?.get("offset"), "0");
+});
+
+test("saved pricing mode preserves a one-unit package and still accepts legacy choices", () => {
+  const choice = {
+    productId: "1",
+    kind: "exact" as const,
+    quantity: "1",
+    quantityUnit: "kg",
+    generation: "test",
+    benchmark: null,
+  };
+  assert.equal(
+    choicePricingMode({ ...choice, pricingMode: "package" }),
+    "package",
+  );
+  assert.equal(
+    choicePricingMode({ ...choice, pricingMode: "stored", quantity: "" }),
+    "stored",
+  );
+  assert.equal(choicePricingMode(choice), "rate");
+  assert.equal(choicePricingMode({ ...choice, quantity: "2" }), "package");
+});
+
+test("other-store comparisons preserve decisive product qualifiers", () => {
+  assert.equal(compatibleQualifiers("Milk 1% 2 L", "Milk 2% 2 L"), false);
+  assert.equal(compatibleQualifiers("Organic milk 2%", "Milk 2%"), false);
+  assert.equal(compatibleQualifiers("Chicken breast", "Chicken thigh"), false);
+  assert.equal(compatibleQualifiers("Milk 2% 2 L", "Milk 2% 4 L"), true);
+});
+
+test("food browsing excludes explicit non-food phrases while preserving all offers and source categories", () => {
+  const db = new Database(process.env.FLYER_DB!);
+  const original = db
+    .prepare("SELECT name,category FROM items WHERE id=349")
+    .get() as { name: string; category: string };
+  try {
+    db.prepare(
+      "UPDATE items SET name='10-Cup rice cooker',category='pantry' WHERE id=349",
+    ).run();
+    assert.equal(runQuery(filters("q=rice cooker")).total, 0);
+    const all = runQuery(filters("q=cooker rice&food=0"));
+    assert.equal(all.total, 1);
+    assert.equal(all.items[0].category, "pantry");
+    assert.equal(runQuery(filters("q=kg apples")).total, 349);
+    db.prepare(
+      "UPDATE items SET name='',category='uncategorized' WHERE id=349",
+    ).run();
+    assert.notEqual(runQuery(filters()).items[0].item_id, 349);
+    assert.equal(runQuery(filters("offset=349&limit=1")).items[0].item_id, 349);
+  } finally {
+    db.prepare("UPDATE items SET name=?,category=? WHERE id=349").run(
+      original.name,
+      original.category,
+    );
+    db.close();
+  }
+});
+
+test("stored pricing never uses an editor denominator and cart rate labels preserve offer quantities", () => {
+  const item = getItem(2)!;
+  assert.equal(
+    resolveFlyerPrice({
+      item,
+      quantity: "1",
+      quantityUnit: "lb",
+      mode: "stored",
+      canonicalUnit: "per_100g",
+      safeStoredQuantity: true,
+    }).price,
+    item.calc_unit_price,
+  );
+  assert.deepEqual(
+    cartQuantityBasis({ ...item, calc_basis: "priced per 100 g" }),
+    { label: "g", scale: 100, fractional: true },
+  );
+  assert.deepEqual(
+    cartQuantityBasis({ ...item, calc_basis: "priced per 1 lb" }),
+    { label: "lb", scale: 1, fractional: true },
+  );
+  assert.equal(cartQuantityBasis(item).label, "Packages");
+});
 
 test("query validation preserves limits, known enums and escaped searches", () => {
   assert.equal(filters("limit=9999&offset=-99&sort=unsafe").limit, 200);

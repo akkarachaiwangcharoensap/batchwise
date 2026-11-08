@@ -50,7 +50,9 @@ export function cacheGet(
 
 export function cacheSet(key: string, data: ItemsResponse): void {
   const entry = { t: Date.now(), data };
+  memory.delete(key);
   memory.set(key, entry);
+  while (memory.size > MAX_ENTRIES) memory.delete(memory.keys().next().value!);
   safe(() => {
     const index: string[] = JSON.parse(sessionStorage.getItem(INDEX) ?? "[]");
     const next = [key, ...index.filter((k) => k !== key)];

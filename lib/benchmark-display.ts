@@ -3,6 +3,19 @@ export interface PriceBasis {
   factor: number;
   label: string;
 }
+export type PricingMode = "stored" | "rate" | "package";
+
+/** Legacy choices did not record mode; preserve their interpretation until edited. */
+export function choicePricingMode(choice: PersonalChoice): PricingMode {
+  return (
+    choice.pricingMode ??
+    (choice.quantity
+      ? Number(choice.quantity) === 1
+        ? "rate"
+        : "package"
+      : "stored")
+  );
+}
 export function standardBasis(unit: string | null): PriceBasis {
   return unit === "per_100g"
     ? { factor: 10, label: "per kg" }
@@ -108,7 +121,7 @@ export function resolveFlyerPrice({
   item: Pick<FlyerItem, "price" | "calc_unit" | "calc_unit_price">;
   quantity: string;
   quantityUnit: string;
-  mode: "rate" | "package";
+  mode: PricingMode;
   canonicalUnit: string | null;
   safeStoredQuantity: boolean;
 }): {
@@ -118,7 +131,7 @@ export function resolveFlyerPrice({
   from: "entered" | "stored" | "default";
   reason?: string;
 } {
-  if (quantity !== "")
+  if (mode !== "stored" && quantity !== "")
     return {
       price: explicitUnitPrice(
         item.price ?? NaN,
@@ -130,7 +143,7 @@ export function resolveFlyerPrice({
       unit: quantityUnit,
       from: "entered",
     };
-  if (mode === "rate" && item.calc_unit && item.calc_unit !== canonicalUnit)
+  if (mode !== "package" && item.calc_unit && item.calc_unit !== canonicalUnit)
     return {
       price: null,
       quantity: "",
@@ -140,7 +153,7 @@ export function resolveFlyerPrice({
         "Flyer and reference units are incompatible. Check the selected unit or reference product.",
     };
   if (
-    mode === "rate" &&
+    mode !== "package" &&
     safeStoredQuantity &&
     item.calc_unit === canonicalUnit &&
     item.calc_unit_price != null &&
@@ -152,6 +165,15 @@ export function resolveFlyerPrice({
       quantity: "",
       unit: quantityUnit,
       from: "stored",
+    };
+  if (mode === "stored")
+    return {
+      price: null,
+      quantity: "",
+      unit: quantityUnit,
+      from: "stored",
+      reason:
+        "No reliable flyer quantity is available. Choose the pricing unit or enter the package size.",
     };
   const unit =
     QUANTITY_UNITS[quantityUnit as keyof typeof QUANTITY_UNITS]?.unit ===
@@ -235,6 +257,8 @@ export interface PersonalChoice {
   quantityUnit: string;
   generation: string;
   benchmark: Benchmark | null;
+  pricingMode?: PricingMode;
+  assumed?: boolean;
 }
 export function loadChoice(key: string): PersonalChoice | null {
   try {
@@ -246,6 +270,8 @@ export function loadChoice(key: string): PersonalChoice | null {
       ["exact", "approximate"].includes(value.kind) &&
       typeof value.quantity === "string" &&
       typeof value.quantityUnit === "string" &&
+      (value.pricingMode === undefined ||
+        ["stored", "rate", "package"].includes(value.pricingMode)) &&
       typeof value.generation === "string"
       ? value
       : null;

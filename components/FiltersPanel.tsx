@@ -1,7 +1,7 @@
 "use client";
 
-import { forwardRef } from "react";
-import { STORAGE_OPTIONS } from "@/lib/categories";
+import { forwardRef, useState } from "react";
+import { STORAGE_OPTIONS, COMPARISON_LABELS } from "@/lib/categories";
 import type { ItemsResponse } from "@/lib/types";
 
 export interface FilterState {
@@ -79,6 +79,12 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
     data?.facets.storage.map((f) => [f.value, f.count]),
   );
   const merchants = data?.facets.merchants ?? [];
+  const [storeSearch, setStoreSearch] = useState("");
+  const visibleMerchants = merchants.filter(
+    (m) =>
+      state.merchants.includes(m.value) ||
+      m.value.toLowerCase().includes(storeSearch.trim().toLowerCase()),
+  );
   const extraMerchants = state.merchants.filter(
     (m) => !merchants.some((f) => f.value === m),
   );
@@ -126,6 +132,15 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
 
       <section className="group">
         <h3>Stores</h3>
+        <label className="store-search">
+          <span className="sr-only">Find a store</span>
+          <input
+            type="search"
+            placeholder="Find a store"
+            value={storeSearch}
+            onChange={(e) => setStoreSearch(e.target.value)}
+          />
+        </label>
         <div className="pills store-options">
           {!data
             ? [0, 1, 2].map((i) => (
@@ -136,7 +151,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
                 />
               ))
             : null}
-          {merchants.map((m) => (
+          {visibleMerchants.map((m) => (
             <button
               key={m.value}
               type="button"
@@ -160,6 +175,9 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
               <span>0</span>
             </button>
           ))}
+          {data && !visibleMerchants.length && !extraMerchants.length ? (
+            <p className="fineprint">No stores match. Try another name.</p>
+          ) : null}
         </div>
       </section>
 
@@ -182,21 +200,34 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
         </section>
       ) : null}
 
-      <section className="group">
-        <h3>Historical price reference</h3>
+      <details
+        className="group quiet-details"
+        open={
+          state.benchmarkOnly ||
+          state.comparisons.length > 0 ||
+          !state.benchmarkHigh
+        }
+      >
+        <summary>Price comparisons</summary>
         <FilterCheckbox
           label="Has a reference"
           checked={state.benchmarkOnly}
-          onChange={(v) => onSet({ benchmark: v ? "1" : null })}
+          onChange={(v) =>
+            onSet({
+              benchmark: v ? "1" : null,
+              ...(v
+                ? {
+                    comparison:
+                      state.comparisons
+                        .filter((c) => c !== "no_benchmark")
+                        .join(",") || null,
+                  }
+                : {}),
+            })
+          }
         />
         <div className="pills">
-          {[
-            ["below_benchmark", "Below average"],
-            ["near_benchmark", "Near average"],
-            ["above_benchmark", "Above average"],
-            ["not_comparable", "Not comparable"],
-            ["no_benchmark", "No benchmark"],
-          ].map(([key, label]) => (
+          {Object.entries(COMPARISON_LABELS).map(([key, label]) => (
             <button
               type="button"
               key={key}
@@ -204,6 +235,9 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
               aria-pressed={state.comparisons.includes(key)}
               onClick={() =>
                 onSet({
+                  ...(key === "no_benchmark" && !state.comparisons.includes(key)
+                    ? { benchmark: null }
+                    : {}),
                   comparison:
                     (state.comparisons.includes(key)
                       ? state.comparisons.filter((v) => v !== key)
@@ -223,17 +257,17 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
         </div>
         <FilterCheckbox
           label="Reliable comparisons only"
-          hint="Excludes uncertain matches and conditional or older comparisons"
+          hint="For comparison filters and sorting. Excludes uncertain matches and conditional or older prices."
           checked={state.benchmarkHigh}
           onChange={(v) => onSet({ benchmark_confidence: v ? null : "all" })}
         />
-      </section>
+      </details>
 
       <section className="group">
         <h3>Show only</h3>
         <FilterCheckbox
-          label="Food"
-          hint="Hides clothing, household and similar"
+          label="Groceries"
+          hint="Hides recognized non-food items. Unclassified offers are included."
           checked={state.foodOnly}
           onChange={(v) => onSet({ food: v ? null : "0" })}
         />

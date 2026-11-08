@@ -43,10 +43,10 @@ platform's build tools, and run `npm install` again.
 - **Categories** run across the top. Pick one or several; counts follow your other filters.
 - **Filters** (sidebar on desktop, a bottom sheet on phones): freshness, store, location (when you
   ingest more than one postal code) and three switches:
-  - *Food* hides clothing, household and similar. On by default.
+  - *Groceries* hides recognized clothing, household and similar items. On by default; unclassified offers remain included.
   - *Confident categories* hides items whose category was a low-confidence guess.
   - *Freshness stated in the flyer* hides items where freshness was only assumed.
-- **Search** with the box at the top, or press `/` from anywhere.
+- **Search** with the box at the top, or press `/` from anywhere. Search words can appear in any order across the name and brand. Use **Find a store** inside Filters to narrow the store list.
 - **Sort by unit price**: choose one unit (per 100 g, per 100 mL, each). Only items priced in the
   same unit are compared.
 - **Item page**: click any product. It shows the larger image, the price as the flyer states it,
@@ -204,7 +204,7 @@ Personal mappings are stored in localStorage in this browser and appear on item 
 
 Statistics Canada data is a historical point of reference, never an offer or retailer listing. The item page shows one comparison panel with the normalized flyer price, the dated StatCan average, the dollar/percentage difference and a twelve-month trend. The dashed chart line represents this flyer’s price; the solid line is the monthly retail average. Missing months remain gaps.
 
-Select a **Reference province** on the browse or item page. This changes the average and trend region without filtering out stores; postal/store location filters remain separate. Choices persist on this device and in `province=ON` (or another province code, or `CA`) URLs. An unavailable provincial value explicitly falls back to Canada for both the reference price and its history.
+Expand **Average prices for…** on the browse page, or select a **Reference province** on the item page. The browse header separately identifies the available flyer location. This changes the average and trend region without filtering out stores; postal/store location filters remain separate. Choices persist on this device and in `province=ON` (or another province code, or `CA`) URLs. An unavailable provincial value explicitly falls back to Canada for both the reference price and its history.
 
 **Change reference** opens a quick search with keyboard support (↑/↓, Enter, Escape). Selecting a series saves the preference without a confirmation form. Quantity corrections, product relationship details, source methodology, flyer descriptions, other-store prices and label evidence are expandable. Reference data never appears among other-store offers. Personal choices still affect display rather than the server’s shared filters/sorting.
 
@@ -219,14 +219,14 @@ For weight-based series, **per kg / per lb** controls change the comparison card
 
 Weight and price conversions run in opposite directions. One pound is exactly 0.45359237 kg, so **$/kg = $/lb ÷ 0.45359237** and **$/lb = $/kg × 0.45359237**. Thus **$4.98/lb ≈ $10.98/kg**, and $10.98/kg rounds back to $4.98/lb. The number 2.20462 is the pounds-per-kilogram factor; it must be multiplied by the original per-pound price. Web calculations retain full precision until display. The ingest's legacy 453.592 g/lb factor is preserved for compatibility; its sub-part-per-million difference does not explain a $2.20/kg result.
 
-Under **Edit flyer price details**, choose **Per lb, kg, or another unit** and set **Priced per** to **Pound (lb)** for a flyer quoting $4.98/lb. This uses a quantity of **1 lb**. Use **For the whole package** only when the stated price covers that total weight or count. Entering 4.98 as the quantity in lb means $4.98 for 4.98 lb, which yields $2.20/kg. The flyer comparison card now shows the entered price and quantity alongside the calculated result. Save the corrected basis to update the device’s existing preference.
+Under **Edit flyer price details**, choose **Per lb, kg, or another unit** and set **Priced per** to **Pound (lb)** for a flyer quoting $4.98/lb. This uses a quantity of **1 lb**. When a reliable quantity is already stored, **Use the flyer’s size or rate** keeps it in both the editor and the comparison. Choose **For the whole package** when correcting the total weight or count covered by the stated price. Explicit package/per-unit choices are now saved, including a package quantity of 1. Entering 4.98 as the quantity in lb means $4.98 for 4.98 lb, which yields $2.20/kg. The flyer comparison card now shows the entered price and quantity alongside the calculated result. Save the corrected basis to update the device’s existing preference.
 
 ## Shopping cart
 
 Tap the cart icon on any flyer card or item page to add it; tap again to remove it.
 The selected icon has a check mark and a pressed state. Open **Cart** in the header
 for thumbnails, stores, flyer prices, quantities, sale dates, and StatCan comparisons.
-Quantity controls change the number of flyer offers. Removed items can be restored with
+The cart groups items by store with subtotals. Quantity controls show packages/offers, or the source’s explicit weight/volume unit for rate-priced items; existing saved offer quantities are preserved internally. Removed items can be restored with
 **Undo**. Cart membership and quantities persist on this device and synchronize across tabs.
 
 Each comparable item shows the flyer and benchmark in the same unit, its dollar and
@@ -234,7 +234,7 @@ percentage difference, reference period and geography, and approximate/personal 
 Differences are labelled **below/above the StatCan average**, not guaranteed retail savings.
 Valid personal reference choices from item details are reused only for the same item evidence,
 source generation and geography. Missing, pending or incompatible comparisons say
-“No comparable benchmark”. Expired or unverified prices are excluded from the estimate.
+“No comparable benchmark”. Expired or unverified prices are excluded from the estimate. Partial totals state how many items are included; a source failure shows the total as unavailable while keeping saved item facts visible.
 
 The cart refreshes current item/benchmark facts on opening, focus, source/reference changes
 and every five minutes while open. The read-only `GET /api/cart` endpoint accepts up to 100
@@ -247,8 +247,7 @@ generic needs and completed items remain in browser storage but are not part of 
 No data is deleted merely by opening the simplified cart. Existing storage validation and
 write-failure reporting remain in place. The old planner lookup is retained for API compatibility.
 
-The price-details editor still defaults to **Per lb, kg, or another unit** for new choices.
-Existing saved package choices remain intact.
+The price-details editor defaults to **Use the flyer’s size or rate** when reliable stored quantity evidence exists. Otherwise it defaults to **Per lb, kg, or another unit**. Existing saved package choices remain intact.
 
 Per-unit comparison defaults now use **one selected unit** when there is no reliable stored
 unit price, so the price card, chart, differences and saved reference calculate immediately.
@@ -261,3 +260,24 @@ recalculated and repaired when the item is opened.
 For weight prices without an explicit flyer rate or saved choice, **Priced per** defaults
 to **Pound (lb)**. Stated flyer units and saved choices take precedence; comparisons still
 normalize to the benchmark unit.
+
+
+## Everyday shopping improvements
+
+The browse header is compact, and monthly-average settings, comparison filters, price history,
+conversion evidence and update administration are expandable. Product details have a labelled
+**Add to cart** button; cards retain the compact cart toggle with visible feedback. Assumed
+pricing units are explicitly marked as estimates and remain labelled after saving/reloading.
+
+Name sorting puts named, priced offers first and keeps incomplete/image-only offers available.
+The Groceries filter also applies narrow, version-controlled wording exclusions from
+`data/curated/browse-exclusions.json` (for example rice cookers and cookware). These rules do
+not rewrite source categories or quantities; `food=0` includes the excluded offers. Uncertain
+items are not silently treated as non-food. Cross-store comparisons retain decisive qualifiers
+such as fat percentages, organic/lactose-free wording and meat cuts; other-offer links retain
+postal/reference-province context. Always check brand and size.
+
+Flyer browsing does not depend on the optional dataset administration endpoint. Loading more
+results requests only the additional page within the existing 200-item API cap. If the dataset
+generation changes between pages, the view reloads consistently. Cached comparisons stay
+hidden until refreshed; browsing and administration still observe external data changes.

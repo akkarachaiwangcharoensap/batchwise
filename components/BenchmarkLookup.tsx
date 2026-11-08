@@ -4,7 +4,7 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import {
   choiceKey,
   displayedPrice,
-  explicitUnitPrice,
+  choicePricingMode,
   resolveFlyerPrice,
   initialPriceUnit,
   loadChoice,
@@ -14,6 +14,8 @@ import {
   seriesBasis,
   massDisplayBasis,
   convertMassPrice,
+  storedQuantityProblem,
+  type PricingMode,
 } from "@/lib/benchmark-display";
 import {
   PROVINCE_PREF,
@@ -61,7 +63,9 @@ export default function BenchmarkLookup({
   const [quantityUnit, setQuantityUnit] = useState(() =>
     initialPriceUnit(item),
   );
-  const [pricingMode, setPricingMode] = useState<"package" | "rate">("rate");
+  const defaultMode = (): PricingMode =>
+    storedQuantityProblem(item) ? "rate" : "stored";
+  const [pricingMode, setPricingMode] = useState<PricingMode>(defaultMode);
   const [massUnit, setMassUnit] = useState<"series" | "kg" | "lb">("series");
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [catalog, setCatalog] = useState<BenchmarkProduct[]>([]);
@@ -71,6 +75,8 @@ export default function BenchmarkLookup({
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [trendOpen, setTrendOpen] = useState(false);
+  const [assumed, setAssumed] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -79,23 +85,26 @@ export default function BenchmarkLookup({
   useEffect(() => {
     const saved = loadChoice(key);
     if (saved) {
+      setAssumed(
+        saved.assumed ??
+          !!saved.benchmark?.basis?.startsWith("Assumed per-unit basis"),
+      );
       setProduct(saved.productId);
       setKind(saved.kind);
       setQuantity(saved.quantity);
       setQuantityUnit(saved.quantityUnit);
-      setPricingMode(
-        saved.quantity && Number(saved.quantity) !== 1 ? "package" : "rate",
-      );
+      setPricingMode(choicePricingMode(saved));
       pendingSave.current =
         !!saved.productId &&
         saved.quantity === "" &&
         saved.benchmark?.flyer_price == null;
     } else {
+      setAssumed(false);
       setProduct(item.benchmark?.product_id ?? "");
       setKind(item.benchmark ? matchKind(item.benchmark) : "approximate");
       setQuantity("");
       setQuantityUnit(initialPriceUnit(item));
-      setPricingMode("rate");
+      setPricingMode(defaultMode());
       pendingSave.current = false;
     }
     if (!referenceProvince) {
@@ -184,17 +193,11 @@ export default function BenchmarkLookup({
       })
     : null;
   const canonical = pricing?.price ?? null;
+  const isAssumed = pricing?.from === "default" || assumed;
   const effectiveQuantity = pricing?.quantity ?? quantity;
   const effectiveUnit = pricing?.unit ?? quantityUnit;
   const editorQuantity = pricingMode === "rate" ? "1" : quantity;
-  const editorPrice = selected
-    ? explicitUnitPrice(
-        item.price ?? NaN,
-        Number(editorQuantity),
-        quantityUnit,
-        selected.canonical_unit,
-      )
-    : null;
+  const editorPrice = canonical;
   const difference =
     canonical != null && observation
       ? canonical - observation.canonical_price
@@ -232,7 +235,8 @@ export default function BenchmarkLookup({
         : "approximate",
     );
     setQuantity("");
-    setPricingMode("rate");
+    setAssumed(false);
+    setPricingMode(defaultMode());
     setQuery("");
     setSearchOpen(false);
     requestAnimationFrame(() => changeRef.current?.focus());
@@ -262,6 +266,7 @@ export default function BenchmarkLookup({
         quantityUnit: "lb",
         generation: lookup.generation,
         benchmark: null,
+        pricingMode,
       });
       setMessage("Reference cleared on this device.");
       return;
@@ -284,7 +289,7 @@ export default function BenchmarkLookup({
         flyer_price: canonical,
         benchmark_price: observation?.canonical_price ?? null,
         basis: effectiveQuantity
-          ? `${pricing?.from === "default" ? "Assumed per-unit basis" : "Selected quantity"}: ${effectiveQuantity} ${effectiveUnit} for the stated $${item.price?.toFixed(2)} offer`
+          ? `${isAssumed ? "Assumed per-unit basis" : "Selected quantity"}: ${effectiveQuantity} ${effectiveUnit} for the stated $${item.price?.toFixed(2)} offer`
           : item.calc_basis,
         geography: observation?.geography ?? null,
         geography_id: observation?.geography_id ?? null,
@@ -322,6 +327,8 @@ export default function BenchmarkLookup({
         quantityUnit: effectiveUnit,
         generation: lookup.generation,
         benchmark,
+        pricingMode,
+        assumed: isAssumed,
       })
         ? "Reference saved on this device."
         : "The mapping could not be saved because browser storage is unavailable.",
@@ -359,17 +366,26 @@ export default function BenchmarkLookup({
           <span className="muted">Reference series</span>
           <h3>
             {selected?.display_name ??
-              (loading ? "Loading reference…" : "Find a comparable product")}
+              (loading
+                ? "Loading reference…"
+                : "No published comparison selected")}
           </h3>
           {selected ? (
             <p>
               {selected.original_label} ·{" "}
               {kind === "approximate"
                 ? "Approximate product comparison"
-                : "Product comparison"}
+                : "Product comparison"}{" "}
+              ·{" "}
+              {product === item.benchmark?.product_id
+                ? `${item.benchmark?.confidence ?? "low"} confidence`
+                : "Personal reference · not independently verified"}
             </p>
           ) : (
-            <p>Search Statistics Canada’s products to add price context.</p>
+            <p>
+              Many flyer products have no suitable monthly average. You can
+              choose one if it applies.
+            </p>
           )}
         </div>
         <button
@@ -518,7 +534,7 @@ export default function BenchmarkLookup({
                 {canonical == null
                   ? (pricing?.reason ??
                     "Add the flyer’s weight or pricing unit below to compare.")
-                  : pricing?.from === "default"
+                  : isAssumed
                     ? `Assuming ${statedPrice} per ${effectiveUnit} (calculated)`
                     : enteredBasis
                       ? `${enteredBasis} → normalized price (calculated)`
@@ -528,6 +544,7 @@ export default function BenchmarkLookup({
             <div className="price-context-card">
               <span>Statistics Canada average</span>
               <strong>
+                {isAssumed ? "Estimate · " : ""}
                 {displayedPrice(observation?.canonical_price ?? null, basis)}
               </strong>
               <small>
@@ -573,19 +590,29 @@ export default function BenchmarkLookup({
               The flyer has purchase conditions. Check the retailer’s terms.
             </p>
           ) : null}
-          {canonical != null && selected.canonical_unit === "per_100g" ? (
-            <p className="weight-conversion">
-              1 lb = 0.45359237 kg. For this flyer: $
-              {(canonical * 10).toFixed(4)}/kg ≈ $
-              {(convertMassPrice(canonical * 10, "kg", "lb") ?? 0).toFixed(4)}
-              /lb (before rounding to cents).
+          {isAssumed ? (
+            <p className="notice">
+              The pricing unit is assumed. Check the flyer and edit its price
+              details before relying on this estimate.
             </p>
           ) : null}
-          <ReferenceTrend
-            history={lookup?.history ?? []}
-            basis={basis}
-            flyerPrice={canonical}
-          />
+          <p className="fineprint">
+            StatCan averages include sales and promotions. This historical
+            comparison is not guaranteed savings.
+          </p>
+          <details
+            className="quiet-details trend-details"
+            onToggle={(e) => setTrendOpen(e.currentTarget.open)}
+          >
+            <summary>View monthly price history</summary>
+            {trendOpen ? (
+              <ReferenceTrend
+                history={lookup?.history ?? []}
+                basis={basis}
+                flyerPrice={canonical}
+              />
+            ) : null}
+          </details>
         </>
       ) : !error ? (
         <div className="trend-empty">
@@ -599,6 +626,26 @@ export default function BenchmarkLookup({
         <summary>Edit flyer price details</summary>
         <fieldset className="flyer-pricing-options">
           <legend>How is {statedPrice} listed in the flyer?</legend>
+          {!storedQuantityProblem(item) ? (
+            <label>
+              <input
+                type="radio"
+                name={`flyer-pricing-${item.item_id}`}
+                checked={pricingMode === "stored"}
+                onChange={() => {
+                  setAssumed(false);
+                  setPricingMode("stored");
+                  setQuantity("");
+                }}
+              />
+              <span>
+                <strong>Use the flyer’s size or rate</strong>
+                <small>
+                  {item.calc_basis ?? "Keep the existing flyer calculation"}
+                </small>
+              </span>
+            </label>
+          ) : null}
           <label>
             <input
               type="radio"
@@ -608,6 +655,7 @@ export default function BenchmarkLookup({
                 if (pricingMode === "rate" && quantity === "") setQuantity("1");
               }}
               onChange={() => {
+                setAssumed(false);
                 setPricingMode("rate");
                 setQuantity("1");
               }}
@@ -623,6 +671,7 @@ export default function BenchmarkLookup({
               name={`flyer-pricing-${item.item_id}`}
               checked={pricingMode === "package"}
               onChange={() => {
+                setAssumed(false);
                 setPricingMode("package");
                 setQuantity("");
               }}
@@ -643,44 +692,54 @@ export default function BenchmarkLookup({
                 step="any"
                 placeholder="Enter amount"
                 value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
+                onChange={(e) => {
+                  setAssumed(false);
+                  setQuantity(e.target.value);
+                }}
               />
             </label>
           ) : null}
-          <label>
-            {pricingMode === "rate" ? "Priced per" : "Package unit"}
-            <select
-              className="select"
-              aria-label={
-                pricingMode === "rate" ? "Priced per" : "Package unit"
-              }
-              value={quantityUnit}
-              onChange={(e) => {
-                setQuantityUnit(e.target.value);
-                if (pricingMode === "rate") setQuantity("1");
-              }}
-            >
-              {Object.keys(QUANTITY_UNITS).map((u) => (
-                <option key={u} value={u}>
-                  {UNIT_LABELS[u as keyof typeof QUANTITY_UNITS]}
-                </option>
-              ))}
-            </select>
-          </label>
+          {pricingMode !== "stored" ? (
+            <label>
+              {pricingMode === "rate" ? "Priced per" : "Package unit"}
+              <select
+                className="select"
+                aria-label={
+                  pricingMode === "rate" ? "Priced per" : "Package unit"
+                }
+                value={quantityUnit}
+                onChange={(e) => {
+                  setAssumed(false);
+                  setQuantityUnit(e.target.value);
+                  if (pricingMode === "rate") setQuantity("1");
+                }}
+              >
+                {Object.keys(QUANTITY_UNITS).map((u) => (
+                  <option key={u} value={u}>
+                    {UNIT_LABELS[u as keyof typeof QUANTITY_UNITS]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
         <p className="fineprint">
-          {pricingMode === "rate"
-            ? "Choose the unit printed next to the price. No package weight is needed."
-            : "Enter the total weight or number of items included in the price."}
+          {pricingMode === "stored"
+            ? "Using the quantity recorded in the flyer data. Choose another option to correct it."
+            : pricingMode === "rate"
+              ? "Choose the unit printed next to the price. No package weight is needed."
+              : "Enter the total weight or number of items included in the price."}
         </p>
         {editorPrice != null && basis ? (
           <p className="flyer-pricing-preview" role="status">
             <span className="mb-1 block text-xs font-medium text-muted">
               Comparison preview
             </span>
-            {pricingMode === "rate"
-              ? `${statedPrice} per ${quantityUnit}`
-              : `${statedPrice} for ${quantity} ${quantityUnit}`}
+            {pricingMode === "stored"
+              ? "Flyer size or rate"
+              : pricingMode === "rate"
+                ? `${statedPrice} per ${quantityUnit}`
+                : `${statedPrice} for ${quantity} ${quantityUnit}`}
             {" → "}
             <strong>{displayedPrice(editorPrice, basis)}</strong> (calculated)
           </p>
@@ -690,7 +749,7 @@ export default function BenchmarkLookup({
           type="button"
           disabled={loading || !lookup || editorPrice == null}
           onClick={() => {
-            if (editorQuantity !== quantity) {
+            if (pricingMode === "rate" && editorQuantity !== quantity) {
               setQuantity(editorQuantity);
               pendingSave.current = true;
               setRevision((v) => v + 1);
@@ -705,6 +764,14 @@ export default function BenchmarkLookup({
       </details>
       <details className="quiet-details">
         <summary>About this reference & calculation</summary>
+        {canonical != null && selected?.canonical_unit === "per_100g" ? (
+          <p className="weight-conversion">
+            1 lb = 0.45359237 kg. For this flyer: ${(canonical * 10).toFixed(4)}
+            /kg ≈ $
+            {(convertMassPrice(canonical * 10, "kg", "lb") ?? 0).toFixed(4)}/lb
+            (before rounding to cents).
+          </p>
+        ) : null}
         <p>
           Statistics Canada is a historical market reference, not an offer or a
           competing retailer. Its averages include sales and promotions. Product
@@ -757,8 +824,9 @@ export default function BenchmarkLookup({
             saveChoice(key, null);
             setProduct(item.benchmark?.product_id ?? "");
             setQuantity("");
+            setAssumed(false);
             setQuantityUnit(initialPriceUnit(item));
-            setPricingMode("rate");
+            setPricingMode(defaultMode());
             setMessage("Using the suggested reference.");
           }}
         >

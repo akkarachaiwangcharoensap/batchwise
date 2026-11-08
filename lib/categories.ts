@@ -107,7 +107,15 @@ export const UNIT_OPTIONS: { key: string; label: string }[] = [
 export const SORT_OPTIONS: { key: string; label: string }[] = [
   { key: "name", label: "Name" },
   { key: "store", label: "Store" },
-  { key: "price", label: "Shelf price, low to high" },
+  { key: "price", label: "Flyer price, low to high" },
   { key: "unit", label: "Unit price, low to high" },
-  { key: "benchmark", label: "Price difference vs reference" },
+  { key: "benchmark", label: "Most below average first" },
 ];
+
+export const COMPARISON_LABELS: Record<string, string> = {
+  below_benchmark: "Below average",
+  near_benchmark: "Near average",
+  above_benchmark: "Above average",
+  not_comparable: "Cannot compare",
+  no_benchmark: "No reference",
+};

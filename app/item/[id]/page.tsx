@@ -9,6 +9,7 @@ import PriceTag from "@/components/PriceTag";
 import Tags from "@/components/Tags";
 import Thumb from "@/components/Thumb";
 import PlannerActions, { PlannerLink } from "@/components/PlannerActions";
+import { storedQuantityProblem } from "@/lib/benchmark-display";
 import { categoryLabel } from "@/lib/categories";
 import { DbUnavailable } from "@/lib/db";
 import {
@@ -66,6 +67,8 @@ function Nav() {
 
 function compareLabel(mine: ItemDetail, other: FlyerItem): string | null {
   if (
+    storedQuantityProblem(mine) ||
+    storedQuantityProblem(other) ||
     mine.calc_unit_price == null ||
     other.calc_unit_price == null ||
     mine.calc_unit !== other.calc_unit
@@ -99,7 +102,10 @@ export default async function ItemPage({ params, searchParams }: Params) {
   }
   if (!item) notFound();
 
-  const similar = findSimilar(item);
+  const similar = findSimilar(item, 10, postal ?? "", province ?? "");
+  const otherQuery = new URLSearchParams();
+  if (postal) otherQuery.set("postal", postal);
+  if (province) otherQuery.set("province", province);
   const storage = storageLabel(item);
   const unit = unitPriceText(item);
   const save = savings(item);
@@ -129,7 +135,6 @@ export default async function ItemPage({ params, searchParams }: Params) {
             <h1>{itemName(item)}</h1>
             {item.brand ? <p className="detail__brand">{item.brand}</p> : null}
             <Tags item={item} />
-            <PlannerActions item={item} />
 
             <div className="detail__price">
               <PriceTag item={item} size="lg" />
@@ -158,6 +163,8 @@ export default async function ItemPage({ params, searchParams }: Params) {
                 )}
               </p>
             ) : null}
+
+            <PlannerActions item={item} showLabel />
 
             <p className="detail__valid">
               {item.valid_from || item.valid_to ? (
@@ -294,7 +301,7 @@ export default async function ItemPage({ params, searchParams }: Params) {
                   return (
                     <li key={o.item_id}>
                       <Link
-                        href={`/item/${o.item_id}`}
+                        href={`/item/${o.item_id}${otherQuery.size ? `?${otherQuery}` : ""}`}
                         className="compare__row"
                         prefetch={false}
                       >

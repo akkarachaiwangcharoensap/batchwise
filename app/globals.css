@@ -189,10 +189,10 @@
     @apply mx-auto max-w-[1400px] px-4 pb-12 sm:px-6;
   }
   .hero {
-    @apply pt-8 pb-5 sm:pt-10;
+    @apply pt-4 pb-3 sm:pt-5;
   }
   .hero h1 {
-    @apply mt-2 text-3xl font-bold tracking-tight sm:text-4xl;
+    @apply text-2xl font-bold tracking-tight sm:text-3xl;
   }
   .hero p:not(.eyebrow) {
     @apply mt-2 text-sm text-muted;
@@ -201,7 +201,13 @@
     @apply max-w-2xl text-base!;
   }
   .browse-reference {
-    @apply mb-5 flex flex-col gap-3 rounded-lg border border-line bg-white p-4 sm:flex-row sm:items-center sm:gap-6;
+    @apply mb-3 rounded-md border border-line bg-white px-3;
+  }
+  .browse-reference > div {
+    @apply flex flex-col gap-3 pt-2 pb-3 sm:flex-row sm:items-center sm:gap-6;
+  }
+  .store-search input {
+    @apply mt-2 mb-2 min-h-11 w-full min-w-0 rounded-md border border-line px-3 text-sm;
   }
   .browse-reference p {
     @apply max-w-xl text-xs text-muted;
@@ -835,6 +841,18 @@
   .planner-item-actions {
     @apply relative z-10 mt-3 flex justify-end;
   }
+  .planner-item-actions--labelled {
+    @apply justify-start;
+  }
+  .cart-toggle.cart-toggle--labelled {
+    @apply w-auto gap-2 border-teal-700 px-4 font-semibold whitespace-nowrap text-teal-800;
+  }
+  .cart-action-message {
+    @apply absolute right-0 bottom-full z-20 mb-2 w-max max-w-56 rounded-md border border-line bg-white px-3 py-2 text-xs;
+  }
+  .planner-item-actions--labelled .cart-action-message {
+    @apply right-auto left-0;
+  }
   .cart-toggle,
   .cart-icon-button {
     @apply inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-line bg-white text-muted transition-colors hover:border-teal-600 hover:bg-teal-50 hover:text-teal-800;
@@ -871,6 +889,19 @@
   }
   .cart-list {
     @apply grid gap-3;
+  }
+  .cart-store-heading {
+    @apply mt-2 flex flex-wrap items-baseline justify-between gap-2 px-1;
+  }
+  .cart-store-heading h2 {
+    @apply font-semibold;
+  }
+  .cart-store-heading p,
+  .quantity-basis {
+    @apply text-xs text-muted;
+  }
+  .quantity-basis {
+    @apply mb-1;
   }
   .cart-row {
     @apply grid grid-cols-[64px_minmax(0,1fr)_44px] items-start gap-3 rounded-lg border border-line bg-white p-4 sm:grid-cols-[96px_minmax(0,1fr)_44px] sm:gap-4 sm:p-5;

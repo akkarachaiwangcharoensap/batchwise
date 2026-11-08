@@ -15,6 +15,42 @@ export interface CartRow {
   item: FlyerItem;
   amount: number | null;
 }
+
+/** Keep stored offer quantities intact while displaying an explicit source rate in its own unit. */
+export function cartQuantityBasis(item: FlyerItem): {
+  label: string;
+  scale: number;
+  fractional: boolean;
+} {
+  const rate = /priced per (\d+(?:\.\d+)?) (kg|g|lbs?|oz|ml|l)\b/i.exec(
+    item.calc_basis ?? "",
+  );
+  if (rate && Number(rate[1]) > 0) {
+    const unit = rate[2].toLowerCase();
+    return {
+      label:
+        unit === "l"
+          ? "L"
+          : unit === "ml"
+            ? "mL"
+            : unit === "lbs"
+              ? "lb"
+              : unit,
+      scale: Number(rate[1]),
+      fractional: true,
+    };
+  }
+  const groups = /^\s*(\d+)\s*\//.exec(item.pre_price_text ?? "");
+  return {
+    label: groups
+      ? `Offers (${groups[1]} items each)`
+      : /package size|count '|dozen/.test(item.calc_basis ?? "")
+        ? "Packages"
+        : "Flyer offers",
+    scale: 1,
+    fractional: false,
+  };
+}
 export function cartIds(p: PlannerState): number[] {
   return [
     ...new Set(

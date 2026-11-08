@@ -89,6 +89,7 @@ export function decodeBenchmark<T>(
     benchmark_confidence?: string;
     benchmark_difference?: number;
     benchmark_safe?: number;
+    browse_non_food?: number;
   };
   const {
     benchmark_json,
@@ -96,6 +97,7 @@ export function decodeBenchmark<T>(
     benchmark_confidence: _confidence,
     benchmark_difference: _difference,
     benchmark_safe: _safe,
+    browse_non_food: _food,
     ...rest
   } = data;
   return {

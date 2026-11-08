@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FlyerItem } from "@/lib/types";
 import { itemName } from "@/lib/format";
 import { cartIds, toggleCartItem } from "@/lib/cart";
@@ -22,17 +22,30 @@ export function PlannerLink() {
     </Link>
   );
 }
-export default function PlannerActions({ item }: { item: FlyerItem }) {
+export default function PlannerActions({
+  item,
+  showLabel = false,
+}: {
+  item: FlyerItem;
+  showLabel?: boolean;
+}) {
   const { state, error } = usePlanner();
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!message || failed) return;
+    const timer = window.setTimeout(() => setMessage(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [message, failed]);
   const added = cartIds(state).includes(item.item_id);
   const label = `${added ? "Remove" : "Add"} ${itemName(item)} ${added ? "from" : "to"} cart`;
   return (
-    <div className="planner-item-actions">
+    <div
+      className={`planner-item-actions${showLabel ? " planner-item-actions--labelled" : ""}`}
+    >
       <button
         type="button"
-        className="cart-toggle"
+        className={`cart-toggle${showLabel ? " cart-toggle--labelled" : ""}`}
         aria-pressed={added}
         aria-label={label}
         title={error || label}
@@ -48,13 +61,27 @@ export default function PlannerActions({ item }: { item: FlyerItem }) {
         }}
       >
         <CartIcon state={added ? "added" : "add"} />
+        {showLabel ? (
+          <span>{added ? "In your cart" : "Add to cart"}</span>
+        ) : null}
       </button>
       {message ? (
         <p
-          className={failed ? "mt-1 text-xs text-amber-900" : "sr-only"}
+          className={
+            failed
+              ? "cart-action-message text-amber-900"
+              : "cart-action-message"
+          }
           role="status"
         >
-          {message}
+          {failed ? (
+            message
+          ) : (
+            <>
+              {added ? "Added to cart." : "Removed from cart."}{" "}
+              <Link href="/plan">View cart</Link>
+            </>
+          )}
         </p>
       ) : null}
     </div>

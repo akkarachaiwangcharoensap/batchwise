@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CATEGORIES,
   NON_FOOD,
@@ -9,18 +9,13 @@ import {
   STORAGE_OPTIONS,
   UNIT_OPTIONS,
   categoryLabel,
+  COMPARISON_LABELS,
 } from "@/lib/categories";
-import {
-  cacheGet,
-  cacheSet,
-  getLimit,
-  setLimit,
-  invalidateResults,
-} from "@/lib/cache";
+import { getLimit, setLimit } from "@/lib/cache";
+import { useFlyerResults } from "./useFlyerResults";
 import { daysSince, formatDateTime } from "@/lib/format";
 import { clearPrefs, loadPrefs, savePrefs } from "@/lib/prefs";
-import DataPanel, { DATA_CHANGED } from "./DataPanel";
-import type { ApiError, ItemsResponse, DatasetStatus } from "@/lib/types";
+import DataPanel from "./DataPanel";
 import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
 
@@ -159,113 +154,8 @@ export default function FlyerBrowser() {
     more.key === filterKey
       ? more.limit
       : ((typeof window !== "undefined" ? getLimit(filterKey) : null) ?? PAGE);
-  const apiQuery = useMemo(() => {
-    const p = new URLSearchParams(filterKey);
-    p.set("limit", String(limit));
-    return p.toString();
-  }, [filterKey, limit]);
-
-  const [data, setData] = useState<ItemsResponse | null>(() =>
-    typeof window !== "undefined" && filterKey !== ""
-      ? cacheGet(apiQuery)
-      : null,
-  );
-  const [shownKey, setShownKey] = useState<string | null>(() =>
-    data ? apiQuery : null,
-  );
-  const [error, setError] = useState<ApiError | null>(null);
-  const [refreshFailed, setRefreshFailed] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const revalidate = () => {
-      invalidateResults();
-      setData((old) =>
-        old
-          ? {
-              ...old,
-              meta: { ...old.meta, benchmarksVerified: false },
-              items: old.items.map((item) => ({ ...item, benchmark: null })),
-            }
-          : old,
-      );
-      setRevision((n) => n + 1);
-    };
-    window.addEventListener(DATA_CHANGED, revalidate);
-    window.addEventListener("focus", revalidate);
-    return () => {
-      window.removeEventListener(DATA_CHANGED, revalidate);
-      window.removeEventListener("focus", revalidate);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (restoring) return;
-    const ac = new AbortController();
-    const cached = cacheGet(apiQuery);
-    if (cached) {
-      setData(cached);
-      setShownKey(apiQuery);
-      setError(null);
-    }
-    setLoading(true);
-    setRefreshFailed(false);
-    (async () => {
-      const statusResponse = await fetch("/api/datasets", {
-        signal: ac.signal,
-        cache: "no-store",
-      });
-      const status = statusResponse.ok
-        ? ((await statusResponse.json()) as DatasetStatus)
-        : null;
-      if (status) {
-        const verified = cacheGet(apiQuery, status.datasets.generation);
-        if (verified) setData(verified);
-      }
-      let result: ItemsResponse | null = null;
-      // Keep each API request within the existing 200-item cap while restoring all loaded pages.
-      for (let offset = 0; offset < limit; offset += 200) {
-        const params = new URLSearchParams(filterKey);
-        params.set("limit", String(Math.min(200, limit - offset)));
-        params.set("offset", String(offset));
-        const response = await fetch(`/api/items?${params}`, {
-          signal: ac.signal,
-          cache: "no-store",
-        });
-        const body = (await response.json()) as ItemsResponse & ApiError;
-        if (!response.ok) throw body;
-        if (
-          result &&
-          result.meta.datasets?.generation !== body.meta.datasets?.generation
-        )
-          throw { error: "Data changed while loading. Retry this view." };
-        result = result
-          ? { ...body, items: [...result.items, ...body.items] }
-          : body;
-        if (result.items.length >= body.total) break;
-      }
-      return result!;
-    })()
-      .then((body) => {
-        cacheSet(apiQuery, body);
-        setData(body);
-        setShownKey(apiQuery);
-        setError(null);
-      })
-      .catch((e) => {
-        if ((e as Error)?.name === "AbortError") return;
-        if (cached) setRefreshFailed(true);
-        else
-          setError({
-            error: (e as ApiError)?.error ?? "Couldn’t load flyer items.",
-            hint: (e as ApiError)?.hint,
-          });
-      })
-      .finally(() => {
-        if (!ac.signal.aborted) setLoading(false);
-      });
-    return () => ac.abort();
-  }, [apiQuery, restoring, revision, filterKey, limit]);
+  const { data, error, refreshFailed, loading, dimmed, retry } =
+    useFlyerResults(filterKey, limit, restoring);
 
   // ---- phone filter sheet
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -278,7 +168,7 @@ export default function FlyerBrowser() {
       if (e.key !== "Tab" || !sheetRef.current) return;
       const controls = Array.from(
         sheetRef.current.querySelectorAll<HTMLElement>(
-          "button:not(:disabled), input, select, a[href], [tabindex='0']",
+          "button:not(:disabled), input, select, summary, a[href], [tabindex='0']",
         ),
       ).filter((el) => el.getClientRects().length > 0);
       const first = controls[0];
@@ -319,7 +209,6 @@ export default function FlyerBrowser() {
   const run = data?.meta.lastRun ?? null;
   const stale = run ? daysSince(run.finished_at) >= 8 : false;
   const problem = !!run && run.status !== "ok";
-  const dimmed = loading && shownKey !== apiQuery;
 
   const activeChips: { id: string; label: string; remove: () => void }[] = [
     ...(province
@@ -342,14 +231,14 @@ export default function FlyerBrowser() {
       ? [
           {
             id: "benchmark",
-            label: "Has benchmark",
+            label: "Has a reference",
             remove: () => setParams({ benchmark: null }),
           },
         ]
       : []),
     ...state.comparisons.map((c) => ({
       id: `benchmark-${c}`,
-      label: c.replaceAll("_", " "),
+      label: COMPARISON_LABELS[c] ?? "Price comparison",
       remove: () =>
         setParams({
           comparison:
@@ -501,20 +390,18 @@ export default function FlyerBrowser() {
 
       <div className="page">
         <section className="hero">
-          <p className="eyebrow">Your grocery price guide</p>
           <h1>This week’s flyer prices</h1>
-          <p className="hero-intro">
-            Browse local offers and use monthly retail averages for perspective.
-          </p>
           <p>
+            {data?.meta.locations.length === 1
+              ? `Flyers for ${data.meta.locations[0].postal_code} · `
+              : state.postal
+                ? `Flyers for ${state.postal} · `
+                : "All available flyer locations · "}
             {run
-              ? `Updated ${formatDateTime(run.finished_at)} from ${run.flyers_fetched} flyer${run.flyers_fetched === 1 ? "" : "s"}.`
+              ? `Updated ${formatDateTime(run.finished_at)}.`
               : data
                 ? "No update has been recorded yet."
                 : " "}
-            {data
-              ? ` ${data.meta.totalCurrentItems.toLocaleString()} items are valid right now.`
-              : ""}
           </p>
           {stale || problem ? (
             <p className="notice" role="status">
@@ -525,24 +412,31 @@ export default function FlyerBrowser() {
           ) : null}
         </section>
 
-        <div className="browse-reference">
-          <ProvinceSelect
-            value={province}
-            onChange={(value) => {
-              setParams({ province: value || null });
-              try {
-                if (value) localStorage.setItem(PROVINCE_PREF, value);
-                else localStorage.removeItem(PROVINCE_PREF);
-              } catch {
-                /* Browser storage may be unavailable. */
-              }
-            }}
-          />
-          <p>
-            Choose a province for Statistics Canada price comparisons. Flyer
-            stores stay the same.
-          </p>
-        </div>
+        <details className="browse-reference quiet-details">
+          <summary>
+            Average prices for{" "}
+            {REFERENCE_AREAS.find((a) => a.code === province)?.name ??
+              "the flyer’s region"}
+          </summary>
+          <div>
+            <ProvinceSelect
+              value={province}
+              onChange={(value) => {
+                setParams({ province: value || null });
+                try {
+                  if (value) localStorage.setItem(PROVINCE_PREF, value);
+                  else localStorage.removeItem(PROVINCE_PREF);
+                } catch {
+                  /* Browser storage may be unavailable. */
+                }
+              }}
+            />
+            <p>
+              Choose a province for Statistics Canada price comparisons. Flyer
+              stores stay the same.
+            </p>
+          </div>
+        </details>
         <nav className="rail" aria-label="Categories">
           <button
             type="button"
@@ -696,11 +590,7 @@ export default function FlyerBrowser() {
               <div className="state" role="alert">
                 <h2>Can’t show flyer items</h2>
                 <p>{error.error}</p>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setRevision((n) => n + 1)}
-                >
+                <button type="button" className="btn" onClick={retry}>
                   Retry
                 </button>
                 {error.hint ? <p>{error.hint}</p> : null}
@@ -716,7 +606,7 @@ export default function FlyerBrowser() {
                 </h2>
                 <p>
                   {data.meta.totalCurrentItems === 0
-                    ? "No flyer is valid right now. Run flyer_ingest.py to fetch this week’s flyers."
+                    ? "No current flyers are available. Check again after the next update."
                     : "Try removing a filter or searching for something else."}
                 </p>
                 {hasFilters ? (
@@ -748,6 +638,7 @@ export default function FlyerBrowser() {
                     <button
                       type="button"
                       className="btn"
+                      disabled={loading}
                       onClick={() => {
                         const next = limit + PAGE;
                         setLimit(filterKey, next);

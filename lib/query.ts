@@ -14,7 +14,8 @@ import {
   STORAGE_OPTIONS,
   UNIT_OPTIONS,
 } from "./categories";
-import { coreTokens, jaccard } from "./similar";
+import { coreTokens, jaccard, compatibleQualifiers } from "./similar";
+import browseExclusions from "../data/curated/browse-exclusions.json";
 import type { Facet, FlyerItem, ItemDetail, ItemsResponse } from "./types";
 
 export interface Filters {
@@ -91,7 +92,11 @@ const IS_CURRENT = `(COALESCE(i.valid_from, f.valid_from) IS NULL OR COALESCE(i.
   AND (COALESCE(i.valid_to, f.valid_to) IS NULL OR COALESCE(i.valid_to, f.valid_to) >= datetime('now'))`;
 function currentCte(postal = "", referenceProvince = ""): string {
   const b = comparisonSql(postal, referenceProvince);
-  return `WITH cur AS (SELECT ${COLS}, ${b.cols} ${FROM} ${b.join} WHERE ${IS_CURRENT})`;
+  // Curated, version-controlled patterns; quote SQL literals and evaluate once per materialized row.
+  const excluded = browseExclusions
+    .map((rule) => `lower(i.name) GLOB '${rule.pattern.replaceAll("'", "''")}'`)
+    .join(" OR ");
+  return `WITH cur AS (SELECT ${COLS}, CASE WHEN ${excluded} THEN 1 ELSE 0 END AS browse_non_food, ${b.cols} ${FROM} ${b.join} WHERE ${IS_CURRENT})`;
 }
 
 type Part = "categories" | "storage" | "merchants" | "comparison";
@@ -113,13 +118,16 @@ function buildWhere(
   if (omit !== "merchants" && f.merchants.length)
     inList("merchant", f.merchants);
   if (f.q) {
-    const like = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`;
-    clauses.push("(name LIKE ? ESCAPE '\\' OR brand LIKE ? ESCAPE '\\')");
-    params.push(like, like);
+    for (const word of f.q.split(/\s+/)) {
+      const like = `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+      clauses.push("(name LIKE ? ESCAPE '\\' OR brand LIKE ? ESCAPE '\\')");
+      params.push(like, like);
+    }
   }
   if (f.foodOnly) {
     clauses.push(`category NOT IN (${NON_FOOD.map(() => "?").join(",")})`);
     params.push(...NON_FOOD);
+    clauses.push("browse_non_food = 0");
   }
   if (f.confidentOnly) clauses.push("category_confidence IN ('high','medium')");
   if (f.statedStorageOnly)
@@ -159,7 +167,7 @@ function buildWhere(
 
 const ORDER: Record<string, string> = {
   benchmark: "benchmark_difference ASC, name COLLATE NOCASE ASC",
-  name: "name COLLATE NOCASE ASC, merchant COLLATE NOCASE ASC",
+  name: "CASE WHEN trim(name) = '' THEN 2 WHEN price IS NULL THEN 1 ELSE 0 END, name COLLATE NOCASE ASC, merchant COLLATE NOCASE ASC",
   store: "merchant COLLATE NOCASE ASC, name COLLATE NOCASE ASC",
   price: "price IS NULL, price ASC, name COLLATE NOCASE ASC",
   unit: "calc_unit_price ASC, name COLLATE NOCASE ASC",
@@ -175,7 +183,8 @@ function queryInTransaction(f: Filters): ItemsResponse {
   const columns = db
     .prepare(`${CURRENT_CTE} SELECT * FROM cur LIMIT 0`)
     .columns()
-    .map((c) => c.name);
+    .map((c) => c.name)
+    .filter((name) => name !== "browse_non_food");
   const object = columns.map((name) => `'${name}', "${name}"`).join(",");
   const facets: [string, Part][] = [
     ["category", "categories"],
@@ -300,11 +309,16 @@ export function getItem(
  * The same or a very similar product in other current flyers. Only items with the same
  * freshness and (when we have one) the same unit price basis, so the comparison is fair.
  */
-export function findSimilar(item: ItemDetail, max = 10): FlyerItem[] {
+export function findSimilar(
+  item: ItemDetail,
+  max = 10,
+  postal = "",
+  referenceProvince = "",
+): FlyerItem[] {
   const mine = coreTokens(item.name);
   if (!mine.length) return [];
   const db = getDb();
-  const CURRENT_CTE = currentCte();
+  const CURRENT_CTE = currentCte(postal, referenceProvince);
   const probes = [...mine].sort((a, b) => b.length - a.length).slice(0, 3);
   const likes = probes.map(() => "name LIKE ? ESCAPE '\\'").join(" OR ");
   const rows = db
@@ -320,6 +334,7 @@ export function findSimilar(item: ItemDetail, max = 10): FlyerItem[] {
 
   const mineSet = new Set(mine);
   return rows
+    .filter((r) => compatibleQualifiers(item.name, r.name))
     .filter((r) => jaccard(mineSet, new Set(coreTokens(r.name))) >= 0.6)
     .filter((r) => !item.calc_unit || r.calc_unit === item.calc_unit)
     .sort(

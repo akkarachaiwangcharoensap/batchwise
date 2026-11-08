@@ -107,51 +107,54 @@ export default function DataPanel() {
                 ))}
               </ul>
             </details>
-            {!status.refresh.enabled ? (
-              <p className="notice">{status.refresh.reason}</p>
-            ) : null}
-            {status.refresh.mode === "token" ? (
-              <label>
-                Refresh token{" "}
+            <details className="quiet-details">
+              <summary>Update data (administration)</summary>
+              {!status.refresh.enabled ? (
+                <p className="notice">{status.refresh.reason}</p>
+              ) : null}
+              {status.refresh.mode === "token" ? (
+                <label>
+                  Refresh token{" "}
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                  />
+                </label>
+              ) : null}
+              <label className="data-force">
                 <input
-                  type="password"
-                  autoComplete="off"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                />
+                  type="checkbox"
+                  checked={force}
+                  onChange={(e) => setForce(e.target.checked)}
+                />{" "}
+                Re-download even if unchanged
               </label>
-            ) : null}
-            <label className="data-force">
-              <input
-                type="checkbox"
-                checked={force}
-                onChange={(e) => setForce(e.target.checked)}
-              />{" "}
-              Re-download even if unchanged
-            </label>
-            <div className="actions">
-              {DATASET_REGISTRY.map(({ id, action: label }) => (
-                <button
-                  type="button"
-                  className="btn"
-                  key={id}
-                  onClick={() => void refresh(id)}
-                  disabled={
-                    busy ||
-                    running ||
-                    !status.refresh.enabled ||
-                    (id === "flyers" && !status.refresh.flyers)
-                  }
-                  title={
-                    id === "flyers" && !status.refresh.flyers
-                      ? "Requires server-configured locations and explicit opt-in"
-                      : undefined
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+              <div className="actions">
+                {DATASET_REGISTRY.map(({ id, action: label }) => (
+                  <button
+                    type="button"
+                    className="btn"
+                    key={id}
+                    onClick={() => void refresh(id)}
+                    disabled={
+                      busy ||
+                      running ||
+                      !status.refresh.enabled ||
+                      (id === "flyers" && !status.refresh.flyers)
+                    }
+                    title={
+                      id === "flyers" && !status.refresh.flyers
+                        ? "Requires server-configured locations and explicit opt-in"
+                        : undefined
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </details>
             {running ? (
               <p role="status">
                 A dataset job is running. Refresh controls are disabled until it

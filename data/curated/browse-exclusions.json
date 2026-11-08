@@ -1,0 +1,8 @@
+[
+  { "pattern": "*rice cooker*", "reason": "Kitchen appliance" },
+  { "pattern": "*sauce pan*", "reason": "Cookware" },
+  { "pattern": "*non-stick*pan*", "reason": "Cookware" },
+  { "pattern": "*thread*sheet set*", "reason": "Bedding" },
+  { "pattern": "*blood pressure monitor*", "reason": "Health device" },
+  { "pattern": "*\" monitor*", "reason": "Computer display" }
+]

@@ -1,4 +1,155 @@
 import { test, expect } from "@playwright/test";
+
+test("flyers load when optional status is offline and Show more only fetches the next page", async ({
+  page,
+}) => {
+  const requests: URLSearchParams[] = [];
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname === "/api/items")
+      requests.push(new URL(req.url()).searchParams);
+  });
+  await page.route("**/api/datasets", (route) => route.abort("failed"));
+  await page.goto("/");
+  await expect(page.locator(".tile")).toHaveCount(48);
+  await page.getByRole("button", { name: "Show 48 more", exact: true }).click();
+  await expect(page.locator(".tile")).toHaveCount(96);
+  expect(requests.filter((p) => p.get("offset") === "0")).toHaveLength(1);
+  expect(requests.at(-1)?.get("offset")).toBe("48");
+});
+
+test("stored preview agrees with the price and one-unit package pricing survives reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/item/2");
+  const panel = page.locator(".reference-context");
+  const add = page.getByRole("button", {
+    name: "Add Apples 1 kg to cart",
+    exact: true,
+  });
+  const addBox = await add.boundingBox();
+  expect(addBox!.width).toBeGreaterThan(100);
+  expect(addBox!.height).toBeLessThan(60);
+  await expect(panel).toHaveAttribute("aria-busy", "false");
+  await panel.getByText("Edit flyer price details", { exact: true }).click();
+  await expect(
+    panel.getByRole("radio", { name: /Use the flyer’s size or rate/ }),
+  ).toBeChecked();
+  const original = await panel
+    .locator(".price-context-card--flyer strong")
+    .innerText();
+  await expect(panel.locator(".flyer-pricing-preview strong")).toHaveText(
+    original,
+  );
+  await panel.getByRole("radio", { name: /For the whole package/ }).check();
+  await panel.getByLabel("Package weight or count", { exact: true }).fill("1");
+  await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
+  await panel
+    .getByRole("button", { name: "Save price details", exact: true })
+    .click();
+  await expect(
+    panel.getByText("Reference saved on this device.", { exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(panel).toHaveAttribute("aria-busy", "false");
+  await panel.getByText("Edit flyer price details", { exact: true }).click();
+  await expect(
+    panel.getByRole("radio", { name: /For the whole package/ }),
+  ).toBeChecked();
+  await expect(
+    panel.getByLabel("Package weight or count", { exact: true }),
+  ).toHaveValue("1");
+  await expect(panel.getByLabel("Package unit", { exact: true })).toHaveValue(
+    "kg",
+  );
+  await expect(panel.locator(".flyer-pricing-preview strong")).toHaveText(
+    await panel.locator(".price-context-card--flyer strong").innerText(),
+  );
+});
+
+test("similar offers keep the selected location and reference province", async ({
+  page,
+}) => {
+  await page.goto("/item/2?postal=K1N7K8&province=CA");
+  await page.getByText(/^Other flyer prices/).click();
+  const other = page.locator(".compare a").first();
+  await expect(other).toHaveAttribute("href", /postal=K1N7K8.*province=CA/);
+  await other.click();
+  await expect(page).toHaveURL(/postal=K1N7K8.*province=CA/);
+  await expect(
+    page.getByLabel("Reference province", { exact: true }),
+  ).toHaveValue("CA");
+});
+
+test("mobile browsing is compact and stores can be searched", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator(".tile")).toHaveCount(48);
+  expect((await page.locator(".tile").first().boundingBox())!.y).toBeLessThan(
+    400,
+  );
+  await expect(page.locator(".browse-reference")).not.toHaveAttribute(
+    "open",
+    "",
+  );
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const stores = page.getByRole("searchbox", {
+    name: "Find a store",
+    exact: true,
+  });
+  await stores.fill("no such shop");
+  await expect(
+    page.getByText("No stores match. Try another name."),
+  ).toBeVisible();
+  await stores.fill("Fixture");
+  await expect(
+    page.getByRole("button", { name: /Fixture Store/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Filters", exact: true }),
+  ).toBeFocused();
+});
+
+test("cart groups stores and identifies incomplete and unverified totals", async ({
+  page,
+}) => {
+  await page.goto("/item/2");
+  await page
+    .getByRole("button", { name: "Add Apples 1 kg to cart", exact: true })
+    .click();
+  await page.goto("/item/7");
+  await page
+    .getByRole("button", { name: "Add Apples 1 kg to cart", exact: true })
+    .click();
+  await page.route("**/api/cart?*", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.items[0].merchant = "Market A";
+    body.items[1].merchant = "Market B";
+    body.items[1].price = null;
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.getByRole("link", { name: /Shopping cart/ }).click();
+  await expect(page.locator(".cart-store-heading")).toHaveCount(2);
+  await expect(page.locator(".cart-summary")).toContainText(
+    "Includes 1 of 2 items",
+  );
+  await expect(page.locator(".cart-summary")).toContainText("$2.00");
+  await expect(page.locator(".cart-store-heading").last()).toContainText(
+    "Price check needed",
+  );
+  await page.unroute("**/api/cart?*");
+  await page.route("**/api/cart?*", (route) => route.abort("failed"));
+  await page
+    .getByRole("button", { name: "Refresh cart prices", exact: true })
+    .click();
+  await expect(page.locator(".cart-summary")).toContainText("Unavailable");
+  await expect(page.locator(".cart-benchmark")).toHaveCount(0);
+});
+
 for (const width of [390, 1280]) {
   test(`browse, benchmark filter, item and back at ${width}px`, async ({
     page,
@@ -18,6 +169,7 @@ for (const width of [390, 1280]) {
         page.getByRole("button", { name: "Fresh 350", exact: true }),
       ).toBeFocused();
     }
+    await page.getByText("Price comparisons", { exact: true }).click();
     await page.getByRole("button", { name: /Below average/ }).click();
     if (width < 900)
       await page.getByRole("button", { name: "Show 350 items" }).click();
@@ -51,6 +203,7 @@ for (const width of [390, 1280]) {
 test("background matching action reports its result", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Data ·", { exact: false }).click();
+  await page.getByText("Update data (administration)", { exact: true }).click();
   await page
     .getByRole("button", { name: "Re-run matching", exact: true })
     .click();
@@ -71,6 +224,7 @@ test("external source changes hide cached benchmarks until matching catches up",
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".benchmark-badge")).toHaveCount(0);
   await page.getByText("Data ·", { exact: false }).click();
+  await page.getByText("Update data (administration)", { exact: true }).click();
   await page
     .getByRole("button", { name: "Re-run matching", exact: true })
     .click();
@@ -103,6 +257,7 @@ test("searchable reference, province, trend and quantity preferences", async ({
   const panel = page.locator(".reference-context");
   await expect(panel).toContainText("$2.00 per kg");
   await expect(panel).toContainText("$4.00 per kg");
+  await panel.getByText("View monthly price history", { exact: true }).click();
   await expect(
     panel.getByRole("img", { name: /monthly average trend/ }),
   ).toBeVisible();
@@ -123,12 +278,12 @@ test("searchable reference, province, trend and quantity preferences", async ({
   await search.press("Enter");
   await expect(panel.getByRole("listbox")).toHaveCount(0);
   await panel.getByText("Edit flyer price details", { exact: true }).click();
-  await expect(panel.getByLabel("Priced per", { exact: true })).toHaveValue(
-    "lb",
-  );
   await expect(
-    panel.getByRole("radio", { name: /Per lb, kg, or another unit/ }),
+    panel.getByRole("radio", { name: /Use the flyer’s size or rate/ }),
   ).toBeChecked();
+  await expect(panel.locator(".flyer-pricing-preview")).toContainText(
+    "$2.00 per kg",
+  );
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
@@ -171,6 +326,9 @@ for (const width of [390, 1280]) {
     const page = await context.newPage();
     await page.goto("/item/2");
     const panel = page.locator(".reference-context");
+    await panel
+      .getByText("View monthly price history", { exact: true })
+      .click();
     const historyYear = Number(
       await panel
         .getByLabel("Trend year", { exact: true })
@@ -285,7 +443,7 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   );
   await panel.getByText("Edit flyer price details", { exact: true }).click();
   await expect(
-    panel.getByRole("radio", { name: /Per lb, kg, or another unit/ }),
+    panel.getByRole("radio", { name: /Use the flyer’s size or rate/ }),
   ).toBeChecked();
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel
@@ -618,4 +776,31 @@ test("default per-pound pricing calculates and repairs empty saved quantities", 
     .click();
   await page.getByRole("link", { name: /Shopping cart/ }).click();
   await expect(page.locator(".cart-benchmark")).toContainText("$10.98 per kg");
+});
+
+test("cart quantities use explicit rate units without reinterpreting stored offer counts", async ({
+  page,
+}) => {
+  const { default: Database } = await import("better-sqlite3");
+  const db = new Database("/tmp/flyer-web-e2e/flyers.db");
+  db.prepare(
+    "UPDATE items SET price=2,post_price_text='100 g',calc_unit_price=2,calc_unit='per_100g',calc_basis='priced per 100 g' WHERE id=8",
+  ).run();
+  db.close();
+  await page.goto("/item/8");
+  await page
+    .getByRole("button", { name: "Add Apples 1 kg to cart", exact: true })
+    .click();
+  await page.getByRole("link", { name: /Shopping cart/ }).click();
+  await expect(page.locator(".quantity-basis")).toHaveText("g");
+  const quantity = page.getByRole("spinbutton", {
+    name: "Quantity for Apples 1 kg",
+    exact: true,
+  });
+  await expect(quantity).toHaveValue("100");
+  await quantity.fill("250");
+  await expect(page.locator(".cart-summary")).toContainText("$5.00");
+  await page.reload();
+  await expect(quantity).toHaveValue("250");
+  await expect(page.locator(".cart-summary")).toContainText("$5.00");
 });
