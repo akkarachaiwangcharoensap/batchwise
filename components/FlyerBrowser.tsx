@@ -15,8 +15,7 @@ import { getLimit, setLimit } from "@/lib/cache";
 import { useFlyerResults } from "./useFlyerResults";
 import { daysSince, formatDateTime } from "@/lib/format";
 import { clearPrefs, loadPrefs, savePrefs } from "@/lib/prefs";
-import DataPanel from "./DataPanel";
-import FlyerRefresh from "./FlyerRefresh";
+import Link from "next/link";
 import { useDatasetRefresh } from "./useDatasetRefresh";
 import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
@@ -50,7 +49,7 @@ function SkeletonGrid({ n = 12 }: { n?: number }) {
 }
 
 export default function FlyerBrowser() {
-  const datasetRefresh = useDatasetRefresh();
+  useDatasetRefresh();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -323,7 +322,7 @@ export default function FlyerBrowser() {
 
   return (
     <>
-      <header className="nav">
+      <header className="nav nav--browse">
         <div className="nav__inner">
           <span className="nav__brand">
             <span className="nav__brand-mark" aria-hidden="true">
@@ -373,6 +372,12 @@ export default function FlyerBrowser() {
             ) : null}
           </label>
           <PlannerLink />
+          <Link
+            className="nav__settings"
+            href={`/settings?from=${encodeURIComponent(filterKey ? `/?${filterKey}` : "/")}`}
+          >
+            Settings
+          </Link>
           <button
             type="button"
             className="nav__filters"
@@ -395,6 +400,7 @@ export default function FlyerBrowser() {
         <section className="hero">
           <div className="hero-heading">
             <div className="hero-copy">
+              <p className="eyebrow">Shop with perspective</p>
               <h1>This week’s flyer prices</h1>
               <p>
                 {data?.meta.locations.length === 1
@@ -409,7 +415,6 @@ export default function FlyerBrowser() {
                     : " "}
               </p>
             </div>
-            <FlyerRefresh control={datasetRefresh} />
           </div>
           {stale || problem ? (
             <p className="notice" role="status">
@@ -666,11 +671,15 @@ export default function FlyerBrowser() {
           </main>
         </div>
 
-        <DataPanel control={datasetRefresh} />
         <footer className="foot">
           Prices, dates and images come from the flyers. Categories, freshness
           and unit prices are worked out by this app and marked when they are
           guesses.
+          <p>
+            Comparisons use monthly Statistics Canada averages, including sales
+            and promotions. A below-average price does not guarantee exceptional
+            savings. <Link href="/settings">Data sources & attribution</Link>
+          </p>
         </footer>
       </div>
     </>

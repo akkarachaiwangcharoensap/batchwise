@@ -5,7 +5,7 @@ import type { DatasetStatus, Job } from "@/lib/types";
 
 export const DATA_CHANGED = "flyer:datasets-changed";
 
-/** One status poller and transient credential shared by the header and Data panel. */
+/** One status poller and transient credential shared by settings refresh controls and the Data panel. */
 export function useDatasetRefresh() {
   const [status, setStatus] = useState<DatasetStatus | null>(null);
   const [error, setError] = useState("");

@@ -4,7 +4,7 @@ A Next.js interface for browsing the flyer data that `flyer_ingest.py` stores in
 Browse as a product grid with thumbnails, filter by category, freshness, store and keyword,
 and open any item for a full page with a cross-store price comparison.
 
-The UI uses Tailwind CSS 4 and Recharts 3. Its flat design uses neutral backgrounds,
+The UI uses Tailwind CSS 4 and Recharts 3. Its design uses warm neutral backgrounds,
 bordered cards, teal actions and restrained amber/blue price indicators. Shared controls
 and surfaces live in the Tailwind component layer in `app/globals.css`; theme colors and
 typography are defined with `@theme`. Tailwind scans only the application, component and
@@ -40,13 +40,14 @@ platform's build tools, and run `npm install` again.
 
 ## Using it
 
-- **Refresh flyers** beside “This week’s flyer prices” reruns the existing `flyer_ingest.py`
+- **Refresh flyers** in **Settings → Flyer updates** reruns the existing `flyer_ingest.py`
   pipeline for the server-configured locations. The page shows the current store, fetched-flyer
   and saved-item counts, errors, with **View refresh activity** for the live activity list. Progress updates every two seconds; the activity list stays collapsed until opened. When finished,
-  results reload with your filters intact. Existing running jobs are reused rather than duplicated.
+  return to Browse to see updated results with your filters intact. Existing running jobs are reused rather than duplicated.
   Remote refresh asks for a temporary token when you click; it is never saved in browser storage.
   Run with `npm run dev:local` / `start:local` for local access and configure
   `FLYER_REFRESH_ENABLED=1` plus `FLYER_LOCATIONS`; remote access retains token protection.
+- **Settings** in the header contains updates and source information. Browse focuses on shopping; phone search and filters have their own row.
 - **Categories** run across the top. Pick one or several; counts follow your other filters.
 - **Filters** (sidebar on desktop, a bottom sheet on phones): freshness, store, location (when you
   ingest more than one postal code) and three switches:
@@ -119,7 +120,7 @@ disk won't work without moving the data to a hosted database.
 
 ## Statistics Canada benchmarks
 
-The app can compare flyer unit prices with Statistics Canada's monthly averages. Matching is deliberately conservative: most offers have no benchmark. Tiles show calculated differences with geography, reference month and confidence; the item page explains the match, conditions and recent monthly prices. The **Data** panel shows source status and refresh controls. Original flyer facts and calculated labels remain separate.
+The app can compare flyer unit prices with Statistics Canada's monthly averages. Matching is deliberately conservative: most offers have no benchmark. Tiles show calculated differences with geography, reference month and confidence; the item page explains the match, conditions and recent monthly prices. The **Settings** page contains flyer updates and a **Data** panel for source status and reference refresh controls. Original flyer facts and calculated labels remain separate.
 
 StatCan averages include sales and promotions; a flyer price below average is not a guarantee of exceptional savings. Ambiguous sizes, conflicting product qualifiers and incompatible units are excluded. Some existing flyer unit calculations misread decimal commas or ranges; those calculations are preserved for compatibility and excluded from benchmarking. Image-only conditions cannot be reconstructed from stored text.
 
@@ -143,7 +144,7 @@ Downloaded archives and generated databases/jobs are ignored by Git; tracked cur
 
 ### Refresh and deployment
 
-Use `npm run dev:local` or `npm run start:local` (after build) to bind Next to 127.0.0.1 and enable local refresh. Ordinary `npm run dev` / `npm start` retain their original behavior and do not assert that refresh is safely local. For remote refresh set `DATASET_REFRESH_ENABLED=token` and a strong `DATASET_REFRESH_TOKEN` on the server. Enter it transiently in Data; the browser does not persist it. Keep TLS and same-origin access. Do not reverse-proxy/tunnel local mode as a substitute for token mode.
+Use `npm run dev:local` or `npm run start:local` (after build) to bind Next to 127.0.0.1 and enable local refresh. Ordinary `npm run dev` / `npm start` retain their original behavior and do not assert that refresh is safely local. For remote refresh set `DATASET_REFRESH_ENABLED=token` and a strong `DATASET_REFRESH_TOKEN` on the server. Enter it transiently in Settings; the browser does not persist it. Keep TLS and same-origin access. Do not reverse-proxy/tunnel local mode as a substitute for token mode.
 
 Refresh runs in a detached Python background worker and returns a job ID immediately. Progress and errors appear in Data; duplicate active requests attach to one job. Failed worker details are in `data/state/jobs/<id>.log` and the CLI failure audit. Refresh uses process locks, token/origin checks and a small rate limit. Python and writable persistent storage are required; unsupported hosts show disabled controls. Paths and upstream URLs cannot be supplied by clients. Optional flyer refresh also needs `FLYER_REFRESH_ENABLED=1` and server-owned `FLYER_LOCATIONS`.
 

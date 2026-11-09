@@ -65,7 +65,8 @@ for (const width of [390, 1280]) {
     try {
       await page.goto("/");
       await expect(page.locator(".tile")).toHaveCount(48);
-      const header = page.locator(".hero");
+      await page.getByRole("link", { name: "Settings", exact: true }).click();
+      const header = page.locator(".flyer-refresh");
       const initial = loads;
       await header
         .getByRole("button", { name: "Refresh flyers", exact: true })
@@ -104,6 +105,7 @@ for (const width of [390, 1280]) {
       await expect(
         header.getByRole("button", { name: "Refresh flyers", exact: true }),
       ).toBeEnabled({ timeout: 10000 });
+      await page.getByRole("link", { name: "← Browse", exact: true }).click();
       await expect.poll(() => loads).toBeGreaterThan(initial);
       expect(starts).toBe(1);
       expect(
@@ -319,6 +321,7 @@ for (const width of [390, 1280]) {
 }
 test("background matching action reports its result", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByText("Data ·", { exact: false }).click();
   await page.getByText("Update data (administration)", { exact: true }).click();
   await page
@@ -340,11 +343,29 @@ test("external source changes hide cached benchmarks until matching catches up",
   db.close();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".benchmark-badge")).toHaveCount(0);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByText("Data ·", { exact: false }).click();
   await page.getByText("Update data (administration)", { exact: true }).click();
+  const started = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/datasets/matcher/refresh") &&
+      response.request().method() === "POST",
+  );
   await page
     .getByRole("button", { name: "Re-run matching", exact: true })
     .click();
+  const job = await (await started).json();
+  // Wait for this job, not the previous run's success message.
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(`/api/jobs/${job.id}`);
+        return (await response.json()).status;
+      },
+      { timeout: 20000 },
+    )
+    .toBe("done");
+  await page.getByRole("link", { name: "← Browse", exact: true }).click();
   await expect(page.locator(".benchmark-badge").first()).toBeVisible({
     timeout: 20000,
   });

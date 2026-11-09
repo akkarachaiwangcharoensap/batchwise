@@ -42,7 +42,7 @@ export default function FlyerRefresh({
   const availability = !status
     ? "Checking refresh availability…"
     : unavailable
-      ? "Flyer refresh is unavailable. See Data below for setup details."
+      ? "Flyer refresh is unavailable. See Data sources below for setup details."
       : waiting
         ? "Another data update is running. You can keep browsing."
         : "";

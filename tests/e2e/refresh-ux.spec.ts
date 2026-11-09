@@ -11,7 +11,7 @@ const status: DatasetStatus = {
 };
 
 for (const width of [320, 390, 768, 1280]) {
-  test(`navigation stays on one row at ${width}px`, async ({ page }) => {
+  test(`navigation gives controls room at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.route("**/api/datasets", (route) =>
       route.fulfill({ json: status }),
@@ -24,16 +24,24 @@ for (const width of [320, 390, 768, 1280]) {
     const cart = await page
       .getByRole("link", { name: "Shopping cart", exact: true })
       .boundingBox();
-    expect(
-      Math.abs(search!.y + search!.height / 2 - cart!.y - cart!.height / 2),
-    ).toBeLessThan(2);
     if (width < 900) {
       const filters = await page
         .getByRole("button", { name: "Filters", exact: true })
         .boundingBox();
-      expect(Math.abs(filters!.y - cart!.y)).toBeLessThan(2);
+      expect(Math.abs(filters!.y - search!.y)).toBeLessThan(2);
+      expect(search!.y).toBeGreaterThan(cart!.y);
       expect(filters!.height).toBeGreaterThanOrEqual(44);
+    } else {
+      expect(
+        Math.abs(search!.y + search!.height / 2 - cart!.y - cart!.height / 2),
+      ).toBeLessThan(2);
     }
+    await expect(
+      page.getByRole("link", { name: "Settings", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Refresh flyers", exact: true }),
+    ).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
@@ -64,7 +72,8 @@ test("refresh asks for a transient token, preserves start errors, and recovers f
     });
   });
   await page.goto("/?q=milk");
-  const hero = page.locator(".hero");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const hero = page.locator(".flyer-refresh");
   await expect(hero.getByLabel("Refresh token", { exact: true })).toHaveCount(
     0,
   );
@@ -96,6 +105,7 @@ test("refresh asks for a transient token, preserves start errors, and recovers f
   offline = false;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(hero.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("link", { name: "← Browse", exact: true }).click();
   await expect(page).toHaveURL(/q=milk/);
   expect(starts).toBe(1);
   expect(
@@ -133,8 +143,8 @@ test("another active dataset explains disabled refresh instead of showing an old
       },
     }),
   );
-  await page.goto("/");
-  const hero = page.locator(".hero");
+  await page.goto("/settings");
+  const hero = page.locator(".flyer-refresh");
   await expect(
     hero.getByRole("button", { name: "Refresh flyers", exact: true }),
   ).toBeDisabled();
