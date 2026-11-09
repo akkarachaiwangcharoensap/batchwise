@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
+import SiteNavigation, { NavigationBar } from "@/components/SiteNavigation";
 import "@fontsource-variable/inter";
 import "./globals.css";
 
@@ -20,7 +22,12 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <Suspense fallback={<NavigationBar />}>
+          <SiteNavigation />
+        </Suspense>
+        {children}
+      </body>
     </html>
   );
 }

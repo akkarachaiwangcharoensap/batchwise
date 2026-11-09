@@ -47,7 +47,7 @@ platform's build tools, and run `npm install` again.
   Remote refresh asks for a temporary token when you click; it is never saved in browser storage.
   Run with `npm run dev:local` / `start:local` for local access and configure
   `FLYER_REFRESH_ENABLED=1` plus `FLYER_LOCATIONS`; remote access retains token protection.
-- **Settings** in the header contains updates and source information. Browse focuses on shopping; phone search and filters have their own row.
+- **Settings** in the header contains updates and source information. Product search stays in the sticky navigation on every page. On Browse it updates results as you type; elsewhere press Enter or Search to open matching results with your browsing filters retained. Press `/` to focus search.
 - **Categories** run across the top. Pick one or several; counts follow your other filters.
 - **Filters** (sidebar on desktop, a bottom sheet on phones): freshness, store, location (when you
   ingest more than one postal code) and three switches:
@@ -297,3 +297,17 @@ Flyer browsing does not depend on the optional dataset administration endpoint. 
 results requests only the additional page within the existing 200-item API cap. If the dataset
 generation changes between pages, the view reloads consistently. Cached comparisons stay
 hidden until refreshed; browsing and administration still observe external data changes.
+
+
+## Backend data flow and weekly history
+
+See [Backend pipeline, retrieval and weekly history](docs/DATA_PIPELINE.md) for
+storage ownership, ingestion transactions, API reads, browser cart persistence,
+and an additive weekly history proposal. Flyer storage currently retains old
+flyers by default but overwrites revisions; it is not a complete price history.
+The proposed history tables and cart identity migration are not implemented.
+
+Browse, Cart and Settings share one main navigation bar across all pages.
+The cart explicitly marks expired offers from older flyers, upcoming offers,
+missing source rows and unverified availability. These offers stay saved but do
+not contribute to estimated totals. A still-valid multiweek offer remains active.

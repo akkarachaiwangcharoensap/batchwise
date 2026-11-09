@@ -452,3 +452,73 @@ Design: use Apple's layout hierarchy and Wealthsimple's readable, restrained web
 Delivered: Settings is linked from the browse header; it owns flyer refresh, live activity, transient token entry and the existing Data panel. Return navigation retains the browse query. Browse retains read-only update polling so in-flight background jobs still refresh results. Desktop retains its sidebar and phone filters retain their focus-managed sheet. Warm neutral surfaces, rounded product cards, larger desktop headings, 44 px filter pills and a two-row phone header improve spacing. Mobile heading spacing was tightened after the existing density check detected the first product below 400 px; the check now passes unchanged. Existing source contracts, ingestion, schedules and storage semantics were not changed.
 
 Verification: all 30 TypeScript/data tests and all 29 browser flows passed; typecheck, changed-file Prettier and git diff checks passed. Production build passed with an isolated `.next-build/settings-ui-verified` output. Browser checks cover 320/390/768/1280 px navigation with no overflow, absent refresh controls on browse, settings tokens/errors, live refresh counters, return filters, cart, pagination and item/back navigation. Reviewed desktop and phone fixture screenshots (placeholder product imagery). The matching test now waits for the newly submitted job ID, avoiding a false success from the previous job's message. Sandbox port restrictions required approved local execution for browser tests and build workers. Build-generated temporary tsconfig includes were removed. No live ingest, deployment, database schema change or external job modification was performed.
+
+## 18. Backend storage investigation and consistent navigation (2026-11-09)
+
+Phases 1–2 checkpoint for weekly history: read README, existing plan/guidelines,
+architecture, ingest schema/upserts/removal/pruning, worker refresh, read-only DAL,
+query/API paths, cart persistence/cache and navigation. Inspected the configured
+flyer DB using SQLite `mode=ro`: version 1, 9 fetch runs, 65 flyers, 12,900 items;
+latest run #9 `ok`, 35 flyers, 7,089 writes, zero removals/errors. Existing storage
+retains old flyer rows by default but overwrites item revisions and removes absent
+items after successful fetches. Numeric item IDs are not durable identities after
+rebuilds. Cart snapshots are browser-local and already exclude inactive/unverified
+offers from totals, but old-offer feedback needs to be explicit.
+
+Created [DATA_PIPELINE.md](DATA_PIPELINE.md): current storage ownership, transactions,
+refresh/provenance/failure behavior, retrieval paths and caches, with a separate
+proposed additive history design. Recommend a single indexed source-owned DB with
+immutable revisions, per-run/location observations, explicit complete-fetch outcomes,
+stable offer identity and optional cart identity metadata. Separate weekly observed
+versus valid interval queries; specify timezone/week boundaries, honest migration,
+retention/recovery decisions and acceptance targets. This is the reviewable history
+checkpoint; schema/migrations and weekly history APIs remain proposed pending next-phase
+authorization. No source schema, source data, external ingest job or schedule changed.
+
+The user's navigation and old-cart requests authorize presentation work in this pass:
+one root-layout Browse/Cart/Settings navigation, active-page states, live cart count,
+query-aware browse return, preserved detail Back, separate browse search/filter row,
+and explicit expired/older-flyer, upcoming, absent and unverified cart messages.
+Inactive offers no longer show historical benchmark comparisons. Browser snapshots,
+existing API contracts and storage keys are preserved. Added focused availability
+unit coverage and cross-route/old-cart browser regressions. Initial browser checks
+found the first mobile tile at 408.5 px and a 2 px search/filter misalignment; adjusted
+spacing and made search 44 px high. Verification results follow below.
+
+
+Verification: 31 TypeScript/data tests pass; all 29 existing browser flows pass
+with the revised navigation, and all 3 new navigation/old-cart flows pass on the
+final targeted run. The first new 320 px cross-route test navigated away before
+initial hydration saved browse context; it now waits for the loaded product grid,
+and both 320/1280 px context checks pass. Navigation layout checks also pass at
+390/768 px with no horizontal overflow. Reviewed fixture screenshots at 320 and
+1280 px. Typecheck, ESLint, repository formatting and diff checks pass. Production
+build passes with isolated `.next-build/navigation-history-verified` output;
+build-generated temporary tsconfig includes were removed. Sandbox port restrictions
+required approved local execution for Playwright and Turbopack workers. No live
+refresh, source DB write, deployment, external schedule change or commit occurred.
+Weekly historical capture remains the documented next phase, not delivered storage.
+
+
+## 19. Product search in the shared navigation (2026-11-09)
+
+User requested embedded navigation search available at any time. Moved the only
+product search field and its keyboard shortcut into the persistent root navigation.
+Desktop places it between the brand and primary links; narrow screens use a second
+row inside the same sticky header. Browse retains 250 ms live search and URL/filter
+state. Other pages submit with Enter or Search, opening Browse with saved context;
+no navigation occurs while drafting a query away from Browse. Clearing the final
+query uses an explicit empty query to avoid restoring the previous session search.
+Pending debounce work is canceled on route/context changes. The `/` shortcut ignores
+editable controls and modifier shortcuts. Mobile Filters moved beside results and
+sorting, with compact controls preserving the browsing density. Verification pending.
+
+
+Verification: all 34 offline Playwright flows pass, including search submission from
+item/cart/settings pages at 390/1280 px, retained province/category filters, live
+query changes, clearing search and the global `/` shortcut. Navigation/overflow
+checks pass at 320/390/768/1280 px; compact browsing and filter focus return remain
+covered. Reviewed final 390/1280 px fixture screenshots. Typecheck, ESLint, formatting,
+diff checks and an isolated `.next-build/global-search-verified` production build
+pass. Build-generated temporary tsconfig entries were removed. No source database,
+API contract, saved cart data, ingestion job or schedule changed.

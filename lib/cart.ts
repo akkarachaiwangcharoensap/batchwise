@@ -1,4 +1,4 @@
-import type { Benchmark, FlyerItem } from "./types";
+import type { Benchmark, FlyerItem, ItemDetail } from "./types";
 import {
   addDeal,
   dateOnly,
@@ -198,4 +198,23 @@ export function cartBenchmark(
   )
     return null;
   return b;
+}
+
+/** Date evidence is useful offline; absence is only conclusive after a successful lookup. */
+export function cartOfferStatus(
+  item: FlyerItem,
+  live: ItemDetail | undefined,
+  verified: boolean,
+  now = Date.now(),
+): string | null {
+  if (item.valid_to && Date.parse(item.valid_to) < now)
+    return "Expired offer · saved from an older flyer. Excluded from total.";
+  if (item.valid_from && Date.parse(item.valid_from) > now)
+    return "Upcoming offer · not active yet. Excluded from total.";
+  if (!verified) return "Offer availability unverified. Excluded from total.";
+  if (!live)
+    return "Offer no longer in the data · showing your saved copy. Excluded from total.";
+  if (!live.is_current)
+    return "Inactive offer · price needs checking. Excluded from total.";
+  return null;
 }

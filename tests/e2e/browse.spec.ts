@@ -105,7 +105,7 @@ for (const width of [390, 1280]) {
       await expect(
         header.getByRole("button", { name: "Refresh flyers", exact: true }),
       ).toBeEnabled({ timeout: 10000 });
-      await page.getByRole("link", { name: "← Browse", exact: true }).click();
+      await page.getByRole("link", { name: "Browse", exact: true }).click();
       await expect.poll(() => loads).toBeGreaterThan(initial);
       expect(starts).toBe(1);
       expect(
@@ -365,7 +365,7 @@ test("external source changes hide cached benchmarks until matching catches up",
       { timeout: 20000 },
     )
     .toBe("done");
-  await page.getByRole("link", { name: "← Browse", exact: true }).click();
+  await page.getByRole("link", { name: "Browse", exact: true }).click();
   await expect(page.locator(".benchmark-badge").first()).toBeVisible({
     timeout: 20000,
   });

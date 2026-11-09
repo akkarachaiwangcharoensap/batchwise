@@ -3,22 +3,12 @@
 import Link from "next/link";
 import DataPanel from "./DataPanel";
 import FlyerRefresh from "./FlyerRefresh";
-import { PlannerLink } from "./PlannerActions";
 import { useDatasetRefresh } from "./useDatasetRefresh";
 
 export default function Settings({ returnTo }: { returnTo: string }) {
   const control = useDatasetRefresh();
   return (
     <>
-      <header className="nav nav--simple">
-        <nav className="nav__inner" aria-label="Main navigation">
-          <Link className="nav__back" href={returnTo}>
-            ← Browse
-          </Link>
-          <span className="nav__brand">Flyers</span>
-          <PlannerLink />
-        </nav>
-      </header>
       <main className="settings-page">
         <section className="hero">
           <p className="eyebrow">Your workspace</p>

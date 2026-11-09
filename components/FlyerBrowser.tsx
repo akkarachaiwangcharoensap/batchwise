@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -15,13 +17,11 @@ import { getLimit, setLimit } from "@/lib/cache";
 import { useFlyerResults } from "./useFlyerResults";
 import { daysSince, formatDateTime } from "@/lib/format";
 import { clearPrefs, loadPrefs, savePrefs } from "@/lib/prefs";
-import Link from "next/link";
 import { useDatasetRefresh } from "./useDatasetRefresh";
 import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
 
 import ProvinceSelect from "./ProvinceSelect";
-import { PlannerLink } from "./PlannerActions";
 import {
   PROVINCE_PREF,
   referenceArea,
@@ -120,32 +120,6 @@ export default function FlyerBrowser() {
   useEffect(() => {
     if (!restoring) savePrefs(filterKey);
   }, [restoring, filterKey]);
-
-  // ---- search box (debounced); "/" focuses it
-  const searchRef = useRef<HTMLInputElement>(null);
-  const [qText, setQText] = useState(q);
-  useEffect(() => setQText(q), [q]);
-  useEffect(() => {
-    if (qText === q) return;
-    const t = setTimeout(() => setParams({ q: qText.trim() || null }), 250);
-    return () => clearTimeout(t);
-  }, [qText, q, setParams]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (
-        e.key === "/" &&
-        tag !== "INPUT" &&
-        tag !== "SELECT" &&
-        tag !== "TEXTAREA"
-      ) {
-        e.preventDefault();
-        searchRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   // ---- data: show cached results at once, refresh behind them
   const [more, setMore] = useState<{ key: string | null; limit: number }>({
@@ -322,81 +296,11 @@ export default function FlyerBrowser() {
 
   return (
     <>
-      <header className="nav nav--browse">
-        <div className="nav__inner">
-          <span className="nav__brand">
-            <span className="nav__brand-mark" aria-hidden="true">
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-              >
-                <path d="M4 4h10l6 6-10 10-6-6V4Z" />
-                <circle cx="9" cy="9" r="1.5" />
-              </svg>
-            </span>
-            Flyers
-          </span>
-          <label className="nav__search">
-            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-              <circle
-                cx="6.5"
-                cy="6.5"
-                r="4.75"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-              <path
-                d="m10.2 10.2 4 4"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span className="sr-only">Search products</span>
-            <input
-              ref={searchRef}
-              type="search"
-              placeholder="Search products"
-              value={qText}
-              onChange={(e) => setQText(e.target.value)}
-            />
-            {!qText ? (
-              <kbd className="nav__kbd" aria-hidden="true">
-                /
-              </kbd>
-            ) : null}
-          </label>
-          <PlannerLink />
-          <Link
-            className="nav__settings"
-            href={`/settings?from=${encodeURIComponent(filterKey ? `/?${filterKey}` : "/")}`}
-          >
-            Settings
-          </Link>
-          <button
-            type="button"
-            className="nav__filters"
-            onClick={() => setSheetOpen(true)}
-            aria-haspopup="dialog"
-          >
-            Filters
-            {secondaryCount ? (
-              <span className="badge">{secondaryCount}</span>
-            ) : null}
-          </button>
-        </div>
+      <div className="page">
         <div
           className={`progress${loading ? " is-on" : ""}`}
           aria-hidden="true"
         />
-      </header>
-
-      <div className="page">
         <section className="hero">
           <div className="hero-heading">
             <div className="hero-copy">
@@ -509,6 +413,17 @@ export default function FlyerBrowser() {
 
           <main className="results" aria-busy={loading}>
             <div className="toolbar">
+              <button
+                type="button"
+                className="nav__filters"
+                onClick={() => setSheetOpen(true)}
+                aria-haspopup="dialog"
+              >
+                Filters
+                {secondaryCount ? (
+                  <span className="badge">{secondaryCount}</span>
+                ) : null}
+              </button>
               <p className="count" aria-live="polite">
                 {data ? (
                   <>

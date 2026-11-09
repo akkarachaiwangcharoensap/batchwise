@@ -1059,3 +1059,46 @@ test("default per-unit pricing resolves one unit without an input change event",
     null,
   ); // An explicit incompatible input is not reinterpreted.
 });
+
+test("cart availability distinguishes older flyers, future offers, missing rows and failed verification", async () => {
+  const { cartOfferStatus } = await import("../lib/cart");
+  const now = Date.parse("2026-11-09T12:00:00Z");
+  const item = {
+    ...getItem(2)!,
+    valid_from: "2026-11-01T00:00:00Z",
+    valid_to: "2026-11-12T23:59:59Z",
+    is_current: true,
+  };
+  assert.equal(cartOfferStatus(item, item, true, now), null);
+  assert.match(
+    cartOfferStatus(
+      { ...item, valid_to: "2026-11-08T23:59:59Z" },
+      undefined,
+      false,
+      now,
+    )!,
+    /Expired offer.*older flyer/,
+  );
+  assert.match(
+    cartOfferStatus(
+      { ...item, valid_from: "2026-11-10T00:00:00Z" },
+      item,
+      true,
+      now,
+    )!,
+    /Upcoming offer/,
+  );
+  assert.match(
+    cartOfferStatus(item, undefined, true, now)!,
+    /no longer in the data/,
+  );
+  assert.match(cartOfferStatus(item, item, false, now)!, /unverified/);
+  assert.match(
+    cartOfferStatus(item, { ...item, is_current: false }, true, now)!,
+    /Inactive offer/,
+  );
+  assert.equal(
+    cartOfferStatus(item, item, true, Date.parse(item.valid_to)),
+    null,
+  );
+});

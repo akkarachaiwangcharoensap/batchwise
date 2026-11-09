@@ -40,3 +40,9 @@ The public dataset registry in `lib/datasets/registry.ts` declares names, source
 Local refresh requires the provided launcher to bind the process to loopback. Behind a proxy or for remote access use explicit token mode. Do not expose the loopback service through a tunnel/reverse proxy while treating its refresh capability as local-only. This project requires a persistent writable disk and a Python executable; workers do not run on a stateless serverless host.
 
 To add a dataset, give it a source-owned DB and migrations, validation/publication stage, registry/status/action entry, fixtures, source attribution, and generation-aware DAL integration. Cross-dataset derivations belong in benchmark storage, never in a source DB. File boundaries are hidden in the DAL and could be consolidated later if ownership requirements change.
+
+
+For the complete flyer pipeline, current source-table semantics, cart persistence,
+retrieval paths and the proposed weekly history model, see
+[Backend pipeline, retrieval and weekly history](DATA_PIPELINE.md). Retained
+flyers and archived matches do not constitute immutable flyer price revisions.

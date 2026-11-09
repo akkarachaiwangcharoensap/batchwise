@@ -8,7 +8,7 @@ import LocalDate from "@/components/LocalDate";
 import PriceTag from "@/components/PriceTag";
 import Tags from "@/components/Tags";
 import Thumb from "@/components/Thumb";
-import PlannerActions, { PlannerLink } from "@/components/PlannerActions";
+import PlannerActions from "@/components/PlannerActions";
 import { storedQuantityProblem } from "@/lib/benchmark-display";
 import { categoryLabel } from "@/lib/categories";
 import { DbUnavailable } from "@/lib/db";
@@ -53,18 +53,6 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   };
 }
 
-function Nav() {
-  return (
-    <header className="nav nav--simple">
-      <div className="nav__inner">
-        <BackLink />
-        <span className="nav__brand">Flyers</span>
-        <PlannerLink />
-      </div>
-    </header>
-  );
-}
-
 function compareLabel(mine: ItemDetail, other: FlyerItem): string | null {
   if (
     storedQuantityProblem(mine) ||
@@ -89,8 +77,8 @@ export default async function ItemPage({ params, searchParams }: Params) {
   if (error) {
     return (
       <>
-        <Nav />
         <main className="detail">
+          <BackLink />
           <div className="state" role="alert">
             <h2>Can’t show this item</h2>
             <p>{error.message}</p>
@@ -117,8 +105,8 @@ export default async function ItemPage({ params, searchParams }: Params) {
 
   return (
     <>
-      <Nav />
       <main className="detail">
+        <BackLink />
         <div className="detail__grid">
           <div className="detail__media">
             <Thumb

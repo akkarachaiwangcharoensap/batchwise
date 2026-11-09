@@ -1,0 +1,236 @@
+# Backend pipeline, retrieval and weekly history
+
+Investigated 2026-11-09. This document describes the current implementation first;
+section “Weekly history proposal” is a design checkpoint, **not implemented schema**.
+See [architecture](ARCHITECTURE.md) for benchmark publication and generation checks.
+
+## Current storage and ownership
+
+| Location | Writer | Contents and lifetime |
+| --- | --- | --- |
+| `flyers.db` | `flyer_ingest.py` | Latest known flyer/item facts, raw JSON, derived labels, validity windows, locations and fetch-run audit. Old flyers remain by default. |
+| `statscan.db` | `grocery_pipeline.statscan` | Products, geographies, monthly observations, source flags and successful ingest provenance. Full source monthly history is retained. |
+| `benchmark.db` | `grocery_pipeline.matcher` | Rebuildable matches, comparisons, source identities, seed snapshots and build provenance. Archived matches have bounded retention; this is not flyer price history. |
+| `data/raw`, `data/state` (configurable) | Pipeline worker / CLI | Downloaded archives, conditional-request state, locks, job JSON, logs and failed-attempt audit. Jobs/logs are retained for seven days. |
+| Browser `localStorage` | Shopping UI | Cart/legacy shopping lists and watches under `flyer:shopping-plan:v1`, preferences and personal reference choices. No server cart database or account synchronization. |
+| Browser `sessionStorage` and memory | Browsing UI | Search, bounded result cache, loaded counts, navigation context and scroll restoration. These are disposable caches, not history. |
+
+Node opens the three SQLite databases read-only through `lib/db.ts` and enables
+`query_only`. It detects file identity changes and reopens attachments together.
+The flyer connection uses WAL and commits per flyer: a refresh can expose newly
+committed flyers before the entire run finishes. Do not describe flyer refresh as
+a whole-dataset atomic swap. StatCan and matcher builds use staged databases,
+validation and atomic file publication with one previous generation retained.
+
+`FLYER_DB` must point to the same database for Python and Node. Python defaults to
+`./flyers.db`; Node defaults to `../flyers.db`. Python does not load `.env.local`.
+`STATSCAN_DB` and `BENCHMARK_DB` default beside the configured flyer database.
+Never copy just a live WAL database file for backup; use SQLite's online backup
+API for a consistent snapshot, then validate the backup.
+
+Read-only measurement of the configured flyer database on 2026-11-09: schema
+version 1; 9 fetch runs, 1 location, 32 merchants, 65 flyers, 65 flyer/location
+links, 12,900 items. Latest run #9: `ok`, 35 flyers fetched, 7,089 item writes,
+0 removals, 0 errors. These are observations, not ongoing acceptance targets.
+
+## Flyer ingestion
+
+The original invocation remains supported, for example:
+
+```bash
+# Use your configured database and location, not these example values blindly.
+FLYER_DB=/absolute/path/to/flyers.db .venv/bin/python flyer_ingest.py --location K1N7K8:ottawa-on
+```
+
+1. Acquire the database-specific writer lock; create a `fetch_runs` record.
+2. Fetch Flipp flyer listings for each configured postal code. Apply configured
+   store/department filters and skip expired/future flyers unless requested.
+3. Fetch each unique source flyer's items once per run; link it to each location
+   where it was observed. HTTP requests have retries and timeouts.
+4. Normalize source fields, keep `raw_json`, infer category/storage with evidence,
+   and calculate legacy unit prices. A calculated value is not a source fact.
+5. In one flyer transaction, upsert its merchant, flyer, location links and items.
+   The item natural key is `(flyer_id, source_item_id)`. Remove stored items that
+   are absent from a successful nonempty response. An unexpectedly empty response
+   for a populated flyer retains its items and records an error.
+6. Optionally prune flyers expired longer than `--keep-days`; default `0` keeps
+   them. Pruning cascades to items. Finish run counters/status; exit codes are
+   `0` success, `1` partial, `2` failed, `3` overlapping run.
+7. Attempt matching when configured and StatCan is available. Flyer ingestion
+   must remain useful even if StatCan or matching fails.
+
+Upserts keep numeric item IDs stable during ordinary updates. They do not provide
+stable product identity across weekly flyers, rebuilds or delete/reinsert cycles.
+Missing upstream IDs use a content-derived fallback, which can change after edits.
+`first_seen_at`, `last_seen_at`, `updated_at`, run IDs and content hashes provide
+provenance, but old values of price/name/size are overwritten. `raw_json` is also
+the latest payload, not an append-only event log. A flyer no longer returned in
+listings is not the same as an item explicitly removed from a fetched flyer;
+existing retained rows can remain date-current until their validity ends.
+
+## Refresh workers and monthly reference data
+
+Settings calls `POST /api/datasets/{flyers|statscan|matcher}/refresh` with the
+existing fixed action and boolean force contract. Security validates origin and
+local-launcher or transient token authorization. The server enqueues a detached
+Python worker and immediately returns a job ID. Duplicate active requests attach
+to one job; OS locks serialize conflicting work. The browser polls job/status
+routes; it never supplies filesystem paths or upstream URLs.
+
+For flyer jobs, `grocery_pipeline/flyers.py` launches the existing CLI with additive
+`--progress-json`, forwarding bounded store/counter/activity events. The worker
+disables the child's automatic matching hook and attempts matching once afterward
+when possible. Partial ingest or subsequent matching failure is reported explicitly.
+Committed flyer writes are not rolled back merely because matching failed.
+
+StatCan refresh performs conditional download → archive validation → CSV parse →
+unit/geography normalization → database validation/publication → matching. Replays
+can use a local archived ZIP. The matcher reads pinned source snapshots and tracked
+curated seeds, applies conservative rules and publishes a derived generation.
+Source changes invalidate old comparisons; the web suppresses mismatched results.
+StatCan averages include sales/promotions where applicable. They are monthly
+reference observations, not weekly offers or regular-only prices.
+
+## How requests retrieve data
+
+```mermaid
+flowchart TD
+  Source[Flipp listings and items] --> Ingest[Existing flyer CLI / background worker]
+  Ingest --> Flyers[(flyers.db: latest known offers)]
+  CSV[StatCan CSV archive] --> Stats[(statscan.db: monthly history)]
+  Flyers --> Matcher[Matcher + version-controlled seeds]
+  Stats --> Matcher
+  Matcher --> Bench[(benchmark.db: derived comparisons)]
+  Flyers --> DAL[Read-only lib/db.ts + lib/query.ts]
+  Stats --> DAL
+  Bench --> DAL
+  DAL --> List[GET /api/items]
+  DAL --> Detail[Server item page + read-only benchmark lookup]
+  DAL --> Cart[GET /api/cart]
+  List --> UI[Browser]
+  Detail --> UI
+  Cart --> UI
+  Saved[Browser cart snapshots] --> UI
+```
+
+- **Browse:** `FlyerBrowser` manages URL/preferences and `useFlyerResults` /
+  `lib/browse-data.ts` requests `/api/items`. `lib/query.ts` builds a current-items
+  relation joining items, flyers and merchants, using item validity dates with
+  flyer fallback. Parameterized filters/facets/sorting run before pagination.
+  Responses retain `{items,total,facets,meta}`; each page is capped at 200 items.
+  Benchmarks are joined in batches, with generation/evidence checks. Existing
+  URL fields, sorting and preference behavior remain supported.
+- **Item:** `/item/[id]` calls `getItem()` on the server and can retrieve an
+  expired row. `findSimilar()` searches current alternatives conservatively.
+  `/api/items/:id/benchmark` reads selected products, geography and monthly history;
+  personal mappings affect browser display rather than shared source records.
+- **Cart:** `usePlanner()` reads validated localStorage snapshots and synchronizes
+  browser tabs. `/api/cart?ids=…&postal=…&province=…` re-reads saved numeric IDs,
+  at most 100 per request, returning live rows (including expired ones),
+  `is_current`, benchmark generation and geography scopes. Missing IDs are omitted.
+  The cart falls back to saved snapshots when a row is missing and keeps the user's
+  selections until they remove them. It refreshes on focus, source-change events,
+  relevant browser events and a five-minute timer.
+- **Cache:** result previews may appear immediately from memory/session storage;
+  unverified cached benchmarks are withheld. Generation changes invalidate caches,
+  and pagination restarts when necessary to avoid mixing releases. Cache retention
+  is 30 minutes with eight entries; it is not historical storage.
+
+## Old offers in the cart: implemented behavior
+
+The shared navigation shows Browse, Cart (with count) and Settings on every route,
+including item loading/error/not-found states. Product search is embedded in this
+sticky navigation: Browse searches live, while submitting from another page opens
+Browse and retains the saved filter context. The `/` shortcut focuses it throughout
+the app. Browse query context is retained in
+session storage for navigation; item Back retains its existing history restoration.
+
+The cart now explicitly labels **Expired offer · saved from an older flyer**,
+**Upcoming offer**, **Offer no longer in the data**, and **Offer availability
+unverified**. Date expiry can be shown even when verification fails. A missing row
+is only asserted after a successful lookup. Inactive/missing/unverified offers are
+excluded from estimated totals; their historical benchmark is withheld. Saved
+snapshots remain visible and removable. A failed lookup does not mean an offer was
+removed. Offer age is based on its validity dates, not whether a calendar week
+boundary has passed: a multiweek offer may still be active.
+
+Current limitation: lookup trusts numeric item IDs. A database rebuild can reuse
+an ID for an unrelated row. Persistent natural identity and price-change evidence
+require the following additive design. No historical price can be reconstructed
+reliably from an overwritten row, and no added-on date is invented for legacy carts.
+
+## Weekly history proposal — Phases 1–2 checkpoint
+
+**Decision:** keep a single indexed `flyers.db` with append-only offer revisions
+and observation provenance, rather than a separate database per week. Week files
+duplicate multiweek offers, complicate joins/cart identity and cannot distinguish
+an edited price from a new offer. Weekly backup files remain useful for recovery,
+but are not the query model. Keep source ownership unchanged; no history writes
+belong in `statscan.db`, `benchmark.db` or web request handlers.
+
+Proposed additive tables (names/interfaces are designs):
+
+| Table | Proposed key / role |
+| --- | --- |
+| `offer_identity` | Opaque stable offer key plus source flyer ID, source item ID and an offer-window version; separate from local integer IDs. A changed validity window must not relabel an old saved offer. |
+| `offer_revisions` | Revision ID, offer key, evidence hash, observed-from timestamp/run, source validity dates, immutable source/normalized facts and parsing version. Append only when meaningful evidence changes. |
+| `offer_observations` | Unique `(run_id, offer_key, location_id)`, revision ID and observation time. References existing `fetch_runs`; records where an offer was actually seen. |
+| `flyer_fetch_outcomes` | Unique run/flyer/location outcome with response completeness and errors. Needed before treating absence as a withdrawal; failed/skipped/empty responses are not negative evidence. |
+
+Write revisions, observations and latest-row updates in the **same flyer-owned
+transaction**, before removal. Use deterministic evidence hashes excluding volatile
+fetch timestamps and unique keys for idempotent retry. An unchanged observation
+reuses a revision. Exact replay of a run cannot duplicate observations; a genuinely
+new fetch run can record another observation. A withdrawal is provenance rather
+than destructive history deletion. Retain deleted/pruned offers independently of
+current-row foreign keys; never cascade live pruning into historical evidence.
+
+Index observations by `(location_id, observed_at, offer_key)`, revisions by
+`(offer_key, observed_at, revision_id)`, and validity windows for historical lookup.
+Measure representative queries with `EXPLAIN QUERY PLAN` and full-sized fixtures
+before choosing any additional indexes or rollup tables. Store currency as integer
+cents/explicit decimal evidence in new revisions; preserve legacy price fields and
+calculation semantics. Share immutable raw payloads by hash if storage warrants it.
+
+**Define two different questions:** “seen during this week” queries observation
+timestamps; “advertised as valid during this week” queries interval overlap. Do
+not claim a price was observed on every day in its advertised window. Use an
+explicit shopping timezone (initially America/Toronto, with local/location policy
+before expanding), Monday local midnight to the next Monday, converted to UTC
+half-open bounds. Use week-start dates or ISO week-year together, not week numbers
+alone. Preserve exact source validity timestamps and use the existing end-date
+semantics for offer eligibility. Test DST transitions, New Year, overlapping flyers,
+missing dates, partial runs and multi-location deduplication.
+
+**Proposed cart extension:** optionally save `offer_key`, `revision_id`, `added_at`
+and saved evidence hash alongside the existing deal snapshot, without renaming the
+storage key or discarding legacy entries. Add a batch identity lookup that returns
+`active`, `expired`, `upcoming`, `withdrawn`, `changed`, or `unknown`, original versus
+current price/date evidence and lookup generation. Separate temporal availability
+from price-change status. Never substitute another week's deal or a reused numeric
+ID automatically. For changed offers, show saved/current prices and ask the user to
+accept the replacement; only an accepted, verified active price enters totals.
+Legacy snapshots need exact evidence validation before attaching a natural identity;
+otherwise retain them as unverified. Unknown dates must not imply confirmed validity.
+
+**Migration and retention:** backfill retained current/expired rows as “history
+first captured at migration,” preserving source first-seen metadata separately;
+do not manufacture past revisions. Existing backups can only supply observations
+at their known capture times. Start with 13 months of detailed observations as a
+proposed operational policy, not an implemented deletion rule. Measure DB growth,
+run time and query latency before choosing retention. Keep offer/revision records
+referenced by archived history; browser-only carts cannot be enumerated by the
+server, so retain snapshots and return explicit unknown after any approved archival.
+Compress/archive older observations with a manifest/checksum only after verified
+restore tests and a user-approved retention policy. Monthly benchmarks retain their
+independent source history.
+
+Implementation order after authorization: (1) additive migration and isolated fixture
+backfill; (2) transactional ingest capture with replay/failure tests; (3) read-only
+week/as-of and identity lookups; (4) optional cart identity migration and changed-price
+review; (5) measured indexes/storage growth, recovery exercise and retention decision.
+Acceptance targets include no legacy ingest/API changes, exact replay idempotency,
+no history loss on item removal, no incorrect ID reuse, DST/week boundary coverage,
+partial fetches never marking missing offers withdrawn, and old carts surviving all
+migrations. These targets have not yet been measured. No databases, ingestion jobs,
+external schedules or source schemas were changed by this investigation.

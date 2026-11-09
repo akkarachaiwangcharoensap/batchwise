@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
 import {
   cartBenchmark,
+  cartOfferStatus,
   cartIds,
   cartRows,
   cartQuantityBasis,
@@ -244,15 +245,6 @@ export default function ShoppingPlanner() {
   }
   return (
     <>
-      <header className="nav nav--simple">
-        <div className="nav__inner">
-          <Link className="nav__back" href="/">
-            ← Flyers
-          </Link>
-          <span className="nav__brand">Your cart</span>
-          <span />
-        </div>
-      </header>
       <main className="cart-page" aria-busy={loading}>
         <div className="cart-heading">
           <div>
@@ -359,13 +351,18 @@ export default function ShoppingPlanner() {
                   name = itemName(item),
                   src = thumbSrc(item);
                 const b =
-                  loading || error || !live
+                  loading || error || !live?.is_current
                     ? null
                     : cartBenchmark(
                         live,
                         data.generation,
                         data.scopes[item.item_id],
                       );
+                const offerStatus = cartOfferStatus(
+                  item,
+                  live,
+                  ready && !loading && !error,
+                );
                 const unit = unitPriceText({ ...item, benchmark: b });
                 const q = quotes[index];
                 const quantityBasis = cartQuantityBasis(item);
@@ -414,6 +411,9 @@ export default function ShoppingPlanner() {
                             {name}
                           </Link>
                         </h2>
+                        {offerStatus ? (
+                          <p className="cart-offer-status">{offerStatus}</p>
+                        ) : null}
                         <div className="cart-item-price">
                           <PriceTag item={item} />
                           {unit && b?.flyer_price == null ? (

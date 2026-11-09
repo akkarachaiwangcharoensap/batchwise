@@ -6,13 +6,14 @@ import { itemName } from "@/lib/format";
 import { cartIds, toggleCartItem } from "@/lib/cart";
 import { updatePlanner, usePlanner } from "@/lib/planner-store";
 import CartIcon from "./CartIcon";
-export function PlannerLink() {
+export function PlannerLink({ active = false }: { active?: boolean }) {
   const { state } = usePlanner();
   const count = cartIds(state).length;
   return (
     <Link
       href="/plan"
       className="planner-link"
+      aria-current={active ? "page" : undefined}
       title="View cart"
       aria-label={`Shopping cart${count ? `, ${count} items` : ""}`}
     >
