@@ -9,6 +9,7 @@ export const DATA_CHANGED = "flyer:datasets-changed";
 export function useDatasetRefresh() {
   const [status, setStatus] = useState<DatasetStatus | null>(null);
   const [error, setError] = useState("");
+  const [statusError, setStatusError] = useState("");
   const [busyDataset, setBusyDataset] = useState<string | null>(null);
   const [token, setToken] = useState("");
   const generation = useRef<string | null>(null);
@@ -36,8 +37,9 @@ export function useDatasetRefresh() {
         window.dispatchEvent(new Event(DATA_CHANGED));
       generation.current = next.datasets.generation;
       setStatus(next);
+      setStatusError("");
     } catch (e) {
-      if (check === latestCheck.current) setError((e as Error).message);
+      if (check === latestCheck.current) setStatusError((e as Error).message);
     }
   }, []);
   const running =
@@ -56,7 +58,7 @@ export function useDatasetRefresh() {
   }, [update, running]);
 
   async function refresh(dataset: string, force = false) {
-    if (submitting.current || running) return;
+    if (submitting.current || running) return false;
     submitting.current = true;
     setBusyDataset(dataset);
     setError("");
@@ -84,8 +86,10 @@ export function useDatasetRefresh() {
       );
       setToken("");
       await update();
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       submitting.current = false;
       setBusyDataset(null);
@@ -93,7 +97,7 @@ export function useDatasetRefresh() {
   }
   return {
     status,
-    error,
+    error: error || statusError,
     setError,
     busyDataset,
     busy: busyDataset !== null,

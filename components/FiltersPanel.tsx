@@ -106,7 +106,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
           onClick={onReset}
           disabled={!canReset}
         >
-          Reset
+          Reset filters
         </button>
       </div>
 

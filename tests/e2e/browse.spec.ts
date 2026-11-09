@@ -73,6 +73,11 @@ for (const width of [390, 1280]) {
       await expect(
         header.getByRole("button", { name: "Refreshing flyers…", exact: true }),
       ).toBeDisabled();
+      await expect(header.locator(".flyer-fetch-activity")).not.toHaveAttribute(
+        "open",
+        "",
+      );
+      await header.getByText("View refresh activity", { exact: true }).click();
       await expect(
         header.getByRole("log", { name: "Flyer ingestion activity" }),
       ).toContainText("Fetching Fixture Market");
@@ -83,7 +88,7 @@ for (const width of [390, 1280]) {
       job.message = "Fetched Fixture Market flyer: 139 items processed.";
       publish();
       await expect(header.locator(".flyer-fetch-counts")).toContainText(
-        "1 flyers fetched · 139 items saved",
+        "1 flyer fetched · 139 items saved",
         { timeout: 10000 },
       );
       await expect(header.getByRole("log")).toContainText(

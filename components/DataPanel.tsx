@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { DatasetRefreshControl } from "./useDatasetRefresh";
 export { DATA_CHANGED } from "./useDatasetRefresh";
+import { formatDateTime } from "@/lib/format";
 import { referenceMonth } from "@/lib/reference-geography";
 import { DATASET_REGISTRY } from "@/lib/datasets/registry";
 export default function DataPanel({
@@ -37,7 +38,7 @@ export default function DataPanel({
               Flyers: {status.flyers?.rows.toLocaleString() ?? "0"} items ·
               updated{" "}
               {status.flyers?.finished_at
-                ? `${status.flyers.finished_at} UTC`
+                ? formatDateTime(status.flyers.finished_at)
                 : "not yet"}{" "}
               · {status.flyers?.status ?? "unavailable"}
             </p>
@@ -46,7 +47,9 @@ export default function DataPanel({
               {status.datasets.statscan?.rows_read.toLocaleString() ?? "0"}{" "}
               monthly observations · reference{" "}
               {status.datasets.statscan?.latest_month ?? "not loaded"} · loaded{" "}
-              {status.datasets.statscan?.finished_at ?? "not yet"}
+              {status.datasets.statscan?.finished_at
+                ? formatDateTime(status.datasets.statscan.finished_at)
+                : "not yet"}
             </p>
             <details className="quiet-details">
               <summary>Update history & technical details</summary>
@@ -75,6 +78,12 @@ export default function DataPanel({
               <summary>Update data (administration)</summary>
               {!status.refresh.enabled ? (
                 <p className="notice">{status.refresh.reason}</p>
+              ) : null}
+              {status.refresh.enabled && !status.refresh.flyers ? (
+                <p className="notice">
+                  Flyer refresh needs FLYER_REFRESH_ENABLED=1 and
+                  server-configured FLYER_LOCATIONS.
+                </p>
               ) : null}
               {status.refresh.mode === "token" ? (
                 <label>

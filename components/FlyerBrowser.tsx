@@ -394,21 +394,23 @@ export default function FlyerBrowser() {
       <div className="page">
         <section className="hero">
           <div className="hero-heading">
-            <h1>This week’s flyer prices</h1>
+            <div className="hero-copy">
+              <h1>This week’s flyer prices</h1>
+              <p>
+                {data?.meta.locations.length === 1
+                  ? `Flyers for ${data.meta.locations[0].postal_code} · `
+                  : state.postal
+                    ? `Flyers for ${state.postal} · `
+                    : "All available flyer locations · "}
+                {run
+                  ? `Updated ${formatDateTime(run.finished_at)}.`
+                  : data
+                    ? "No update has been recorded yet."
+                    : " "}
+              </p>
+            </div>
             <FlyerRefresh control={datasetRefresh} />
           </div>
-          <p>
-            {data?.meta.locations.length === 1
-              ? `Flyers for ${data.meta.locations[0].postal_code} · `
-              : state.postal
-                ? `Flyers for ${state.postal} · `
-                : "All available flyer locations · "}
-            {run
-              ? `Updated ${formatDateTime(run.finished_at)}.`
-              : data
-                ? "No update has been recorded yet."
-                : " "}
-          </p>
           {stale || problem ? (
             <p className="notice" role="status">
               {stale
@@ -581,7 +583,7 @@ export default function FlyerBrowser() {
                   </button>
                 ))}
                 <button type="button" className="link-btn" onClick={resetAll}>
-                  Clear all
+                  Reset filters
                 </button>
               </div>
             ) : null}
@@ -617,7 +619,7 @@ export default function FlyerBrowser() {
                 </p>
                 {hasFilters ? (
                   <button type="button" className="btn" onClick={resetAll}>
-                    Clear all filters
+                    Reset filters
                   </button>
                 ) : null}
               </div>

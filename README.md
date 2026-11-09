@@ -42,8 +42,9 @@ platform's build tools, and run `npm install` again.
 
 - **Refresh flyers** beside “This week’s flyer prices” reruns the existing `flyer_ingest.py`
   pipeline for the server-configured locations. The page shows the current store, fetched-flyer
-  and saved-item counts, errors, and a live activity list, updated every two seconds. When finished,
+  and saved-item counts, errors, with **View refresh activity** for the live activity list. Progress updates every two seconds; the activity list stays collapsed until opened. When finished,
   results reload with your filters intact. Existing running jobs are reused rather than duplicated.
+  Remote refresh asks for a temporary token when you click; it is never saved in browser storage.
   Run with `npm run dev:local` / `start:local` for local access and configure
   `FLYER_REFRESH_ENABLED=1` plus `FLYER_LOCATIONS`; remote access retains token protection.
 - **Categories** run across the top. Pick one or several; counts follow your other filters.
@@ -70,7 +71,7 @@ Your choices are saved in your browser, so the page opens the way you left it:
 - Everything also lives in the URL, so a filtered view can be bookmarked or shared. A shared link
   always wins over what's saved.
 
-Use **Reset** or **Clear all** to return to the defaults; that is remembered too. Nothing is sent
+Use **Reset filters** to return to the defaults; that is remembered too. Nothing is sent
 anywhere; this is all stored locally in your browser.
 
 ## Reading the labels
