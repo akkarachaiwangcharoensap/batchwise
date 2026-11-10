@@ -34,6 +34,7 @@ execFileSync(path.resolve(".venv/bin/python"), [
   "tests.setup_fixture",
   dir,
 ]);
+process.env.FLYER_CATEGORY_OVERRIDES = path.join(dir, "item-categories.json");
 process.env.FLYER_DB = path.join(dir, "flyers.db");
 process.env.STATSCAN_DB = path.join(dir, "statscan.db");
 process.env.BENCHMARK_DB = path.join(dir, "benchmark.db");

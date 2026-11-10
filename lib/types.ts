@@ -15,6 +15,8 @@ export interface FlyerItem {
   price_display: string | null;
   source_category: string | null;
   category: string;
+  suggested_category?: string;
+  category_key?: string;
   category_basis: string | null;
   category_rule: string | null;
   category_confidence: "high" | "medium" | "low" | null;

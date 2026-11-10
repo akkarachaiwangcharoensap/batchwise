@@ -163,9 +163,9 @@ test("stored preview agrees with the price and one-unit package pricing survives
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel.getByLabel("Package weight or count", { exact: true }).fill("1");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
-  await panel
-    .getByRole("button", { name: "Save price details", exact: true })
-    .click();
+  await expect(
+    panel.getByText("Reference saved on this device.", { exact: true }),
+  ).toBeVisible();
   await expect(
     panel.getByText("Reference saved on this device.", { exact: true }),
   ).toBeVisible();
@@ -426,9 +426,9 @@ test("searchable reference, province, trend and quantity preferences", async ({
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
   await expect(panel).toContainText("$1.00 per kg");
-  await panel
-    .getByRole("button", { name: "Save price details", exact: true })
-    .click();
+  await expect(
+    panel.getByText("Reference saved on this device.", { exact: true }),
+  ).toBeVisible();
   await page.reload();
   await expect(panel).toContainText("$1.00 per kg");
   await expect(
@@ -592,9 +592,9 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   // Reproduce the reported result: entering the price as a weight cancels the price.
   await expect(flyer).toContainText("$2.20 per kg");
   await expect(flyer).toContainText("$4.98 for 4.98 lb");
-  await panel
-    .getByRole("button", { name: "Save price details", exact: true })
-    .click();
+  await expect(
+    panel.getByText("Reference saved on this device.", { exact: true }),
+  ).toBeVisible();
   await page.reload();
   await expect(flyer).toContainText("$2.20 per kg");
   await panel.getByText("Edit flyer price details", { exact: true }).click();
@@ -609,9 +609,9 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   await panel.locator(".quantity-adjustment").screenshot({
     path: "test-results/flyer-price-details-mobile.png",
   });
-  await panel
-    .getByRole("button", { name: "Save price details", exact: true })
-    .click();
+  await expect(
+    panel.getByText("Reference saved on this device.", { exact: true }),
+  ).toBeVisible();
   await page.reload();
   await expect(flyer).toContainText("$10.98 per kg");
   await panel.getByRole("button", { name: "per lb", exact: true }).click();
@@ -776,9 +776,9 @@ test("cart reuses a current personal benchmark choice", async ({ page }) => {
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
-  await panel
-    .getByRole("button", { name: "Save price details", exact: true })
-    .click();
+  await expect(
+    panel.getByText("Reference saved on this device.", { exact: true }),
+  ).toBeVisible();
   await expect(panel).toContainText("Reference saved on this device.");
   await page
     .getByRole("button", { name: "Add Apples 1 kg to cart", exact: true })
@@ -941,4 +941,37 @@ test("cart quantities use explicit rate units without reinterpreting stored offe
   await page.reload();
   await expect(quantity).toHaveValue("250");
   await expect(page.locator(".cart-summary")).toContainText("$5.00");
+});
+
+test("price details autosave the final edit and retain saved values for invalid input", async ({
+  page,
+}) => {
+  await page.goto("/item/2");
+  const panel = page.locator(".reference-context");
+  await expect(panel).toHaveAttribute("aria-busy", "false");
+  await panel.getByText("Edit flyer price details", { exact: true }).click();
+  await expect(
+    panel.getByRole("button", { name: "Save price details", exact: true }),
+  ).toHaveCount(0);
+  await panel.getByRole("radio", { name: /For the whole package/ }).check();
+  const quantity = panel.getByLabel("Package weight or count", { exact: true });
+  await quantity.fill("2");
+  await quantity.fill("3");
+  await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
+  await expect(panel).toContainText("Reference saved on this device.");
+  await quantity.fill("");
+  await expect(panel).toContainText("Not saved: enter a positive quantity");
+  await page.reload();
+  await expect(panel).toHaveAttribute("aria-busy", "false");
+  await panel.getByText("Edit flyer price details", { exact: true }).click();
+  await expect(quantity).toHaveValue("3");
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new Error("Storage unavailable");
+    };
+  });
+  await quantity.fill("4");
+  await expect(panel).toContainText(
+    "could not be saved because browser storage is unavailable",
+  );
 });

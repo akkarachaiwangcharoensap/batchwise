@@ -81,6 +81,12 @@ export default function BenchmarkLookup({
   const [active, setActive] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingSave = useRef(false);
+  const priceEdited = useRef(false);
+  function edited(price = true) {
+    pendingSave.current = true;
+    priceEdited.current = price;
+    setMessage("Saving changes…");
+  }
   const changeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const saved = loadChoice(key);
@@ -196,7 +202,6 @@ export default function BenchmarkLookup({
   const isAssumed = pricing?.from === "default" || assumed;
   const effectiveQuantity = pricing?.quantity ?? quantity;
   const effectiveUnit = pricing?.unit ?? quantityUnit;
-  const editorQuantity = pricingMode === "rate" ? "1" : quantity;
   const editorPrice = canonical;
   const difference =
     canonical != null && observation
@@ -259,16 +264,20 @@ export default function BenchmarkLookup({
   function confirm() {
     if (!lookup) return;
     if (!product) {
-      saveChoice(key, {
+      const saved = saveChoice(key, {
         productId: "",
         kind,
-        quantity: "",
-        quantityUnit: "lb",
+        quantity: effectiveQuantity,
+        quantityUnit: effectiveUnit,
         generation: lookup.generation,
         benchmark: null,
         pricingMode,
       });
-      setMessage("Reference cleared on this device.");
+      setMessage(
+        saved
+          ? "Reference cleared on this device."
+          : "Changes could not be saved because browser storage is unavailable.",
+      );
       return;
     }
     let benchmark: Benchmark | null = null;
@@ -341,10 +350,32 @@ export default function BenchmarkLookup({
       !loading &&
       (!product || selected?.product_id === product)
     ) {
-      pendingSave.current = false;
-      confirm();
+      if (
+        priceEdited.current &&
+        ((pricingMode === "package" &&
+          (!quantity ||
+            !Number.isFinite(Number(quantity)) ||
+            Number(quantity) <= 0)) ||
+          (product && canonical == null))
+      ) {
+        setMessage(
+          "Not saved: enter a positive quantity and a compatible unit.",
+        );
+        return;
+      }
+      if (!priceEdited.current) {
+        pendingSave.current = false;
+        confirm();
+        return;
+      }
+      const timer = setTimeout(() => {
+        pendingSave.current = false;
+        priceEdited.current = false;
+        confirm();
+      }, 450);
+      return () => clearTimeout(timer);
     }
-  }, [lookup, loading, product]);
+  }, [lookup, loading, product, quantity, quantityUnit, pricingMode, kind]);
   return (
     <section
       className="panel reference-context"
@@ -634,6 +665,7 @@ export default function BenchmarkLookup({
                 checked={pricingMode === "stored"}
                 onChange={() => {
                   setAssumed(false);
+                  edited();
                   setPricingMode("stored");
                   setQuantity("");
                 }}
@@ -652,10 +684,14 @@ export default function BenchmarkLookup({
               name={`flyer-pricing-${item.item_id}`}
               checked={pricingMode === "rate"}
               onClick={() => {
-                if (pricingMode === "rate" && quantity === "") setQuantity("1");
+                if (pricingMode === "rate" && quantity === "") {
+                  edited();
+                  setQuantity("1");
+                }
               }}
               onChange={() => {
                 setAssumed(false);
+                edited();
                 setPricingMode("rate");
                 setQuantity("1");
               }}
@@ -672,6 +708,7 @@ export default function BenchmarkLookup({
               checked={pricingMode === "package"}
               onChange={() => {
                 setAssumed(false);
+                edited();
                 setPricingMode("package");
                 setQuantity("");
               }}
@@ -694,6 +731,7 @@ export default function BenchmarkLookup({
                 value={quantity}
                 onChange={(e) => {
                   setAssumed(false);
+                  edited();
                   setQuantity(e.target.value);
                 }}
               />
@@ -710,6 +748,7 @@ export default function BenchmarkLookup({
                 value={quantityUnit}
                 onChange={(e) => {
                   setAssumed(false);
+                  edited();
                   setQuantityUnit(e.target.value);
                   if (pricingMode === "rate") setQuantity("1");
                 }}
@@ -744,22 +783,8 @@ export default function BenchmarkLookup({
             <strong>{displayedPrice(editorPrice, basis)}</strong> (calculated)
           </p>
         ) : null}
-        <button
-          className="btn"
-          type="button"
-          disabled={loading || !lookup || editorPrice == null}
-          onClick={() => {
-            if (pricingMode === "rate" && editorQuantity !== quantity) {
-              setQuantity(editorQuantity);
-              pendingSave.current = true;
-              setRevision((v) => v + 1);
-            } else confirm();
-          }}
-        >
-          Save price details
-        </button>
         <p className="fineprint">
-          Saved on this device for this item’s comparison.
+          Changes save automatically on this device for this item’s comparison.
         </p>
       </details>
       <details className="quiet-details">
@@ -799,20 +824,15 @@ export default function BenchmarkLookup({
           <select
             className="select"
             value={kind}
-            onChange={(e) => setKind(e.target.value as "exact" | "approximate")}
+            onChange={(e) => {
+              edited(false);
+              setKind(e.target.value as "exact" | "approximate");
+            }}
           >
             <option value="exact">Exact product</option>
             <option value="approximate">Approximate category</option>
           </select>
         </label>
-        <button
-          className="link-btn"
-          type="button"
-          disabled={!lookup}
-          onClick={confirm}
-        >
-          Save reference preference
-        </button>
         <p>
           Reference choices stay on this device. Browse filters and sorting use
           shared automatic and curated comparisons.
@@ -821,7 +841,14 @@ export default function BenchmarkLookup({
           className="link-btn"
           type="button"
           onClick={() => {
-            saveChoice(key, null);
+            if (!saveChoice(key, null)) {
+              setMessage(
+                "Changes could not be saved because browser storage is unavailable.",
+              );
+              return;
+            }
+            pendingSave.current = false;
+            priceEdited.current = false;
             setProduct(item.benchmark?.product_id ?? "");
             setQuantity("");
             setAssumed(false);

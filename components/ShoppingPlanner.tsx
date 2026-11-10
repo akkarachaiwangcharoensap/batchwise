@@ -25,6 +25,7 @@ import {
   formatShortDay,
 } from "@/lib/format";
 import type { ItemDetail } from "@/lib/types";
+import { categoryLabel } from "@/lib/categories";
 import CartBenchmark from "./CartBenchmark";
 import CartIcon from "./CartIcon";
 import PriceTag from "./PriceTag";
@@ -411,6 +412,11 @@ export default function ShoppingPlanner() {
                             {name}
                           </Link>
                         </h2>
+                        {item.category_basis === "manual" ? (
+                          <p className="tag">
+                            {categoryLabel(item.category)} (manual)
+                          </p>
+                        ) : null}
                         {offerStatus ? (
                           <p className="cart-offer-status">{offerStatus}</p>
                         ) : null}

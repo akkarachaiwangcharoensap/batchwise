@@ -522,3 +522,38 @@ covered. Reviewed final 390/1280 px fixture screenshots. Typecheck, ESLint, form
 diff checks and an isolated `.next-build/global-search-verified` production build
 pass. Build-generated temporary tsconfig entries were removed. No source database,
 API contract, saved cart data, ingestion job or schedule changed.
+
+## Item category overrides and automatic option saving — 2026-11-09
+
+The user authorized shared category correction from the item-specific **Product labels
+& source details** section and automatic saving of individual options. Inspection found
+category worker/editor files present but disconnected from the tracked item page and
+query layer. Connected those components, preserving source SQLite ownership and the
+existing protected local/token access. Corrections use an atomic curated seed file,
+source evidence identity and optimistic conflict checking. Queries apply corrections
+before filtering and label them manual; incompatible automatic benchmarks are suppressed.
+
+Removed Save price details and Save reference preference. Explicit price edits debounce
+450 ms; invalid/incomplete quantities keep the previous stored choice. Discrete reference
+selection remains immediate after lookup. Success, validation and storage-failure messages
+are visible. Category selections save on change; remote token entry submits on blur/Enter.
+Source schemas, ingest invocations, schedules and existing navigation remain unchanged.
+
+Validation: 31 TypeScript tests and 56 Python tests passed; type checking, lint and isolated
+production build passed. Initial full browser run passed 35/37 and exposed two delayed
+reference-save regressions; immediate discrete reference saving corrected both. Targeted
+rerun passed all six tests, including both regressions, a new rapid-edit/invalid-quantity/
+storage-failure autosave test, and three shared category/access-control tests. Category
+coverage includes another browser, filters, cart, reset, stale evidence and token failures.
+
+### Investigated reported category reset for item 30000
+
+Read the running local API and correction seed. Existing Produce corrections belonged
+to source items 1052703639 and 1052703787; the reported item 30000 maps to source
+item 1052703712 and had no correction. Multiple DAIKON entries exist in the same
+flyer. Saved Produce for the explicitly reported daikon item through the protected
+API, preserving the other user corrections. A live Chromium check confirmed Produce
+on direct visit, after opening this exact item from search results, and after reload.
+The persistence failure was not reproduced for this exact listing. Clarified in the
+editor that shared corrections apply to the individual flyer listing; identically
+named listings are edited separately. No broader product identity propagation was added.

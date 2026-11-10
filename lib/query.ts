@@ -5,6 +5,7 @@ import {
   COMPARISON_STATUSES,
   province,
 } from "./benchmark";
+import { CATEGORY_KEY_SQL, MANUAL_CATEGORY_SQL } from "./category-overrides";
 import { referenceArea } from "./reference-geography";
 import { getDb } from "./db";
 import {
@@ -83,8 +84,11 @@ export function parseFilters(sp: URLSearchParams): Filters {
 // These queries read the base tables directly so they don't depend on the ingest views.
 const COLS = `i.id AS item_id, m.name AS merchant, f.id AS flyer_id, f.name AS flyer_name, f.flyer_url,
   i.name, i.brand, i.description, i.price, i.original_price, i.pre_price_text, i.post_price_text,
-  i.sale_story, i.price_display, i.source_category, i.category, i.category_basis, i.category_rule,
-  i.category_confidence, i.category_note, i.storage, i.storage_basis, i.calc_unit_price, i.calc_unit,
+  i.sale_story, i.price_display, i.source_category,
+  COALESCE(${MANUAL_CATEGORY_SQL},i.category) AS category,
+  CASE WHEN ${MANUAL_CATEGORY_SQL} IS NOT NULL THEN 'manual' ELSE i.category_basis END AS category_basis,
+  i.category_rule, i.category_confidence, i.category_note,
+  i.category AS suggested_category, ${CATEGORY_KEY_SQL} AS category_key, i.storage, i.storage_basis, i.calc_unit_price, i.calc_unit,
   i.calc_basis, i.image_url, i.cutout_image_url, i.item_url, i.link_source,
   COALESCE(i.valid_from, f.valid_from) AS valid_from, COALESCE(i.valid_to, f.valid_to) AS valid_to`;
 const FROM = `FROM items i JOIN flyers f ON f.id = i.flyer_id JOIN merchants m ON m.id = f.merchant_id`;
@@ -96,7 +100,7 @@ function currentCte(postal = "", referenceProvince = ""): string {
   const excluded = browseExclusions
     .map((rule) => `lower(i.name) GLOB '${rule.pattern.replaceAll("'", "''")}'`)
     .join(" OR ");
-  return `WITH cur AS (SELECT ${COLS}, CASE WHEN ${excluded} THEN 1 ELSE 0 END AS browse_non_food, ${b.cols} ${FROM} ${b.join} WHERE ${IS_CURRENT})`;
+  return `WITH cur AS (SELECT ${COLS}, CASE WHEN ${MANUAL_CATEGORY_SQL} IS NOT NULL THEN 0 WHEN ${excluded} THEN 1 ELSE 0 END AS browse_non_food, ${b.cols} ${FROM} ${b.join} WHERE ${IS_CURRENT})`;
 }
 
 type Part = "categories" | "storage" | "merchants" | "comparison";
@@ -129,7 +133,10 @@ function buildWhere(
     params.push(...NON_FOOD);
     clauses.push("browse_non_food = 0");
   }
-  if (f.confidentOnly) clauses.push("category_confidence IN ('high','medium')");
+  if (f.confidentOnly)
+    clauses.push(
+      "(category_basis = 'manual' OR category_confidence IN ('high','medium'))",
+    );
   if (f.statedStorageOnly)
     clauses.push("NOT (storage = 'fresh' AND storage_basis = 'assumed')");
   if (f.postal) {
@@ -383,7 +390,7 @@ export function plannerOffers(
       ];
       const args: (string | number)[] = [];
       if (r.kind === "category") {
-        clauses.push("i.category = ?");
+        clauses.push(`COALESCE(${MANUAL_CATEGORY_SQL},i.category) = ?`);
         args.push(r.query);
       } else {
         const tokens = r.query.normalize("NFKC").match(/[\p{L}\p{N}]+/gu) ?? [];

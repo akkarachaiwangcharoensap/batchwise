@@ -311,3 +311,20 @@ Browse, Cart and Settings share one main navigation bar across all pages.
 The cart explicitly marks expired offers from older flyers, upcoming offers,
 missing source rows and unverified availability. These offers stay saved but do
 not contribute to estimated totals. A still-valid multiweek offer remains active.
+
+### Correct an item’s category and price options
+
+On an item page, expand **Product labels & source details** and choose a category.
+Changes save automatically and apply to everyone; a confirmation appears after saving.
+Choose **Automatic** to restore the ingest suggestion. Manual labels appear in browsing,
+filters and the cart. Corrections are specific to the source item and flyer dates.
+
+Shared editing uses the existing protected refresh access: run `npm run dev:local`
+(or `npm run start:local`) for local editing, or configure token-based refresh access
+for a remote server. In token mode, enter the editing token and press Enter or leave
+the token field to finish saving. Tokens are not persisted in browser storage.
+
+Under **Edit flyer price details**, price mode, quantity and unit changes save automatically
+after a short pause. Reference relationship changes also autosave. These comparison
+preferences remain personal to this browser. Incomplete quantities are not saved;
+notifications distinguish saved changes from validation or storage errors.

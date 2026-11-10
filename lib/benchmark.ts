@@ -5,6 +5,7 @@ import {
   getDb,
   hasDataset,
 } from "./db";
+import { MANUAL_CATEGORY_SQL, categoryRevision } from "./category-overrides";
 import { referenceArea } from "./reference-geography";
 import type { Benchmark, DatasetMeta } from "./types";
 export const COMPARISON_STATUSES = [
@@ -77,7 +78,7 @@ export function comparisonSql(
       : "DEFAULT");
   return {
     cols: "b.payload AS benchmark_json, COALESCE(b.status,'no_benchmark') AS benchmark_status, b.confidence AS benchmark_confidence, b.percent_difference AS benchmark_difference, b.safe_savings AS benchmark_safe",
-    join: `LEFT JOIN benchmark.comparisons b ON b.flyer_item_id=i.id AND b.scope_code='${scope}' AND b.content_hash IS i.content_hash AND b.calc_unit IS i.calc_unit AND b.calc_unit_price IS i.calc_unit_price AND b.category=i.category AND b.storage=i.storage AND b.category_confidence IS i.category_confidence AND b.source_flyer_id=f.source_flyer_id AND b.source_item_id=i.source_item_id AND b.effective_from IS COALESCE(i.valid_from,f.valid_from) AND b.effective_to IS COALESCE(i.valid_to,f.valid_to)`,
+    join: `LEFT JOIN benchmark.comparisons b ON b.flyer_item_id=i.id AND b.scope_code='${scope}' AND b.content_hash IS i.content_hash AND b.calc_unit IS i.calc_unit AND b.calc_unit_price IS i.calc_unit_price AND b.category=i.category AND (${MANUAL_CATEGORY_SQL} IS NULL OR ${MANUAL_CATEGORY_SQL}=i.category) AND b.storage=i.storage AND b.category_confidence IS i.category_confidence AND b.source_flyer_id=f.source_flyer_id AND b.source_item_id=i.source_item_id AND b.effective_from IS COALESCE(i.valid_from,f.valid_from) AND b.effective_to IS COALESCE(i.valid_to,f.valid_to)`,
   };
 }
 export function decodeBenchmark<T>(
@@ -118,7 +119,7 @@ export function datasetMeta(): DatasetMeta {
         .get() as DatasetMeta["statscan"])
     : null;
   return {
-    generation: `${flyerSignature()}:${source?.generation_id ?? "missing"}:${build?.generation_id ?? "missing"}:${ready}`,
+    generation: `${flyerSignature()}:${source?.generation_id ?? "missing"}:${build?.generation_id ?? "missing"}:${ready}:${categoryRevision()}`,
     statscan: source,
     matcher: build ? { ...build, ready } : null,
   };

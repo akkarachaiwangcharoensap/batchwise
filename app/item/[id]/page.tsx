@@ -6,6 +6,7 @@ import BenchmarkLookup from "@/components/BenchmarkLookup";
 import BackLink from "@/components/BackLink";
 import LocalDate from "@/components/LocalDate";
 import PriceTag from "@/components/PriceTag";
+import CategoryEditor from "@/components/CategoryEditor";
 import Tags from "@/components/Tags";
 import Thumb from "@/components/Thumb";
 import PlannerActions from "@/components/PlannerActions";
@@ -215,13 +216,25 @@ export default async function ItemPage({ params, searchParams }: Params) {
 
         <details className="panel quiet-details">
           <summary>Product labels & source details</summary>
+          <CategoryEditor key={item.item_id} item={item} />
           <dl className="facts">
             <dt>Category in the flyer data</dt>
             <dd>{item.source_category ?? "None supplied"}</dd>
 
             <dt>Our category</dt>
             <dd>
-              {categoryLabel(item.category)}, {categoryBasis}
+              {item.category_basis === "manual" ? (
+                <>
+                  Shared override: {categoryLabel(item.category)}. Automatic
+                  suggestion:{" "}
+                  {categoryLabel(item.suggested_category ?? "uncategorized")}.
+                  Original inference evidence:{" "}
+                </>
+              ) : (
+                <>
+                  {categoryLabel(item.category)}, {categoryBasis}
+                </>
+              )}
               {item.category_rule && item.category_basis !== "source_category"
                 ? ` (matched “${item.category_rule}”)`
                 : ""}

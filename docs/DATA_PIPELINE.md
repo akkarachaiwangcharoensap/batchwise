@@ -234,3 +234,24 @@ no history loss on item removal, no incorrect ID reuse, DST/week boundary covera
 partial fetches never marking missing offers withdrawn, and old carts surviving all
 migrations. These targets have not yet been measured. No databases, ingestion jobs,
 external schedules or source schemas were changed by this investigation.
+
+## Shared category corrections
+
+The item page’s **Product labels & source details** category selector automatically
+PUTs to `/api/items/[id]/category`. The protected route invokes the separate
+`grocery_pipeline.categories` worker. The worker locks and atomically publishes
+`data/curated/item-categories.json` (override with `FLYER_CATEGORY_OVERRIDES`).
+It validates category keys, source identity and the previously observed correction
+to reject stale concurrent updates. Web SQLite connections and the source databases
+remain read-only for this operation. No ingest invocation or schema changes are required.
+
+The query layer applies the shared override before category filtering and aggregation.
+Responses include `suggested_category`, `category_key` and a `manual` category basis;
+the original ingest category remains in SQLite. An identity includes source flyer/item,
+merchant, name, brand and validity dates so reused row IDs cannot inherit corrections.
+A changed category suppresses an incompatible automatic benchmark match. The seed
+revision participates in dataset cache invalidation. Selecting Automatic deletes the
+correction. Deployments must share the configured seed file to share edits across instances.
+
+Price and reference preferences still use browser storage. Debounced autosave validates
+explicit quantity edits before replacing a saved choice and reports storage failures.
