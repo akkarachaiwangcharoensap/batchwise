@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { loadPrefs } from "@/lib/prefs";
+import FlyerItemSearch from "./FlyerItemSearch";
+import { FROM_LIST_FLAG } from "./BackLink";
 import { PlannerLink } from "./PlannerActions";
 
 const BROWSE_KEY = "flyer:navigation-browse";
@@ -125,16 +127,13 @@ function ProductSearch({
   const q = new URLSearchParams(browseTo.split("?")[1] ?? "").get("q") ?? "";
   const [text, setText] = useState(q);
   const input = useRef<HTMLInputElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastQuery = useRef(q);
   useEffect(() => {
-    setText(q);
+    if (lastQuery.current !== q) {
+      lastQuery.current = q;
+      setText(q);
+    }
   }, [q]);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [pathname, browseTo],
-  );
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
       const target = event.target;
@@ -167,41 +166,32 @@ function ProductSearch({
     navigate(`/?${params}`, replace);
   }
   return (
-    <form
-      role="search"
+    <FlyerItemSearch
+      label="Search products"
+      placeholder="Search products"
+      value={text}
+      onChange={setText}
+      context={browseTo.split("?")[1] ?? ""}
       className="site-nav__search"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (timer.current) clearTimeout(timer.current);
-        search(text, pathname === "/");
+      inputRef={input}
+      onSubmit={(value) => search(value, pathname === "/")}
+      onSelect={(item) => {
+        const context = new URLSearchParams(browseTo.split("?")[1] ?? ""),
+          params = new URLSearchParams();
+        for (const key of ["postal", "province"]) {
+          const value = context.get(key);
+          if (value) params.set(key, value);
+        }
+        try {
+          sessionStorage.setItem(FROM_LIST_FLAG, "1");
+        } catch {
+          /* browser back still works */
+        }
+        navigate(
+          `/item/${item.item_id}${params.size ? `?${params}` : ""}`,
+          false,
+        );
       }}
-    >
-      <label className="nav__search">
-        <span className="sr-only">Search products</span>
-        <input
-          ref={input}
-          type="search"
-          name="q"
-          placeholder="Search products"
-          maxLength={100}
-          value={text}
-          onChange={(event) => {
-            const value = event.target.value;
-            setText(value);
-            if (timer.current) clearTimeout(timer.current);
-            if (pathname === "/")
-              timer.current = setTimeout(() => search(value, true), 250);
-          }}
-        />
-        {!text ? (
-          <kbd className="nav__kbd" aria-hidden="true">
-            /
-          </kbd>
-        ) : null}
-      </label>
-      <button className="btn" type="submit">
-        Search
-      </button>
-    </form>
+    />
   );
 }

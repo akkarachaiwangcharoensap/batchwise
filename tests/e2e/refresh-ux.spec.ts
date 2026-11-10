@@ -19,10 +19,10 @@ for (const width of [320, 390, 768, 1280]) {
     await page.goto("/");
     await expect(page.locator(".tile")).toHaveCount(48);
     const search = await page
-      .getByRole("searchbox", { name: "Search products" })
+      .getByRole("combobox", { name: "Search products" })
       .boundingBox();
     const cart = await page
-      .getByRole("link", { name: "Shopping cart", exact: true })
+      .getByRole("link", { name: "Deal watchlist", exact: true })
       .boundingBox();
     if (width < 900) {
       const filters = await page
@@ -166,7 +166,7 @@ for (const width of [320, 1280]) {
         nav.getByRole("link", { name: "Browse", exact: true }),
       ).toHaveAttribute("href", /q=Apples/);
       await expect(
-        nav.getByRole("link", { name: /Shopping cart/ }),
+        nav.getByRole("link", { name: /Deal watchlist/ }),
       ).toBeVisible();
       await expect(
         nav.getByRole("link", { name: "Settings", exact: true }),
@@ -181,49 +181,30 @@ for (const width of [320, 1280]) {
   });
 }
 
-test("cart explicitly identifies older and removed offers while preserving the saved item", async ({
+test("watchlist preserves expired and missing offers and reports failed verification", async ({
   page,
 }) => {
   await page.goto("/item/2");
   await page
-    .getByRole("button", { name: "Add Apples 1 kg to cart", exact: true })
+    .getByRole("button", { name: "Add Apples 1 kg to watchlist", exact: true })
     .click();
-  await page.route("**/api/cart?*", async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    body.items = body.items.map((item: Record<string, unknown>) => ({
-      ...item,
-      valid_to: "2020-01-01T23:59:59Z",
-      is_current: false,
-    }));
-    await route.fulfill({ response, json: body });
+  await page.evaluate(() => {
+    const key = "flyer:shopping-plan:v1",
+      p = JSON.parse(localStorage.getItem(key)!);
+    p.lists[0].entries[0].deal.valid_to = "2020-01-01T23:59:59Z";
+    localStorage.setItem(key, JSON.stringify(p));
   });
-  await page.getByRole("link", { name: /Shopping cart/ }).click();
-  await expect(page.locator(".cart-offer-status")).toContainText(
-    "Expired offer · saved from an older flyer",
+  await page.route("**/api/planner", (route) =>
+    route.fulfill({ json: { results: {}, saved: [], stores: [] } }),
   );
-  await expect(page.locator(".cart-summary")).toContainText(
-    "Includes 0 of 1 items",
-  );
-  await expect(page.locator(".cart-benchmark")).toHaveCount(0);
-  await page.unroute("**/api/cart?*");
-  await page.route("**/api/cart?*", (route) =>
-    route.fulfill({ json: { items: [], generation: null, scopes: {} } }),
-  );
-  await page
-    .getByRole("button", { name: "Refresh cart prices", exact: true })
-    .click();
-  await expect(page.locator(".cart-offer-status")).toContainText(
-    "Offer no longer in the data",
-  );
-  await expect(page.locator(".cart-row")).toHaveCount(1);
-  await page.unroute("**/api/cart?*");
-  await page.route("**/api/cart?*", (route) => route.abort("failed"));
-  await page
-    .getByRole("button", { name: "Refresh cart prices", exact: true })
-    .click();
-  await expect(page.locator(".cart-offer-status")).toContainText("unverified");
-  await expect(page.locator(".cart-row")).toHaveCount(1);
+  await page.getByRole("link", { name: /Deal watchlist/ }).click();
+  await expect(page.locator(".watch-status")).toContainText("Expired deal");
+  await expect(page.locator(".watch-row")).toHaveCount(1);
+  await page.unroute("**/api/planner");
+  await page.route("**/api/planner", (route) => route.abort());
+  await page.getByRole("button", { name: "Check prices", exact: true }).click();
+  await expect(page.locator(".watch-status")).toContainText("unverified");
+  await expect(page.locator(".watch-row")).toHaveCount(1);
 });
 
 for (const width of [390, 1280]) {
@@ -235,7 +216,7 @@ for (const width of [390, 1280]) {
     await expect(page.locator(".tile")).toHaveCount(48);
     for (const url of ["/item/2", "/plan", "/settings"]) {
       await page.goto(url);
-      const search = page.getByRole("searchbox", { name: "Search products" });
+      const search = page.getByRole("combobox", { name: "Search products" });
       await expect(search).toHaveCount(1);
       await page.locator("h1").first().click();
       await page.keyboard.press("/");
@@ -250,9 +231,12 @@ for (const width of [390, 1280]) {
       await expect(page).toHaveURL(/category=produce/);
       await expect(page.locator(".tile")).toHaveCount(48);
       await search.fill("no-such-product");
+      await expect(page).toHaveURL(/q=Apples/);
+      await search.press("Enter");
       await expect(page).toHaveURL(/q=no-such-product/);
       await expect(page.locator(".tile")).toHaveCount(0);
       await search.fill("");
+      await search.press("Enter");
       await expect(page).not.toHaveURL(/q=/);
       await expect(page.locator(".tile")).toHaveCount(48);
     }

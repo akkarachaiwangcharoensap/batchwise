@@ -185,7 +185,19 @@ export function getDatasetStatus(): DatasetStatus {
     lastCheck,
   };
 }
-export function enqueue(dataset: string, force: boolean): Promise<Job> {
+export function enqueue(
+  dataset: string,
+  force: boolean,
+  postal?: string,
+): Promise<Job> {
+  if (
+    postal !== undefined &&
+    (dataset !== "flyers" ||
+      !/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/.test(
+        postal,
+      ))
+  )
+    throw new RequestError(400, "Enter a valid Canadian postal code.");
   if (!DATASET_REGISTRY.some((entry) => entry.id === dataset))
     throw new RequestError(404, "Unknown dataset.");
   const capability = capabilities();
@@ -209,6 +221,7 @@ export function enqueue(dataset: string, force: boolean): Promise<Job> {
       shell: false,
       env: {
         ...process.env,
+        ...(postal ? { FLYER_LOCATIONS: postal } : {}),
         FLYER_DB: dbPath(),
         STATSCAN_DB: datasetPath("statscan"),
         BENCHMARK_DB: datasetPath("benchmark"),

@@ -57,7 +57,7 @@ export function useDatasetRefresh() {
     };
   }, [update, running]);
 
-  async function refresh(dataset: string, force = false) {
+  async function refresh(dataset: string, force = false, postal?: string) {
     if (submitting.current || running) return false;
     submitting.current = true;
     setBusyDataset(dataset);
@@ -69,7 +69,7 @@ export function useDatasetRefresh() {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ force }),
+        body: JSON.stringify({ force, ...(postal ? { postal } : {}) }),
       });
       const body = await res.json();
       if (!res.ok)

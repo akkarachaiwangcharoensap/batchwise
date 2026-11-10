@@ -9,6 +9,7 @@ export function useFlyerResults(
   filterKey: string,
   limit: number,
   restoring: boolean,
+  refreshMs = 0,
 ) {
   const apiQuery = useMemo(() => {
     const p = new URLSearchParams(filterKey);
@@ -41,13 +42,16 @@ export function useFlyerResults(
       );
       setRevision((n) => n + 1);
     };
+    const timer =
+      refreshMs > 0 ? window.setInterval(revalidate, refreshMs) : null;
     window.addEventListener(DATA_CHANGED, revalidate);
     window.addEventListener("focus", revalidate);
     return () => {
+      if (timer !== null) window.clearInterval(timer);
       window.removeEventListener(DATA_CHANGED, revalidate);
       window.removeEventListener("focus", revalidate);
     };
-  }, []);
+  }, [refreshMs]);
   useEffect(() => {
     if (restoring) return;
     const ac = new AbortController();
@@ -65,6 +69,7 @@ export function useFlyerResults(
       setError(null);
     }
     setLoading(true);
+    setError(null);
     setRefreshFailed(false);
     loadItems(filterKey, limit, ac.signal, previous)
       .then((body) => {
@@ -95,6 +100,7 @@ export function useFlyerResults(
     refreshFailed,
     loading,
     dimmed: loading && shownKey !== apiQuery,
+    matchesQuery: shownKey === apiQuery,
     retry: () => setRevision((n) => n + 1),
   };
 }

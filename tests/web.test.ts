@@ -1103,3 +1103,121 @@ test("cart availability distinguishes older flyers, future offers, missing rows 
     null,
   );
 });
+
+test("watchlist matching rejects different sizes, brands, terms and unknown identity", async () => {
+  const { sameProduct, activeOffer } = await import("../lib/watchlist");
+  const item = {
+    ...getItem(2)!,
+    brand: "Orchard",
+    calc_basis: "package size '1 kg'",
+    storage: "fresh" as const,
+  };
+  assert.equal(sameProduct(item, { ...item, item_id: 999, price: 3 }), true);
+  for (const patch of [
+    { brand: "Other" },
+    { brand: null },
+    { calc_basis: "package size '2 kg'" },
+    { storage: "frozen" },
+    { post_price_text: "Members only" },
+    { name: "Organic apples" },
+  ])
+    assert.equal(
+      sameProduct(item, { ...item, ...patch } as typeof item),
+      false,
+    );
+  assert.equal(
+    activeOffer(
+      { ...item, valid_from: "2026-11-01", valid_to: "2026-11-10" },
+      "2026-11-10",
+    ),
+    true,
+  );
+  assert.equal(activeOffer({ ...item, valid_to: null }), false);
+});
+
+test("deleting a watchlist group retains completed items and old watch rules", async () => {
+  const { EMPTY_PLAN, addDeal, parsePlan } = await import("../lib/planner");
+  const { deleteGroup, watchIds } = await import("../lib/watchlist");
+  const p = addDeal(EMPTY_PLAN, getItem(2)!);
+  p.lists[0].entries[0].checked = true;
+  p.lists.push({
+    id: "other",
+    name: "Essentials",
+    shoppingDay: "",
+    entries: [],
+  });
+  const next = deleteGroup(p, "weekly");
+  assert.equal(next.lists[0].entries[0].checked, true);
+  assert.deepEqual(watchIds(next), [2]);
+  assert.equal(parsePlan(JSON.stringify(next)).activeList, "other");
+  assert.equal(p.lists.length, 2);
+});
+
+test("watchlist calculations reuse corrected package and rate quantities without cached reference prices", async () => {
+  const { watchPricing } = await import("../lib/watchlist-pricing");
+  const item = { ...getItem(2)!, price: 4.98, calc_unit_price: 99 };
+  const choice = {
+    productId: "1",
+    kind: "exact" as const,
+    quantity: "1",
+    quantityUnit: "lb",
+    generation: "old-generation",
+    benchmark: null,
+    pricingMode: "rate" as const,
+  };
+  const rate = watchPricing(item, { amount: 2, unit: "lb" }, choice);
+  assert.equal(rate.total, 9.96);
+  assert.equal(rate.per, "$10.98 per kg");
+  assert.equal(rate.personal, true);
+  const pack = watchPricing(
+    { ...item, price: 4 },
+    { amount: 3, unit: "kg" },
+    { ...choice, pricingMode: "package", quantity: "2", quantityUnit: "kg" },
+  );
+  assert.equal(pack.total, 8); // Two whole 2 kg packages cover 3 kg.
+  assert.match(pack.calculation, /2 flyer offers × \$4.00 = \$8.00/);
+  assert.equal(
+    watchPricing(item, { amount: 1, unit: "L" }, choice).total,
+    null,
+  );
+  assert.equal(
+    watchPricing(
+      { ...item, post_price_text: "Members only" },
+      { amount: 1, unit: "offer" },
+      choice,
+    ).total,
+    null,
+  );
+});
+
+test("saving to a chosen group preserves active group, other memberships and completed entries", async () => {
+  const { EMPTY_PLAN } = await import("../lib/planner");
+  const { saveToGroup, sameSavedOffer } = await import("../lib/watchlist");
+  const p = {
+    ...EMPTY_PLAN,
+    lists: [
+      { ...EMPTY_PLAN.lists[0], entries: [] },
+      { id: "stock", name: "Stock up", shoppingDay: "", entries: [] },
+    ],
+  };
+  const item = getItem(2)!;
+  const next = saveToGroup(p, item, "stock");
+  assert.equal(next.activeList, "weekly");
+  assert.equal(next.lists[0].entries.length, 0);
+  assert.equal(next.lists[1].entries.length, 1);
+  next.lists[1].entries[0].checked = true;
+  assert.equal(saveToGroup(next, item, "stock").lists[1].entries.length, 1);
+  assert.equal(
+    sameSavedOffer(item, {
+      ...item,
+      calc_basis: "corrected locally",
+      calc_unit_price: 2,
+      description: "Corrected details",
+    }),
+    true,
+  );
+  assert.equal(
+    sameSavedOffer(item, { ...item, name: "Different product" }),
+    false,
+  );
+});

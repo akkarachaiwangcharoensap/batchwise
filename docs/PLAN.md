@@ -557,3 +557,117 @@ on direct visit, after opening this exact item from search results, and after re
 The persistence failure was not reproduced for this exact listing. Clarified in the
 editor that shared corrections apply to the individual flyer listing; identically
 named listings are edited separately. No broader product identity propagation was added.
+
+## November 10, 2026 — UI/UX watchlist and location refinement
+
+Scope: user-authorized UI/workflow refinement, not a new StatCan benchmark phase.
+Reviewed README, planner/cart storage, source queries, refresh authorization and
+worker flow, and installed Next server/client and route-handler guides. Reused the
+version-1 planner model and existing read-only planner lookup. The cart had hidden
+legacy groups, needs and checked items; these now render as a reusable watchlist.
+
+Implemented group creation/rename/order/move/non-destructive deletion, persistent
+completion, inline needs and edits, remove/undo, strict new-flyer matching, baseline
+price differences and explicit manual alternatives. Source row IDs alone cannot
+replace different product evidence. No schema migration or source DB edits.
+StatCan detail pages and legacy cart APIs remain available. Cart-only subtotal and
+inline-reference UI tests were replaced with watchlist persistence/matching/failure
+coverage; price/reference and legacy API unit coverage remains.
+
+Location saving adds a validated postal parameter to the authorized flyer refresh
+route and scopes its environment override to the worker. Existing default calls,
+CLI, ownership and external schedules remain unchanged. Different-location jobs
+cannot be mistaken for the requested refresh. Consolidated duplicate flyer refresh
+buttons into Settings and linked that workflow from Browse. Visual direction:
+neutral surfaces, bookmark saves, restrained typography, flat rows and responsive
+group navigation, informed by https://www.wealthsimple.com/en-ca.
+
+Verification: 33 offline TypeScript tests, 7 flyer-worker tests, TypeScript checking
+and Python lint passed. The full 36-test browser run passed 35 with one obsolete
+cart selector; after adapting that test, all 15 watchlist/refresh/navigation checks
+passed, covering the failure and final workflow fixes. The other 21 browser checks
+passed in the full run. Inspected the mobile screenshot and checked 320–1280 px
+navigation without horizontal overflow. Production webpack build passed. Default
+Turbopack build hit a sandbox port-binding restriction; no app build error was
+reported by webpack. `npm test` hit a tsx IPC sandbox restriction, so the equivalent
+`node --import tsx --test tests/web.test.ts` ran successfully.
+No live remote flyer refresh was executed. Matching is intentionally narrow and
+can miss equivalent products; manual alternatives remain available. This is a
+saved-baseline comparison, not a weekly historical database or background alert
+service. Groups remain device-local and constrained to existing storage limits.
+
+
+### Follow-up — simpler watchlist controls and corrected flyer pricing
+
+User requested group selection from Browse, submitted search, corrected local item
+facts, calculation breakdowns, removal of the deal-query field, contextual help and
+a simpler watchlist. Replaced the combined editor with direct quantity/unit/group/
+remove controls, a small name editor, separate replacement offers and a disclosed
+price breakdown. Collapsed group creation and shortened mobile setup content.
+Added accessible native info disclosures for checking prices, estimates and groups.
+
+Group selection saves without duplicating entries and makes its destination the
+selected group. Product search now waits for Enter/Search. Source-row quantity and
+term changes take precedence over snapshots while product identity is guarded;
+exact-evidence personal quantity choices are loaded through the existing choice
+key. Unit prices and totals recalculate from those choices rather than cached
+reference values. Package rounding, incompatible dimensions, assumptions and
+conditional offers stay explicit. Also recognized plural “members” conditions in
+the existing quote guard. No source schemas or ingest workflows changed.
+
+Verification: 35 offline TypeScript tests passed, including corrected lb/kg rates,
+whole packages, incompatible units, conditional prices and group membership.
+Browser checks cover chosen-group saves, direct moves, item-page corrections,
+reload persistence, updated source rows, breakdowns, submitted search with zero
+keystroke requests, help disclosures and 320/390/1280 px layouts. Final targeted watchlist suite passed 7/7; the
+11 navigation/refresh checks passed in the combined run before the final compact
+layout adjustment. TypeScript, changed-file formatting, diff whitespace checks and
+production webpack build passed. No live ingest or user database mutation was used.
+
+
+### Follow-up — shared flyer-item search suggestions
+
+User requested flyer-specific dropdown selection under Add a grocery and matching
+behavior for Search products. Added one shared `FlyerItemSearch` component for both
+entry points, using the existing `/api/items` query, `loadItems` loader and
+`useFlyerResults` hook. The hook adds optional polling and exposes query identity
+so suggestions cannot select results from a previous query. Suggestion requests
+are debounced 250 ms, limited to eight offers, cancelled on query changes/closing,
+and refreshed on source updates, window focus and a five-minute timer while open.
+Browse filtering still requires Enter/Search; selecting a header suggestion opens
+that exact item with postal/province and back-navigation context.
+
+Watchlist selection saves the actual flyer snapshot to the selected group using
+the existing idempotent group helper. Generic groceries remain available through
+Add item. Results show names, stores, prices, calculated unit prices and applicable
+personal corrections. Added keyboard navigation, Escape dismissal, loading, empty,
+retry and already-saved states. Header URL synchronization avoids resetting a
+newly typed draft during initial effect setup. No source schemas or refresh workers
+were changed for this follow-up.
+
+Verification: 35 offline TypeScript tests passed. Combined browser run passed all
+18 existing watchlist/navigation/refresh checks and four of five new search checks;
+the timer test needed its simulated clock installed before interval creation.
+The final five-test search rerun passed all checks: desktop/mobile exact selection,
+duplicate prevention, context/back navigation, errors/retry, superseded requests,
+focus/source refresh and simulated five-minute polling. Inspected the mobile
+suggestion screenshot and verified no horizontal overflow. Final production
+webpack build (including TypeScript), changed-file formatting and diff whitespace
+checks passed.
+
+### Follow-up — dedicated Browse product filter
+
+Added a plain **Filter flyer products** search field below the Browse heading,
+separate from header offer suggestions. Reuses the existing `q` URL parameter,
+server-side name/brand filtering and flyer-results loader. Enter/Filter commits
+the query; Clear removes it. Other filters, sort, location and reference context
+remain intact; pagination parameters reset when the search changes. The field
+reflects URL changes and item/back navigation. No new API or source writes.
+
+Verification: TypeScript passed. Added desktop/mobile browser checks for draft
+versus submitted filtering, empty results, Clear, retained URL context, header
+suggestions remaining available, item/back navigation and horizontal overflow.
+Final search browser suite passed 7/7; formatting and diff checks passed. The suite
+also exposed a cached-dropdown keyboard timing issue on reopening: same-query
+cached offers now stay selectable during revalidation, while different-query
+results remain withheld. No additional ingestion or source mutation was needed.

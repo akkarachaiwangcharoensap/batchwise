@@ -20,10 +20,10 @@ export default function Settings({ returnTo }: { returnTo: string }) {
           aria-labelledby="flyer-updates-title"
         >
           <div>
-            <h2 id="flyer-updates-title">Flyer updates</h2>
+            <h2 id="flyer-updates-title">Location & flyers</h2>
             <p>
-              Fetch the latest flyers for your configured locations. Updates run
-              in the background, so you can keep shopping.
+              Choose where you shop and fetch its latest flyers in one step.
+              Updates run in the background, so you can keep shopping.
             </p>
           </div>
           <FlyerRefresh control={control} />
@@ -35,10 +35,10 @@ export default function Settings({ returnTo }: { returnTo: string }) {
           <div>
             <h2 id="preferences-title">Browsing preferences</h2>
             <p>
-              Your filters, sort order and cart are remembered in this browser.
-              Change filters or choose Reset filters while browsing. Your
-              reference province changes price comparisons, not the available
-              stores.
+              Your filters, sort order and watchlist are remembered in this
+              browser. Change filters or choose Reset filters while browsing.
+              Your reference province changes price comparisons, not the
+              available stores.
             </p>
           </div>
           <Link className="btn" href={returnTo}>

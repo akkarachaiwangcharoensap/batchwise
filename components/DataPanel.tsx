@@ -105,27 +105,19 @@ export default function DataPanel({
                 Re-download even if unchanged
               </label>
               <div className="actions">
-                {DATASET_REGISTRY.map(({ id, action: label }) => (
-                  <button
-                    type="button"
-                    className="btn"
-                    key={id}
-                    onClick={() => void refresh(id, force)}
-                    disabled={
-                      busy ||
-                      running ||
-                      !status.refresh.enabled ||
-                      (id === "flyers" && !status.refresh.flyers)
-                    }
-                    title={
-                      id === "flyers" && !status.refresh.flyers
-                        ? "Requires server-configured locations and explicit opt-in"
-                        : undefined
-                    }
-                  >
-                    {label}
-                  </button>
-                ))}
+                {DATASET_REGISTRY.filter((entry) => entry.id !== "flyers").map(
+                  ({ id, action: label }) => (
+                    <button
+                      type="button"
+                      className="btn"
+                      key={id}
+                      onClick={() => void refresh(id, force)}
+                      disabled={busy || running || !status.refresh.enabled}
+                    >
+                      {label}
+                    </button>
+                  ),
+                )}
               </div>
             </details>
             {running ? (

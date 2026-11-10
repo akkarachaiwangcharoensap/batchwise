@@ -62,10 +62,13 @@ test("shared category changes persist, filter correctly and reach an independent
       .locator(".category-editor__form")
       .screenshot({ path: "test-results/category-editor-form-desktop.png" });
     await other
-      .getByRole("button", { name: "Add Apples 1 kg to cart", exact: true })
+      .getByRole("button", {
+        name: "Add Apples 1 kg to watchlist",
+        exact: true,
+      })
       .click();
-    await other.getByRole("link", { name: /Shopping cart/ }).click();
-    await expect(other.locator(".cart-row .tag")).toContainText(
+    await other.getByRole("link", { name: /Deal watchlist/ }).click();
+    await expect(other.locator(".watch-row .tag")).toContainText(
       "Bakery (manual)",
     );
     await page.reload();

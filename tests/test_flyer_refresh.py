@@ -189,3 +189,22 @@ def test_progress_is_allowlisted_bounded_and_rejects_invalid_counters():
     assert flyers.public_progress({**event, "stage": []}) is None
     assert flyers.public_progress({**event, "errors": -1}) is None
     assert flyers.public_progress({**event, "errors": True}) is None
+
+
+def test_enqueue_does_not_attach_different_location(config, monkeypatch):
+    identifier = str(uuid.uuid4())
+    atomic_json(config.state / "flyers.active.json", {"id": identifier})
+    atomic_json(
+        config.state / "jobs" / (identifier + ".json"),
+        {
+            "id": identifier,
+            "status": "running",
+            "pid": os.getpid(),
+            "flyer_locations": "K1A0B1",
+        },
+    )
+    monkeypatch.setenv("FLYER_LOCATIONS", "M5V2T6")
+    with pytest.raises(ValueError, match="Another location"):
+        jobs.enqueue(config, "flyers")
+    monkeypatch.setenv("FLYER_LOCATIONS", "K1A0B1")
+    assert jobs.enqueue(config, "flyers")["id"] == identifier

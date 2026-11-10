@@ -47,7 +47,7 @@ platform's build tools, and run `npm install` again.
   Remote refresh asks for a temporary token when you click; it is never saved in browser storage.
   Run with `npm run dev:local` / `start:local` for local access and configure
   `FLYER_REFRESH_ENABLED=1` plus `FLYER_LOCATIONS`; remote access retains token protection.
-- **Settings** in the header contains updates and source information. Product search stays in the sticky navigation on every page. On Browse it updates results as you type; elsewhere press Enter or Search to open matching results with your browsing filters retained. Press `/` to focus search.
+- **Settings** in the header contains updates and source information. Product search stays in the sticky navigation on every page. Press Enter or Search to apply a product search on any page, with your browsing filters retained. Typing shows flyer suggestions; Browse results only change after submission. Press `/` to focus search.
 - **Categories** run across the top. Pick one or several; counts follow your other filters.
 - **Filters** (sidebar on desktop, a bottom sheet on phones): freshness, store, location (when you
   ingest more than one postal code) and three switches:
@@ -237,31 +237,13 @@ Weight and price conversions run in opposite directions. One pound is exactly 0.
 
 Under **Edit flyer price details**, choose **Per lb, kg, or another unit** and set **Priced per** to **Pound (lb)** for a flyer quoting $4.98/lb. This uses a quantity of **1 lb**. When a reliable quantity is already stored, **Use the flyer’s size or rate** keeps it in both the editor and the comparison. Choose **For the whole package** when correcting the total weight or count covered by the stated price. Explicit package/per-unit choices are now saved, including a package quantity of 1. Entering 4.98 as the quantity in lb means $4.98 for 4.98 lb, which yields $2.20/kg. The flyer comparison card now shows the entered price and quantity alongside the calculated result. Save the corrected basis to update the device’s existing preference.
 
-## Shopping cart
+## Deal watchlist
 
-Tap the cart icon on any flyer card or item page to add it; tap again to remove it.
-The selected icon has a check mark and a pressed state. Open **Cart** in the header
-for thumbnails, stores, flyer prices, quantities, sale dates, and StatCan comparisons.
-The cart groups items by store with subtotals. Quantity controls show packages/offers, or the source’s explicit weight/volume unit for rate-priced items; existing saved offer quantities are preserved internally. Removed items can be restored with
-**Undo**. Cart membership and quantities persist on this device and synchronize across tabs.
-
-Each comparable item shows the flyer and benchmark in the same unit, its dollar and
-percentage difference, reference period and geography, and approximate/personal match labels.
-Differences are labelled **below/above the StatCan average**, not guaranteed retail savings.
-Valid personal reference choices from item details are reused only for the same item evidence,
-source generation and geography. Missing, pending or incompatible comparisons say
-“No comparable benchmark”. Expired or unverified prices are excluded from the estimate. Partial totals state how many items are included; a source failure shows the total as unavailable while keeping saved item facts visible.
-
-The cart refreshes current item/benchmark facts on opening, focus, source/reference changes
-and every five minutes while open. The read-only `GET /api/cart` endpoint accepts up to 100
-IDs per batch plus the existing postal/reference-province context. A source failure preserves
-saved items and suppresses unverified benchmark values. No cart data is stored server-side.
-
-The cart replaces the former planning/watch dashboard. Existing unchecked flyer selections
-across old lists appear once per item; compatible quantities are combined. Old watch rules,
-generic needs and completed items remain in browser storage but are not part of the cart UI.
-No data is deleted merely by opening the simplified cart. Existing storage validation and
-write-failure reporting remain in place. The old planner lookup is retained for API compatibility.
+Open **Watchlist** to organize saved flyer products into reusable groups, check off
+purchases, and review current offers. Existing saved cart/list data is retained.
+See **Deal watchlist and location workflow (November 2026)** below for matching,
+location updates, persistence and management details. Detailed market-reference
+comparisons remain available by opening each product.
 
 The price-details editor defaults to **Use the flyer’s size or rate** when reliable stored quantity evidence exists. Otherwise it defaults to **Per lb, kg, or another unit**. Existing saved package choices remain intact.
 
@@ -328,3 +310,91 @@ Under **Edit flyer price details**, price mode, quantity and unit changes save a
 after a short pause. Reference relationship changes also autosave. These comparison
 preferences remain personal to this browser. Incomplete quantities are not saved;
 notifications distinguish saved changes from validation or storage errors.
+
+## Deal watchlist and location workflow (November 2026)
+
+**Watchlist** replaces the cart interface at `/plan`. The same browser storage key
+and schema are retained: existing groups, quantities, completed items and generic
+needs reappear without migration. Old price-watch rules remain stored. Save or
+unsave a flyer with its bookmark button; new saves go into the selected group.
+Create groups under **New group**, rename or reorder them under **Manage group**, and move items
+with the group selector on each row. Deleting a group moves its items into the first
+remaining group; removing an individual item offers Undo. Checkmarks persist until
+unchecked, including across flyer refreshes.
+
+Current offers are checked on opening a group, window focus, source changes and
+every five minutes. Automatic new-flyer matching requires identical normalized
+name, nonempty brand, store, known storage, reliable quantity evidence, description
+and offer terms. An expired saved offer remains the baseline; a matching new offer
+is displayed separately without overwriting it. Price differences compare the same
+stated offer against that baseline, not a complete historical price series. Other
+search results require **Use this deal** and are explicitly labelled alternatives.
+Unknown, expired and upcoming deals remain saved. Failed checks show saved copies
+with unverified availability. Detailed StatCan comparisons remain on item pages;
+checkout totals and store subtotals are no longer the watchlist's main interface.
+
+**Change location or refresh flyers** opens **Settings → Location & flyers**.
+Enter a Canadian postal code and choose **Save location & refresh**. The action
+starts the existing worker automatically and updates browsing preferences and links.
+No street address is necessary. Errors and live progress share this single workflow;
+the administration panel only refreshes reference data and matching.
+
+The protected flyer refresh endpoint now additionally accepts `postal` (normalized
+Canadian postal code). It overrides `FLYER_LOCATIONS` only for that worker process;
+server defaults, external schedules and the ingest CLI remain unchanged. Existing
+requests with only `force` still refresh server-configured locations. Explicit
+flyer opt-in, configured default locations and local/token authorization remain
+required. Requests for a different location cannot silently attach to an existing
+flyer job; wait for that job to finish and retry. No live ingest is required by the
+offline test suite.
+
+
+### Watchlist interaction refinements
+
+When multiple groups exist, **Save to…** on a flyer card or item page saves directly
+into the chosen group and opens that group when you visit Watchlist. The bookmark
+button still saves to the selected group in one click. Selecting the same group
+again keeps the existing quantity and checkmark.
+
+Watchlist rows show quantity, unit, group and removal controls directly. **Edit
+item** renames the entry; **Compare other offers** is separate. **Search for deals**
+has been removed. Product search applies with Enter or the Search button.
+
+Watchlist pricing uses the latest saved source row and the exact item's personal
+price-detail edits when available. It recalculates from the price and quantity,
+independently of cached StatCan observations. Corrections are specific to the same
+item evidence; they are not copied to different flyer listings. **Price breakdown**
+shows the offer's price/size, calculated unit price, requested quantity and estimated
+cost, including whole-package rounding. Conditional or incompatible calculations
+show an explanation. Expired/unverified prices are labelled saved-price estimates.
+Info icons explain price checking, estimates and groups. **Check prices** checks
+already-ingested flyers; Settings downloads new flyers.
+
+
+### Flyer suggestions in both search fields
+
+**Add a grocery** now searches current flyer items. Choose a suggestion to save the
+exact offer (including its store, price and source identity) into the selected
+group. Existing selections are not duplicated. **Add item** or Enter without a
+highlighted suggestion still saves a grocery without linking an offer.
+
+**Search products** uses the same dropdown. Select an offer to open its details,
+or press Enter/Search to apply the full Browse search. Arrow keys highlight offers,
+Enter selects the highlighted offer, and Escape dismisses the list. Browse URL,
+filters and back navigation remain intact.
+
+Both fields reuse `/api/items`, `loadItems` and `useFlyerResults`, including cached
+responses, cancellation, source generation checks, loading/error handling and
+focus/dataset refresh events. Suggestions wait 250 ms after typing and show up to
+eight offers. An open list also refreshes every five minutes. Stale results from an
+older query are withheld. Watchlist suggestions use the saved flyer location and
+reference province; header suggestions also honor the current Browse filters.
+Saved price-detail corrections appear with the corresponding exact item evidence.
+
+### Narrow the Browse grid
+
+Use **Filter flyer products** below the Browse heading to narrow the displayed
+flyer products by name (the existing search also recognizes brands). Press Enter
+or **Filter** to apply it, and **Clear** to remove it. Category, store, location,
+reference province and sorting remain selected. The header’s **Search products**
+dropdown remains available for opening an individual offer.

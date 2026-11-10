@@ -34,6 +34,10 @@ def enqueue(config: Config, dataset: str, force: bool = False) -> dict:
         if active:
             job = read_json(config.state / "jobs" / (active["id"] + ".json"), {})
             if job.get("status") in ["queued", "running"] and alive(job.get("pid")):
+                if dataset == "flyers" and job.get(
+                    "flyer_locations", os.environ.get("FLYER_LOCATIONS")
+                ) != os.environ.get("FLYER_LOCATIONS"):
+                    raise ValueError("Another location is refreshing. Wait for it to finish, then retry.")
                 return job
             if job.get("status") in ["queued", "running"]:
                 job.update(
@@ -53,6 +57,8 @@ def enqueue(config: Config, dataset: str, force: bool = False) -> dict:
             "started_at": now(),
             "message": "Queued",
         }
+        if dataset == "flyers":
+            job["flyer_locations"] = os.environ.get("FLYER_LOCATIONS", "")
         path = config.state / "jobs" / (identifier + ".json")
         atomic_json(path, job)
         log_path = config.state / "jobs" / (identifier + ".log")

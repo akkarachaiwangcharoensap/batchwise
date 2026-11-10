@@ -1,538 +1,533 @@
 "use client";
 import Link from "next/link";
-import { Fragment, useEffect, useState } from "react";
-import {
-  cartBenchmark,
-  cartOfferStatus,
-  cartIds,
-  cartRows,
-  cartQuantityBasis,
-  removeCartItem,
-  removedEntries,
-  restoreCartItem,
-  setCartAmount,
-  type RemovedEntry,
-} from "@/lib/cart";
-import { dateOnly, quote, today, validAmount } from "@/lib/planner";
+import { useEffect, useState } from "react";
 import { updatePlanner, usePlanner } from "@/lib/planner-store";
-import { loadPrefs } from "@/lib/prefs";
-import { PROVINCE_PREF, referenceArea } from "@/lib/reference-geography";
+import { newId, type ListEntry, type PlannerState } from "@/lib/planner";
 import {
-  itemName,
-  money,
-  thumbSrc,
-  unitPriceText,
-  formatShortDay,
-} from "@/lib/format";
-import type { ItemDetail } from "@/lib/types";
-import { categoryLabel } from "@/lib/categories";
-import CartBenchmark from "./CartBenchmark";
-import CartIcon from "./CartIcon";
-import PriceTag from "./PriceTag";
-import Thumb from "./Thumb";
-import { FROM_LIST_FLAG } from "./BackLink";
-interface CartData {
-  items: ItemDetail[];
-  generation: string | null;
-  scopes: Record<number, string>;
-}
-const EMPTY: CartData = { items: [], generation: null, scopes: {} };
-function CartQuantity({
-  name,
-  amount,
-  onChange,
-  fractional,
-  maxAmount,
-}: {
-  name: string;
-  amount: number | null;
-  onChange: (n: number) => void;
-  fractional: boolean;
-  maxAmount: number;
-}) {
-  const [draft, setDraft] = useState(amount == null ? "" : String(amount));
-  useEffect(() => setDraft(amount == null ? "" : String(amount)), [amount]);
-  return (
-    <div
-      className="cart-quantity"
-      role="group"
-      aria-label={`Quantity for ${name}`}
-    >
-      <button
-        type="button"
-        aria-label={`Decrease quantity for ${name}`}
-        disabled={amount == null || amount <= (fractional ? 0.01 : 1)}
-        onClick={() => onChange(Math.max(fractional ? 0.01 : 1, amount! - 1))}
-      >
-        −
-      </button>
-      <input
-        type="number"
-        aria-label={`Quantity for ${name}`}
-        min={fractional ? "0.01" : "1"}
-        max={maxAmount}
-        step={fractional ? "any" : "1"}
-        value={draft}
-        placeholder="Qty"
-        onChange={(e) => {
-          setDraft(e.target.value);
-          const n = Number(e.target.value);
-          if (
-            Number.isFinite(n) &&
-            n > 0 &&
-            n <= maxAmount &&
-            (fractional || Number.isInteger(n))
-          )
-            onChange(n);
-        }}
-        onBlur={() => setDraft(amount == null ? "" : String(amount))}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-      />
-      <button
-        type="button"
-        aria-label={`Increase quantity for ${name}`}
-        disabled={(amount ?? 0) >= maxAmount}
-        onClick={() => onChange(Math.min(maxAmount, (amount ?? 0) + 1))}
-      >
-        +
-      </button>
-    </div>
-  );
-}
+  activeOffer,
+  sameProduct,
+  sameSavedOffer,
+  deleteGroup,
+  saveToGroup,
+} from "@/lib/watchlist";
+import { loadPrefs } from "@/lib/prefs";
+import type { FlyerItem } from "@/lib/types";
+import WatchlistItem from "./WatchlistItem";
+import FlyerItemSearch from "./FlyerItemSearch";
+import InfoTip from "./InfoTip";
+
+type Results = Record<string, { items: FlyerItem[]; truncated: boolean }>;
 export default function ShoppingPlanner() {
   const { state, error: storageError } = usePlanner();
-  const [data, setData] = useState<CartData>(EMPTY),
-    [loading, setLoading] = useState(false),
-    [error, setError] = useState(""),
-    [message, setMessage] = useState("");
-  const [undo, setUndo] = useState<{
-    name: string;
-    entries: RemovedEntry[];
-  } | null>(null);
-  const [context, setContext] = useState({ postal: "", province: "" }),
-    [revision, setRevision] = useState(0),
-    [ready, setReady] = useState(false);
-  const idsKey = cartIds(state).join(",");
+  const [results, setResults] = useState<Results>({});
+  const [saved, setSaved] = useState<FlyerItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [groupName, setGroupName] = useState("");
+  const [need, setNeed] = useState("");
+  const [searchContext, setSearchContext] = useState("");
+  const [undo, setUndo] = useState<{ entry: ListEntry; group: string } | null>(
+    null,
+  );
+  const list = state.lists.find((l) => l.id === state.activeList)!;
+  const requestsKey = JSON.stringify(
+    list.entries.map((e) => ({
+      key: e.id,
+      query: e.query || e.name.slice(0, 100),
+      kind: "product",
+      store: "",
+    })),
+  );
+  const idsKey = list.entries
+    .flatMap((e) => (e.deal ? [e.deal.item_id] : []))
+    .join(",");
   useEffect(() => {
-    function refresh() {
-      const prefs = new URLSearchParams(loadPrefs() ?? "");
-      let province = prefs.get("province") ?? "";
-      try {
-        province = localStorage.getItem(PROVINCE_PREF) ?? province;
-      } catch {
-        /* Storage error is reported by the shared store. */
+    const refresh = () => {
+      const prefs = new URLSearchParams(loadPrefs() ?? ""),
+        params = new URLSearchParams();
+      for (const key of ["postal", "province"]) {
+        const value = prefs.get(key);
+        if (value) params.set(key, value);
       }
-      const postal = (prefs.get("postal") ?? "")
-        .replace(/\s/g, "")
-        .toUpperCase();
-      setContext({
-        postal: /^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(postal) ? postal : "",
-        province: referenceArea(province),
-      });
+      setSearchContext(params.toString());
       setRevision((v) => v + 1);
-      setReady(true);
-    }
+    };
     refresh();
-    const events = [
-      "focus",
-      "storage",
-      "flyer:benchmark-choice",
-      "flyer:datasets-changed",
-    ];
-    events.forEach((e) => window.addEventListener(e, refresh));
+    window.addEventListener("focus", refresh);
+    window.addEventListener("flyer:datasets-changed", refresh);
+    window.addEventListener("storage", refresh);
     const timer = setInterval(refresh, 300000);
     return () => {
-      events.forEach((e) => window.removeEventListener(e, refresh));
       clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("flyer:datasets-changed", refresh);
     };
   }, []);
   useEffect(() => {
-    if (!ready) return;
     const ac = new AbortController();
     setLoading(true);
     setError("");
+    setResults({});
+    setSaved([]);
     async function check() {
       try {
-        const ids = idsKey ? idsKey.split(",") : [],
-          merged: CartData = { items: [], generation: null, scopes: {} };
-        let first = true,
-          mixed = false;
-        for (let i = 0; i < ids.length; i += 100) {
-          const qs = new URLSearchParams({
-            ids: ids.slice(i, i + 100).join(","),
-            ...context,
-          });
-          const res = await fetch(`/api/cart?${qs}`, {
-            cache: "no-store",
+        const requests = JSON.parse(requestsKey),
+          ids = idsKey ? idsKey.split(",").map(Number) : [];
+        const next: Results = {},
+          rows: FlyerItem[] = [];
+        for (let i = 0; i < Math.max(requests.length, ids.length); i += 40) {
+          const res = await fetch("/api/planner", {
+            method: "POST",
             signal: ac.signal,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              requests: requests.slice(i, i + 40),
+              ids: ids.slice(i, i + 40),
+              postal:
+                new URLSearchParams(loadPrefs() ?? "").get("postal") ?? "",
+            }),
           });
           const body = await res.json();
-          if (!res.ok) throw new Error(body.error);
-          if (!first && merged.generation !== body.generation) mixed = true;
-          merged.generation = body.generation;
-          first = false;
-          merged.items.push(...body.items);
-          Object.assign(merged.scopes, body.scopes);
+          if (!res.ok) throw new Error(body.error || "Could not check prices.");
+          Object.assign(next, body.results);
+          rows.push(...body.saved);
         }
-        if (mixed) {
-          merged.generation = null;
-          merged.items = merged.items.map((i) => ({ ...i, benchmark: null }));
-        }
-        if (!ac.signal.aborted) setData(merged);
-      } catch (e) {
         if (!ac.signal.aborted) {
-          setError((e as Error).message);
-          setData((previous) => ({
-            ...previous,
-            generation: null,
-            items: previous.items.map((item) => ({ ...item, benchmark: null })),
-          }));
+          setResults(next);
+          setSaved(rows);
         }
+      } catch (e) {
+        if (!ac.signal.aborted) setError((e as Error).message);
       } finally {
         if (!ac.signal.aborted) setLoading(false);
       }
     }
     void check();
     return () => ac.abort();
-  }, [idsKey, context.postal, context.province, revision, ready]);
-  const current = new Map(data.items.map((i) => [i.item_id, i]));
+  }, [requestsKey, idsKey, revision]);
+  function change(fn: (p: PlannerState) => PlannerState, success = "") {
+    if (updatePlanner(fn)) {
+      setMessage(success);
+      return true;
+    }
+    setMessage(
+      "Could not save. Check browser storage or group capacity (200 items per group).",
+    );
+    return false;
+  }
+  function edit(id: string, patch: Partial<ListEntry>) {
+    change((p) => ({
+      ...p,
+      lists: p.lists.map((l) => ({
+        ...l,
+        entries: l.entries.map((e) =>
+          l.id === list.id && e.id === id ? { ...e, ...patch } : e,
+        ),
+      })),
+    }));
+  }
   function itemHref(id: number) {
-    const qs = new URLSearchParams();
-    if (context.postal) qs.set("postal", context.postal);
-    if (context.province) qs.set("province", context.province);
+    const prefs = new URLSearchParams(loadPrefs() ?? ""),
+      qs = new URLSearchParams();
+    for (const key of ["postal", "province"]) {
+      const value = prefs.get(key);
+      if (value) qs.set(key, value);
+    }
     return `/item/${id}${qs.size ? `?${qs}` : ""}`;
   }
-  function rememberCartReturn() {
-    try {
-      sessionStorage.setItem(FROM_LIST_FLAG, "1");
-    } catch {
-      /* The ordinary Back link remains available. */
-    }
-  }
-  const rows = cartRows(state, current).sort((a, b) =>
-    a.item.merchant.localeCompare(b.item.merchant),
-  );
-  const quotes = rows.map((row) =>
-    row.amount == null ||
-    loading ||
-    !!error ||
-    !ready ||
-    !current.get(row.item.item_id)?.is_current
-      ? null
-      : quote(row.item, { amount: row.amount, unit: "offer" }),
-  );
-  const priced = quotes.filter((q) => q?.cost != null),
-    total = priced.reduce((n, q) => n + q!.cost!, 0);
-  const stores = new Map<string, { total: number; missing: number }>();
-  rows.forEach((row, i) => {
-    const group = stores.get(row.item.merchant) ?? { total: 0, missing: 0 };
-    if (quotes[i]?.cost != null) group.total += quotes[i]!.cost!;
-    else group.missing++;
-    stores.set(row.item.merchant, group);
-  });
-  function amount(item: ItemDetail | (typeof rows)[number]["item"], n: number) {
-    if (!validAmount(n)) return;
-    if (!updatePlanner((p) => setCartAmount(p, item, n)))
-      setMessage("Could not update the quantity. Check browser storage.");
-  }
-  function remove(id: number, name: string) {
-    const entries = removedEntries(state, id);
-    if (updatePlanner((p) => removeCartItem(p, id))) {
-      setUndo({ name, entries });
-      setMessage("");
-    } else setMessage("Could not remove this item. Check browser storage.");
-  }
+  const completed = list.entries.filter((e) => e.checked).length;
   return (
-    <>
-      <main className="cart-page" aria-busy={loading}>
-        <div className="cart-heading">
-          <div>
-            <p className="eyebrow">Shopping list</p>
-            <h1>Your cart</h1>
-            <p>
-              {rows.length} {rows.length === 1 ? "item" : "items"} · saved on
-              this device
-            </p>
-          </div>
+    <main className="watch-page">
+      <header className="watch-heading">
+        <div>
+          <h1>Deal watchlist</h1>
+          <p>Plan groceries and follow your saved deals.</p>
+        </div>
+        <div className="watch-check-action">
           <button
-            className="cart-icon-button"
-            type="button"
-            aria-label="Refresh cart prices"
-            title="Refresh prices"
-            disabled={loading || !rows.length}
+            className="btn"
+            disabled={loading}
             onClick={() => setRevision((v) => v + 1)}
           >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              aria-hidden="true"
-            >
-              <path d="M20 7v5h-5M4 17v-5h5" />
-              <path d="M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1" />
-            </svg>
+            {loading ? "Checking prices…" : "Check prices"}
           </button>
+          <InfoTip label="What Check prices does">
+            Checks the flyer data already available in this app for current
+            prices and matching new offers. Includes your saved item edits. To
+            download new flyers, use Settings → Location & flyers. Your list and
+            checkmarks stay saved.
+          </InfoTip>
         </div>
-        {storageError ? (
-          <p className="notice" role="alert">
-            {storageError}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="notice" role="alert">
-            {error} Showing last available prices; benchmark comparisons are
-            unavailable.
-          </p>
-        ) : null}
-        {message ? (
-          <p className="notice" role="status">
-            {message}
-          </p>
-        ) : null}
-        {undo ? (
-          <div className="cart-undo" role="status">
-            <span>Removed {undo.name}.</span>
+      </header>
+      {storageError && (
+        <p className="notice" role="alert">
+          {storageError}
+        </p>
+      )}
+      {error && (
+        <p className="notice" role="alert">
+          {error} Your saved items are safe. Prices below are unverified.{" "}
+          <button
+            className="link-btn"
+            onClick={() => setRevision((v) => v + 1)}
+          >
+            Retry
+          </button>
+        </p>
+      )}
+      <p role="status" className="watch-feedback">
+        {message ||
+          (loading
+            ? "Looking for current offers…"
+            : error
+              ? ""
+              : "Prices checked · saved on this device.")}
+      </p>
+      <div className="watch-layout">
+        <aside className="watch-groups" aria-label="Watchlist groups">
+          <h2>
+            Your groups{" "}
+            <InfoTip label="About watchlist groups">
+              Groups organize your saved groceries. Choose a destination when
+              saving from Browse, or use the group selector on any item to move
+              it. Deleting a group keeps its items in the first remaining group.
+            </InfoTip>
+          </h2>
+          {state.lists.map((l) => (
             <button
-              className="link-btn"
-              onClick={() => {
-                if (updatePlanner((p) => restoreCartItem(p, undo.entries)))
-                  setUndo(null);
-                else setMessage("Could not restore this item.");
+              key={l.id}
+              className="watch-group"
+              aria-pressed={l.id === list.id}
+              onClick={() => change((p) => ({ ...p, activeList: l.id }))}
+            >
+              <span>{l.name}</span>
+              <span>{l.entries.length}</span>
+            </button>
+          ))}
+          <details className="watch-new-group">
+            <summary className="btn">New group</summary>
+            <form
+              className="watch-add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!groupName.trim()) return;
+                const id = newId();
+                if (
+                  change((p) => ({
+                    ...p,
+                    activeList: id,
+                    lists: [
+                      ...p.lists,
+                      {
+                        id,
+                        name: groupName.trim(),
+                        shoppingDay: "",
+                        entries: [],
+                      },
+                    ],
+                  }))
+                ) {
+                  setGroupName("");
+                  e.currentTarget.closest("details")?.removeAttribute("open");
+                }
               }}
             >
-              Undo
-            </button>
-          </div>
-        ) : null}
-        {!rows.length ? (
-          <section className="cart-empty">
-            <CartIcon />
-            <h2>Your cart is empty</h2>
-            <p>Tap the cart icon on a flyer item to save it here.</p>
-            <Link href="/" className="btn btn--primary">
-              Browse flyers
-            </Link>
-          </section>
-        ) : (
-          <>
-            <div className="cart-summary">
-              <div>
-                <span>
-                  {priced.length === rows.length
-                    ? "Estimated total"
-                    : "Estimated partial total"}
-                </span>
-                <strong>
-                  {loading || !ready
-                    ? "Checking…"
-                    : error
-                      ? "Unavailable"
-                      : !priced.length
-                        ? "Price check needed"
-                        : money(total)}
-                </strong>
-              </div>
+              <input
+                aria-label="New group name"
+                placeholder="New group"
+                maxLength={100}
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+              />
+              <button
+                className="btn"
+                disabled={!groupName.trim() || state.lists.length >= 20}
+              >
+                Add
+              </button>
+            </form>
+          </details>
+        </aside>
+        <section className="watch-content" aria-label={list.name}>
+          <div className="watch-group-heading">
+            <div>
+              <h2>{list.name}</h2>
               <p>
-                {loading
-                  ? "Updating prices and benchmarks…"
-                  : rows.length - priced.length
-                    ? `Includes ${priced.length} of ${rows.length} items. ${rows.length - priced.length} need a price or quantity check. Before taxes and deposits.`
-                    : "Before taxes and deposits"}
+                {list.entries.length - completed} to get · {completed} completed
               </p>
             </div>
-            <ul className="cart-list" aria-label="Cart items">
-              {rows.map((row, index) => {
-                const item = row.item,
-                  live = current.get(item.item_id),
-                  name = itemName(item),
-                  src = thumbSrc(item);
-                const b =
-                  loading || error || !live?.is_current
-                    ? null
-                    : cartBenchmark(
-                        live,
-                        data.generation,
-                        data.scopes[item.item_id],
-                      );
-                const offerStatus = cartOfferStatus(
-                  item,
-                  live,
-                  ready && !loading && !error,
-                );
-                const unit = unitPriceText({ ...item, benchmark: b });
-                const q = quotes[index];
-                const quantityBasis = cartQuantityBasis(item);
-                const expired =
-                  item.valid_to && Date.parse(item.valid_to) < Date.now();
-                const upcoming =
-                  item.valid_from && Date.parse(item.valid_from) > Date.now();
-                const group = stores.get(item.merchant)!;
-                return (
-                  <Fragment key={item.item_id}>
-                    {index === 0 ||
-                    rows[index - 1].item.merchant !== item.merchant ? (
-                      <li className="cart-store-heading">
-                        <h2>{item.merchant}</h2>
-                        <p>
-                          {loading || error
-                            ? "Subtotal unverified"
-                            : group.total === 0
-                              ? "Price check needed"
-                              : `${group.missing ? "Partial subtotal" : "Subtotal"}: ${money(group.total)}${group.missing ? ` · ${group.missing} need checking` : ""}`}
-                        </p>
-                      </li>
-                    ) : null}
-                    <li className="cart-row">
-                      <Link
-                        className="cart-thumb"
-                        href={itemHref(item.item_id)}
-                        onClick={rememberCartReturn}
-                        tabIndex={-1}
-                        aria-hidden="true"
-                      >
-                        <Thumb
-                          key={src ?? "none"}
-                          src={src}
-                          category={item.category}
-                          name={name}
-                        />
-                      </Link>
-                      <div className="cart-item-info">
-                        <p className="cart-store">{item.merchant}</p>
-                        <h2>
-                          <Link
-                            href={itemHref(item.item_id)}
-                            onClick={rememberCartReturn}
-                          >
-                            {name}
-                          </Link>
-                        </h2>
-                        {item.category_basis === "manual" ? (
-                          <p className="tag">
-                            {categoryLabel(item.category)} (manual)
-                          </p>
-                        ) : null}
-                        {offerStatus ? (
-                          <p className="cart-offer-status">{offerStatus}</p>
-                        ) : null}
-                        <div className="cart-item-price">
-                          <PriceTag item={item} />
-                          {unit && b?.flyer_price == null ? (
-                            <span>{unit} (calculated)</span>
-                          ) : null}
-                        </div>
-                        <p className="cart-sale-date">
-                          {upcoming
-                            ? `Starts ${formatShortDay(item.valid_from)}`
-                            : expired
-                              ? `Sale ended ${formatShortDay(item.valid_to)}`
-                              : dateOnly(item.valid_to) === today()
-                                ? "Ends today"
-                                : item.valid_to
-                                  ? `Sale ends ${formatShortDay(item.valid_to)}`
-                                  : "Sale end date unavailable"}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className="cart-icon-button cart-remove"
-                        aria-label={`Remove ${name} from cart`}
-                        title="Remove from cart"
-                        onClick={() => remove(item.item_id, name)}
-                      >
-                        <svg
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.7"
-                          strokeLinecap="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7" />
-                        </svg>
-                      </button>
-                      <div className="cart-row-comparison">
-                        {loading ? (
-                          <p className="cart-no-reference">
-                            Updating benchmark…
-                          </p>
-                        ) : (
-                          <CartBenchmark benchmark={b} />
-                        )}
-                      </div>
-                      <div className="cart-row-bottom">
-                        <div>
-                          <p className="quantity-basis">
-                            {quantityBasis.label}
-                          </p>
-                          <CartQuantity
-                            name={name}
-                            amount={
-                              row.amount == null
-                                ? null
-                                : row.amount * quantityBasis.scale
-                            }
-                            fractional={quantityBasis.fractional}
-                            maxAmount={10000 * quantityBasis.scale}
-                            onChange={(n) =>
-                              amount(item, n / quantityBasis.scale)
-                            }
-                          />
-                        </div>
-                        <p className="cart-line-total">
-                          {q?.cost != null
-                            ? money(q.cost)
-                            : "Price check needed"}
-                        </p>
-                      </div>
-                      {q?.warnings.length ? (
-                        <p className="cart-row-note">
-                          {q.warnings
-                            .join(" · ")
-                            .replaceAll(
-                              "before your shopping day",
-                              "before today",
-                            )
-                            .replaceAll(
-                              "after your shopping day",
-                              "after today",
-                            )
-                            .replaceAll("on the shopping day", "today")}
-                        </p>
-                      ) : row.amount == null ? (
-                        <p className="cart-row-note">
-                          Set the number of flyer offers to include this item in
-                          the total.
-                        </p>
-                      ) : !live && !loading && !error ? (
-                        <p className="cart-row-note">
-                          This saved offer is no longer available in the current
-                          data.
-                        </p>
-                      ) : null}
-                    </li>
-                  </Fragment>
-                );
-              })}
-            </ul>
-            <p className="cart-footnote">
-              Differences are calculated against the dated StatCan average, not
-              a store’s regular price. Quantities count the offers shown in the
-              flyer.
+            <details key={list.id} className="watch-manage">
+              <summary>Manage group</summary>
+              <label>
+                Group name
+                <input
+                  key={list.id + list.name}
+                  defaultValue={list.name}
+                  maxLength={100}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (name && name !== list.name)
+                      change((p) => ({
+                        ...p,
+                        lists: p.lists.map((l) =>
+                          l.id === list.id ? { ...l, name } : l,
+                        ),
+                      }));
+                  }}
+                />
+              </label>
+              <button
+                className="link-btn"
+                disabled={state.lists.indexOf(list) === 0}
+                onClick={() =>
+                  change((p) => {
+                    const lists = [...p.lists],
+                      i = lists.findIndex((l) => l.id === list.id);
+                    [lists[i - 1], lists[i]] = [lists[i], lists[i - 1]];
+                    return { ...p, lists };
+                  })
+                }
+              >
+                Move group up
+              </button>
+              <button
+                className="link-btn"
+                disabled={state.lists.length < 2}
+                onClick={() =>
+                  change(
+                    (p) => deleteGroup(p, list.id),
+                    "Group removed; its items moved to the first remaining group.",
+                  )
+                }
+              >
+                Delete group, keep items
+              </button>
+              <button
+                className="link-btn"
+                disabled={!completed}
+                onClick={() =>
+                  change((p) => ({
+                    ...p,
+                    lists: p.lists.map((l) =>
+                      l.id === list.id
+                        ? {
+                            ...l,
+                            entries: l.entries.map((e) => ({
+                              ...e,
+                              checked: false,
+                            })),
+                          }
+                        : l,
+                    ),
+                  }))
+                }
+              >
+                Uncheck all
+              </button>
+            </details>
+          </div>
+          <FlyerItemSearch
+            key={list.id}
+            label="Add a grocery"
+            placeholder="Search flyer items or add a grocery…"
+            value={need}
+            onChange={setNeed}
+            context={searchContext}
+            buttonLabel="Add item"
+            className="watch-grocery-search"
+            savedIds={list.entries.flatMap((e) =>
+              e.deal ? [e.deal.item_id] : [],
+            )}
+            onSelect={(item) => {
+              const exists = list.entries.some(
+                (e) => e.deal?.item_id === item.item_id,
+              );
+              if (
+                change(
+                  (p) => saveToGroup(p, item, list.id),
+                  exists
+                    ? `${item.name} is already in ${list.name}.`
+                    : `Added ${item.name} to ${list.name}.`,
+                )
+              )
+                setNeed("");
+            }}
+            onSubmit={(name) => {
+              if (!name) return;
+              if (
+                change((p) => ({
+                  ...p,
+                  lists: p.lists.map((l) =>
+                    l.id === list.id
+                      ? {
+                          ...l,
+                          entries: [
+                            ...l.entries,
+                            {
+                              id: newId(),
+                              name,
+                              query: name,
+                              checked: false,
+                              amount: 1,
+                              unit: "offer",
+                              deal: null,
+                            },
+                          ],
+                        }
+                      : l,
+                  ),
+                }))
+              )
+                setNeed("");
+            }}
+          />
+
+          {undo && (
+            <p className="cart-undo" role="status">
+              Removed {undo.entry.name}.{" "}
+              <button
+                className="link-btn"
+                onClick={() => {
+                  if (
+                    change((p) => ({
+                      ...p,
+                      lists: p.lists.map((l) =>
+                        l.id ===
+                        (p.lists.some((g) => g.id === undo.group)
+                          ? undo.group
+                          : p.activeList)
+                          ? { ...l, entries: [...l.entries, undo.entry] }
+                          : l,
+                      ),
+                    }))
+                  )
+                    setUndo(null);
+                }}
+              >
+                Undo
+              </button>
             </p>
-            <Link href="/" className="btn cart-continue">
-              Continue browsing
-            </Link>
-          </>
-        )}
-      </main>
-    </>
+          )}
+          {!list.entries.length && (
+            <div className="cart-empty">
+              <h2>A little planning goes a long way.</h2>
+              <p>
+                Save deals from flyers or add groceries above. They stay here
+                from week to week.
+              </p>
+              <Link className="btn btn--primary" href="/">
+                Browse flyers
+              </Link>
+            </div>
+          )}
+          <ul className="watch-items">
+            {list.entries.map((entry) => {
+              const original = entry.deal;
+              const candidates = (results[entry.id]?.items ?? []).filter((i) =>
+                activeOffer(i),
+              );
+              const exact = original
+                ? candidates
+                    .filter((i) => sameProduct(original, i))
+                    .sort((a, b) =>
+                      (b.valid_from ?? "").localeCompare(a.valid_from ?? ""),
+                    )
+                : [];
+              const latest = exact[0];
+              const source = original
+                ? saved.find((i) => i.item_id === original.item_id)
+                : undefined;
+              const current =
+                source &&
+                original &&
+                sameSavedOffer(original, source) &&
+                candidates.some((i) => i.item_id === source.item_id) &&
+                activeOffer(source)
+                  ? source
+                  : latest;
+              const item =
+                current ??
+                (source && original && sameSavedOffer(original, source)
+                  ? source
+                  : original);
+              const verified = !loading && !error;
+              const status = !original
+                ? "Not linked to a deal"
+                : !verified
+                  ? "Availability unverified"
+                  : current
+                    ? current.item_id !== original.item_id
+                      ? "Matching product · new flyer"
+                      : "Active deal"
+                    : original.valid_to &&
+                        Date.parse(original.valid_to) < Date.now()
+                      ? "Expired deal · kept in watchlist"
+                      : original.valid_from &&
+                          Date.parse(original.valid_from) > Date.now()
+                        ? "Upcoming deal"
+                        : "No current local deal";
+              return (
+                <WatchlistItem
+                  key={`${list.id}:${entry.id}`}
+                  entry={entry}
+                  item={item}
+                  current={!!current}
+                  status={status}
+                  verified={verified}
+                  groups={state.lists}
+                  groupId={list.id}
+                  candidates={candidates}
+                  truncated={results[entry.id]?.truncated ?? false}
+                  itemHref={itemHref}
+                  onEdit={(patch) => edit(entry.id, patch)}
+                  onMove={(target) =>
+                    change((p) => ({
+                      ...p,
+                      lists: p.lists.map((l) =>
+                        l.id === list.id
+                          ? {
+                              ...l,
+                              entries: l.entries.filter(
+                                (e) => e.id !== entry.id,
+                              ),
+                            }
+                          : l.id === target
+                            ? { ...l, entries: [...l.entries, entry] }
+                            : l,
+                      ),
+                    }))
+                  }
+                  onRemove={() => {
+                    if (
+                      change((p) => ({
+                        ...p,
+                        lists: p.lists.map((l) =>
+                          l.id === list.id
+                            ? {
+                                ...l,
+                                entries: l.entries.filter(
+                                  (e) => e.id !== entry.id,
+                                ),
+                              }
+                            : l,
+                        ),
+                      }))
+                    ) {
+                      setUndo({ entry, group: list.id });
+                    }
+                  }}
+                />
+              );
+            })}
+          </ul>
+          <p className="watch-help">
+            Saved on this device. Retailer conditions may apply.
+          </p>
+        </section>
+      </div>
+    </main>
   );
 }

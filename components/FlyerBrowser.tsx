@@ -318,6 +318,12 @@ export default function FlyerBrowser() {
                     ? "No update has been recorded yet."
                     : " "}
               </p>
+              <Link
+                className="location-link"
+                href={`/settings?from=${encodeURIComponent("/?" + filterKey)}`}
+              >
+                Change location or refresh flyers →
+              </Link>
             </div>
           </div>
           {stale || problem ? (
@@ -328,6 +334,47 @@ export default function FlyerBrowser() {
             </p>
           ) : null}
         </section>
+
+        <form
+          className="browse-product-filter"
+          role="search"
+          aria-label="Filter flyer products"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value =
+              new FormData(event.currentTarget).get("q")?.toString().trim() ??
+              "";
+            setParams({ q: value || null, offset: null, limit: null });
+          }}
+        >
+          <label htmlFor="browse-product-filter">Filter flyer products</label>
+          <div>
+            <input
+              key={q}
+              id="browse-product-filter"
+              type="search"
+              name="q"
+              defaultValue={q}
+              maxLength={100}
+              placeholder="Product name, e.g. apples"
+            />
+            <button type="submit" className="btn">
+              Filter
+            </button>
+            {q && (
+              <button
+                type="button"
+                className="link-btn"
+                aria-label="Clear product filter"
+                onClick={() =>
+                  setParams({ q: null, offset: null, limit: null })
+                }
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </form>
 
         <details className="browse-reference quiet-details">
           <summary>

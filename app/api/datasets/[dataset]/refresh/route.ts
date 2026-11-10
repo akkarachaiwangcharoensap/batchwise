@@ -36,12 +36,20 @@ export async function POST(
       !body ||
       typeof body !== "object" ||
       Array.isArray(body) ||
-      Object.keys(body).some((key) => key !== "force") ||
-      ("force" in body && typeof body.force !== "boolean")
+      Object.keys(body).some((key) => key !== "force" && key !== "postal") ||
+      ("force" in body && typeof body.force !== "boolean") ||
+      ("postal" in body && typeof body.postal !== "string")
     )
-      throw new RequestError(400, "Only a boolean force option is accepted.");
+      throw new RequestError(
+        400,
+        "Only force and a flyer postal code are accepted.",
+      );
     const { dataset } = await context.params;
-    const job = await enqueue(dataset, "force" in body && body.force === true);
+    const job = await enqueue(
+      dataset,
+      "force" in body && body.force === true,
+      "postal" in body ? (body.postal as string) : undefined,
+    );
     return NextResponse.json(job, {
       status: 202,
       headers: { "Cache-Control": "no-store" },

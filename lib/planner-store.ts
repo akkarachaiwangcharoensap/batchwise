@@ -25,7 +25,7 @@ function read(): View {
         cached = {
           state: EMPTY_PLAN,
           error:
-            "Your saved cart could not be read. Saved data has not been overwritten.",
+            "Your saved watchlist could not be read. Saved data has not been overwritten.",
         };
       }
     }

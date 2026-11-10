@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { loadPrefs, savePrefs } from "@/lib/prefs";
 import type { DatasetRefreshControl } from "./useDatasetRefresh";
 
 export default function FlyerRefresh({
@@ -20,6 +23,19 @@ export default function FlyerRefresh({
     update,
     refresh,
   } = control;
+  const router = useRouter();
+  const [postal, setPostal] = useState("");
+  const [savedPostal, setSavedPostal] = useState("");
+  const [locationMessage, setLocationMessage] = useState("");
+  const [browseTo, setBrowseTo] = useState("/");
+  useEffect(() => {
+    const params = new URLSearchParams(loadPrefs() ?? "");
+    const value = params.get("postal") ?? "";
+    setPostal(value);
+    setSavedPostal(value);
+    setBrowseTo(`/?${params}`);
+  }, []);
+  const normalizedPostal = postal.replace(/\s/g, "").toUpperCase();
   const [showToken, setShowToken] = useState(false);
   const tokenInput = useRef<HTMLInputElement>(null);
   const job = status?.jobs.find((j) => j.dataset === "flyers");
@@ -53,33 +69,94 @@ export default function FlyerRefresh({
       tokenInput.current?.focus();
       return;
     }
-    if (await refresh("flyers")) setShowToken(false);
+    if (
+      normalizedPostal &&
+      !/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/.test(
+        normalizedPostal,
+      )
+    ) {
+      setError("Enter a valid Canadian postal code, such as K1A 0B1.");
+      return;
+    }
+    if (await refresh("flyers", false, normalizedPostal || undefined)) {
+      setShowToken(false);
+      if (normalizedPostal) {
+        const params = new URLSearchParams(loadPrefs() ?? "");
+        params.set("postal", normalizedPostal);
+        params.delete("offset");
+        savePrefs(params.toString());
+        setSavedPostal(normalizedPostal);
+        setBrowseTo(`/?${params}`);
+        router.replace(`/settings?from=${encodeURIComponent(`/?${params}`)}`, {
+          scroll: false,
+        });
+        try {
+          sessionStorage.setItem("flyer:navigation-browse", `/?${params}`);
+        } catch {
+          /* ordinary links still work */
+        }
+        setLocationMessage(
+          `Fetching flyers for ${normalizedPostal}. Your watchlist stays saved.`,
+        );
+      }
+    }
   }
 
   return (
     <div className="flyer-refresh">
-      <button
-        type="button"
-        className="btn"
-        disabled={unavailable || busy || running}
-        aria-describedby={
-          availability && !error ? "flyer-refresh-availability" : undefined
-        }
-        onClick={() => void start()}
+      <form
+        className="location-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void start();
+        }}
       >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          aria-hidden="true"
+        <label>
+          Flyer postal code
+          <input
+            aria-label="Flyer postal code"
+            autoComplete="postal-code"
+            placeholder="e.g. K1A 0B1"
+            maxLength={7}
+            value={postal}
+            disabled={busy || running}
+            onChange={(e) => setPostal(e.target.value)}
+          />
+        </label>
+        <p>
+          Use a postal code near your home. Saving a location starts its flyer
+          refresh automatically.
+        </p>
+        <button
+          type="submit"
+          className="btn"
+          disabled={unavailable || busy || running}
+          aria-describedby={
+            availability && !error ? "flyer-refresh-availability" : undefined
+          }
         >
-          <path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1" />
-        </svg>
-        {updating ? "Refreshing flyers…" : "Refresh flyers"}
-      </button>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
+          >
+            <path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1" />
+          </svg>
+          {updating
+            ? "Refreshing flyers…"
+            : normalizedPostal !== savedPostal
+              ? "Save location & refresh"
+              : "Refresh flyers"}
+        </button>
+      </form>
+      {locationMessage && <p role="status">{locationMessage}</p>}
+      <Link className="link-btn" href={browseTo}>
+        Browse this location →
+      </Link>
       {showToken && needsToken && !unavailable ? (
         <form
           className="flyer-refresh-feedback"

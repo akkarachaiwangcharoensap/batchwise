@@ -321,7 +321,7 @@ export function offerWarnings(i: FlyerItem, day = today()): string[] {
     out.push(`Sale starts ${start}, after your shopping day`);
   if (!end) out.push("Sale end date unavailable");
   if (
-    /\b(?:buy\b.*\bget|bogo|spend|coupon|member|loyalty|minimum|when you|with purchase|with.*card)\b/i.test(
+    /\b(?:buy\b.*\bget|bogo|spend|coupon|members?|loyalty|minimum|when you|with purchase|with.*card)\b/i.test(
       offerText(i),
     )
   )
