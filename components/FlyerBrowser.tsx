@@ -304,7 +304,6 @@ export default function FlyerBrowser() {
         <section className="hero">
           <div className="hero-heading">
             <div className="hero-copy">
-              <p className="eyebrow">Shop with perspective</p>
               <h1>This week’s flyer prices</h1>
               <p>
                 {data?.meta.locations.length === 1

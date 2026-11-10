@@ -11,9 +11,8 @@ export default function Settings({ returnTo }: { returnTo: string }) {
     <>
       <main className="settings-page">
         <section className="hero">
-          <p className="eyebrow">Your workspace</p>
           <h1>Settings</h1>
-          <p>Manage updates and understand where your prices come from.</p>
+          <p>Update your location, flyers and price reference data.</p>
         </section>
         <section
           className="settings-section"
@@ -21,10 +20,7 @@ export default function Settings({ returnTo }: { returnTo: string }) {
         >
           <div>
             <h2 id="flyer-updates-title">Location & flyers</h2>
-            <p>
-              Choose where you shop and fetch its latest flyers in one step.
-              Updates run in the background, so you can keep shopping.
-            </p>
+            <p>Enter your postal code to update the available flyers.</p>
           </div>
           <FlyerRefresh control={control} />
         </section>

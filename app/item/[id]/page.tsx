@@ -6,7 +6,7 @@ import BenchmarkLookup from "@/components/BenchmarkLookup";
 import BackLink from "@/components/BackLink";
 import LocalDate from "@/components/LocalDate";
 import PriceTag from "@/components/PriceTag";
-import CategoryEditor from "@/components/CategoryEditor";
+import { ItemEditLink } from "@/components/ItemEditor";
 import Tags from "@/components/Tags";
 import Thumb from "@/components/Thumb";
 import PlannerActions from "@/components/PlannerActions";
@@ -153,7 +153,10 @@ export default async function ItemPage({ params, searchParams }: Params) {
               </p>
             ) : null}
 
-            <PlannerActions item={item} showLabel />
+            <div className="item-primary-actions">
+              <PlannerActions item={item} showLabel />
+              <ItemEditLink />
+            </div>
 
             <p className="detail__valid">
               {item.valid_from || item.valid_to ? (
@@ -216,7 +219,6 @@ export default async function ItemPage({ params, searchParams }: Params) {
 
         <details className="panel quiet-details">
           <summary>Product labels & source details</summary>
-          <CategoryEditor key={item.item_id} item={item} />
           <dl className="facts">
             <dt>Category in the flyer data</dt>
             <dd>{item.source_category ?? "None supplied"}</dd>

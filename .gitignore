@@ -22,3 +22,5 @@ test-results/
 .next-e2e/
 .next-build/
 data/curated/item-categories.json.lock
+
+data/curated/item-prices.json.lock

@@ -671,3 +671,125 @@ Final search browser suite passed 7/7; formatting and diff checks passed. The su
 also exposed a cached-dropdown keyboard timing issue on reopening: same-query
 cached offers now stay selectable during revalidation, while different-query
 results remain withheld. No additional ingestion or source mutation was needed.
+
+### Follow-up — shared manual flyer price corrections (implementation plan)
+
+Investigated category worker/seed/authorization, read-only query projections,
+price rendering, browser choice identities and benchmark SQL. User authorized
+implementation of the analogous item-page price editor. Use a separate versioned
+price seed and worker; preserve source DBs and original prices. Corrections are
+bound to exact listing/source-price/quantity evidence, optimistic-concurrency
+checked, bounded, protected and atomically published. Reset restores the source.
+Apply effective price and proportionally recalculated unit price in the shared
+query projection before filtering/sorting. Recalculate existing comparable
+benchmark payloads at read time; do not manufacture quantity or a product match.
+Include price-seed revision in cache generations and label manually edited prices.
+Verify worker failures/conflicts, all price consumers, security and cross-browser
+persistence using isolated fixtures. Existing personal references remain keyed to
+item evidence; a changed price invalidates their previous cached calculation.
+
+Implementation: added a protected GET/PUT price endpoint, worker-owned versioned
+seed, exact-evidence keys, conflict checks, restore and explicit shared/manual
+labelling. Effective amounts and unit prices feed Browse, suggestions, planner,
+cart compatibility API, item pages and other-store comparisons. Existing matched
+benchmark payloads are rescaled only when previously comparable, preserving
+confidence, geography, month, flags and attribution. Their filter/sort values use
+the recomputed differences. The source and benchmark databases remain untouched.
+Personal quantity/reference choices carry across the same listing’s price edit;
+cached benchmark values are cleared and rebuilt from the live lookup.
+
+Verification so far: 36 TypeScript tests and 10 price-worker tests passed (including
+invalid amounts, idempotence, optimistic conflicts, concurrency, publication
+failure and source preservation). Browser price/watchlist suite passed 10/10 and
+all three existing category checks passed in the earlier run. Additional final
+price coverage verifies preservation of personal quantities after editing. Final
+build/format checks and rerun results recorded below. All changes used isolated
+fixtures; no live price corrections or ingestion were executed.
+Final price browser rerun passed 3/3, including shared propagation, restore,
+personal-quantity preservation/recalculation, invalid/stale/cross-origin writes
+and transient-token failure handling. Production webpack build (with TypeScript),
+changed-file formatting, Python lint and diff whitespace checks passed. Source
+prices remained unchanged in fixtures; no live database updates were performed.
+
+
+### Follow-up — consolidate item editing
+
+User identified editing controls spread across unrelated sections as confusing.
+Moved price, category, quantity/pricing basis, reference product, province,
+relationship and reset into one **Edit item** disclosure. Added a nearby Edit item
+link beside the watchlist action and a stable hash destination that opens the
+panel, including when following a watchlist link. Shared fields and personal
+preferences have explicit scope labels. Reused existing editors and state/save
+handlers; no backend, source, quantity or calculation semantics changed. Source
+evidence, trend and other-store panels now contain inspection content only.
+Removed separate price/quantity disclosures and shortened repeated instructional
+copy. Desktop uses a two-column shared-fields row; mobile follows one flow.
+
+Verification: TypeScript passed. Updated existing browser interactions to open the
+single editor; added desktop/mobile checks for one destination, all fields,
+read-only source evidence, hash/reload behavior and horizontal overflow. Browser
+suite and screenshot review are in progress; final results follow below. Existing
+uncommitted curated category changes are user data and were left untouched.
+Final verification: full offline browser suite passed 51/51, including shared
+price/category saves and restores, quantity/reference autosave, protected editing,
+item/back navigation, responsive layout and hash reopening. Reviewed desktop and
+mobile screenshots. Production webpack build (with TypeScript), formatting and
+diff checks passed. Updated old checks to reopen the collapsed editor after reload,
+verify Browse compactness with its dedicated filter, and compare actual suggestion
+prices/names rather than relying on fixture values changed by earlier tests.
+
+### Release preparation — navigation, onboarding and copy
+
+Reviewed existing navigation, persistence, editing controls, unit/API tests and
+local/token authorization. Kept Browse at `/` to preserve URL and preference
+contracts; added `/welcome` as a linked landing/tutorial page. Reused existing
+button, panel, disclosure, typography and color styles. Added a shared SVG logo
+and browser icon. Removed promotional eyebrow headings and watchlist Edit item
+controls; product-name links retain access to product editing. Existing saved
+names and groups remain stored. No source or comparison semantics changed.
+
+Reviewed unit coverage: retained legacy cart contracts because saved state and
+APIs remain supported, added explicit price validation boundary/type cases, and
+updated `npm test` to discover multiple test files without a tsx IPC dependency.
+Browser checks now assert the removed watchlist controls and test onboarding and
+navigation at 320/390/1280 px. Deployment/backup/rollback instructions and remaining
+host acceptance steps are in `docs/RELEASE.md`. User's pre-existing category seed
+edits remain untouched. No live ingest or deployment was performed.
+
+Release validation: 38/38 Node tests, 67/67 Python tests and 54/54 browser tests
+passed. Production webpack build (including TypeScript), ESLint, Prettier, Ruff
+lint/format and `git diff --check` passed. Landing-page layouts reviewed at desktop
+and mobile sizes. Browser tests use isolated fixtures; no live service claims are
+made. Deployment-host/proxy acceptance, current dependency advisory review and
+backup verification remain release-operator checks, not measured local results.
+
+### Watchlist and Settings clarity
+
+Replaced the narrow Manage group disclosure with a full-width Group settings
+panel: explicit name/save controls and grouped actions for order, deletion and
+checkmarks. Simplified the empty state, quantity labels and comparison guidance.
+Current selected offers remain visible in comparison lists, dimmed and labelled
+Selected; their replacement buttons are disabled. Product identity still uses the
+existing listing ID and no new fuzzy matching is introduced.
+
+Settings now exposes a visual data overview without opening an administrative
+section: saved-item/reference counts, measured database storage with a segmented
+bar and legend, comparable-item coverage, and bars for up to eight recorded flyer
+updates. The API adds an optional overview object with file byte counts including
+WAL files and bounded fetch-run metadata. Reads use the existing read-only
+connection and filesystem metadata; no schema, worker or schedule changes.
+Counts of processed offers are explicitly not a new-item or price history. Raw
+source details and protected refresh actions remain expandable. Missing datasets
+and absent history have labelled empty states. Removed em dashes from authored
+application copy. Existing curated user changes were preserved.
+
+Validation includes a read-only storage/history API test, responsive overview
+checks, selected-offer state and rename/delete persistence in existing watchlist
+flows. Final check results follow below.
+
+Final verification: 39/39 Node tests and 57/57 browser tests passed. Production
+webpack build including TypeScript, ESLint, Prettier and whitespace checks passed.
+Reviewed desktop/mobile Settings charts and expanded group/offer layouts. Fixed
+the selected offer falling beyond the eight-result display limit by pinning it
+first, preserved existing manual-category labels, and gave the moved group panel
+a distinct React key. No em dashes remain in app/component/library source copy.

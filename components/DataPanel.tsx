@@ -2,8 +2,7 @@
 import { useState } from "react";
 import type { DatasetRefreshControl } from "./useDatasetRefresh";
 export { DATA_CHANGED } from "./useDatasetRefresh";
-import { formatDateTime } from "@/lib/format";
-import { referenceMonth } from "@/lib/reference-geography";
+import DatasetOverview from "./DatasetOverview";
 import { DATASET_REGISTRY } from "@/lib/datasets/registry";
 export default function DataPanel({
   control,
@@ -23,36 +22,15 @@ export default function DataPanel({
   } = control;
   const [force, setForce] = useState(false);
   return (
-    <details className="data-panel">
-      <summary>
-        Data ·{" "}
-        {status?.datasets.statscan
-          ? `reference data for ${referenceMonth(status.datasets.statscan.latest_month)}`
-          : "benchmark status"}
-      </summary>
+    <section className="data-panel" aria-labelledby="data-title">
+      <h2 id="data-title">Your data</h2>
+      <p className="muted">See what is saved and when it was updated.</p>
       <div>
-        <h2>Data sources</h2>
         {status ? (
           <>
-            <p>
-              Flyers: {status.flyers?.rows.toLocaleString() ?? "0"} items ·
-              updated{" "}
-              {status.flyers?.finished_at
-                ? formatDateTime(status.flyers.finished_at)
-                : "not yet"}{" "}
-              · {status.flyers?.status ?? "unavailable"}
-            </p>
-            <p>
-              StatCan:{" "}
-              {status.datasets.statscan?.rows_read.toLocaleString() ?? "0"}{" "}
-              monthly observations · reference{" "}
-              {status.datasets.statscan?.latest_month ?? "not loaded"} · loaded{" "}
-              {status.datasets.statscan?.finished_at
-                ? formatDateTime(status.datasets.statscan.finished_at)
-                : "not yet"}
-            </p>
+            <DatasetOverview status={status} />
             <details className="quiet-details">
-              <summary>Update history & technical details</summary>
+              <summary>Source details</summary>
               <p>
                 Last update check: {status.lastCheck?.checked_at ?? "not yet"}.
                 Suggested cadence: weekly StatCan check; weekly flyer ingest.
@@ -75,7 +53,7 @@ export default function DataPanel({
               </ul>
             </details>
             <details className="quiet-details">
-              <summary>Update data (administration)</summary>
+              <summary>Update reference data</summary>
               {!status.refresh.enabled ? (
                 <p className="notice">{status.refresh.reason}</p>
               ) : null}
@@ -119,6 +97,13 @@ export default function DataPanel({
                   ),
                 )}
               </div>
+              <ul aria-live="polite">
+                {status.jobs.map((j) => (
+                  <li key={j.id}>
+                    {j.dataset}: {j.stage} · {j.message}
+                  </li>
+                ))}
+              </ul>
             </details>
             {running ? (
               <p role="status">
@@ -126,13 +111,6 @@ export default function DataPanel({
                 finishes.
               </p>
             ) : null}
-            <ul aria-live="polite">
-              {status.jobs.map((j) => (
-                <li key={j.id}>
-                  {j.dataset}: {j.stage} · {j.message}
-                </li>
-              ))}
-            </ul>
           </>
         ) : (
           <p>Checking datasets…</p>
@@ -173,6 +151,6 @@ export default function DataPanel({
           .
         </p>
       </div>
-    </details>
+    </section>
   );
 }

@@ -5,9 +5,11 @@ import "@fontsource-variable/inter";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Flyer items", template: "%s · Flyers" },
-  description:
-    "Browse this week's grocery flyer items and filter them by category.",
+  title: {
+    default: "Flyers · Grocery deals & watchlists",
+    template: "%s · Flyers",
+  },
+  description: "Browse grocery flyers, save deals and plan your weekly shop.",
 };
 
 export const viewport: Viewport = {

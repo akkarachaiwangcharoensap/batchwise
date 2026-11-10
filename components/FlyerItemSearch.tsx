@@ -218,6 +218,9 @@ export default function FlyerItemSearch({
                           {pricing.personal ? ", your price details" : ""})
                         </small>
                       )}
+                      {item.price_basis === "manual" && (
+                        <small>Edited price</small>
+                      )}
                       {saved && <small>Already in this group</small>}
                     </span>
                     <span className="flyer-suggestions__price">

@@ -114,18 +114,15 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
         }}
         aria-busy={checking || saving}
       >
-        <p className="font-semibold">Assign a category</p>
         <p className="fineprint">
           {current.category === "uncategorized"
             ? "This item has no category. Choose one below."
             : "Incorrect category? Choose the right one below to override it."}
         </p>
         <p className="fineprint">
-          Automatic suggestion:{" "}
-          {categoryLabel(current.suggested_category ?? current.category)}. Saved
-          overrides apply to everyone. Changes save automatically for this flyer
-          listing; other listings with the same product name are edited
-          separately.
+          Suggested category:{" "}
+          {categoryLabel(current.suggested_category ?? current.category)}.
+          Changes save automatically for this flyer listing.
         </p>
         {checking ? (
           <p role="status">Loading category…</p>

@@ -34,11 +34,69 @@ execFileSync(path.resolve(".venv/bin/python"), [
   "tests.setup_fixture",
   dir,
 ]);
+process.env.FLYER_PRICE_OVERRIDES = path.join(dir, "item-prices.json");
 process.env.FLYER_CATEGORY_OVERRIDES = path.join(dir, "item-categories.json");
 process.env.FLYER_DB = path.join(dir, "flyers.db");
 process.env.STATSCAN_DB = path.join(dir, "statscan.db");
 process.env.BENCHMARK_DB = path.join(dir, "benchmark.db");
 const filters = (qs = "") => parseFilters(new URLSearchParams(qs));
+
+test("shared price corrections update all projections, units, benchmark filters and cache generations", async () => {
+  const seed = process.env.FLYER_PRICE_OVERRIDES!;
+  const before = getItem(2)!,
+    generation = runQuery(filters()).meta.datasets!.generation;
+  assert.ok(before.benchmark?.benchmark_price);
+  try {
+    fs.writeFileSync(
+      seed,
+      JSON.stringify({
+        version: 1,
+        entries: [
+          {
+            key: before.price_key,
+            price: 8,
+            updated_at: new Date().toISOString(),
+          },
+        ],
+      }),
+    );
+    const item = getItem(2)!;
+    assert.equal(item.price, 8);
+    assert.equal(item.source_price, 2);
+    assert.equal(item.price_basis, "manual");
+    assert.equal(item.calc_unit_price, 0.8);
+    assert.equal(item.price_display, null);
+    assert.ok(item.benchmark);
+    assert.equal(item.benchmark.flyer_price, 0.8);
+    assert.equal(item.benchmark.percent_difference, 100);
+    assert.equal(item.benchmark.status, "above_benchmark");
+    assert.notEqual(runQuery(filters()).meta.datasets!.generation, generation);
+    assert.ok(
+      runQuery(filters("comparison=above_benchmark&limit=200")).items.some(
+        (i) => i.item_id === 2,
+      ),
+    );
+    assert.ok(
+      !runQuery(filters("comparison=below_benchmark&limit=200")).items.some(
+        (i) => i.item_id === 2,
+      ),
+    );
+    const { plannerOffers, cartSnapshot } = await import("../lib/query");
+    assert.equal(plannerOffers([], [2], "").saved[0].price, 8);
+    assert.equal(cartSnapshot([2], "", "ON").items[0].price, 8);
+    assert.equal(
+      (
+        getDb().prepare("SELECT price FROM items WHERE id=2").get() as {
+          price: number;
+        }
+      ).price,
+      2,
+    );
+  } finally {
+    fs.unlinkSync(seed);
+  }
+  assert.equal(getItem(2)!.price, 2);
+});
 
 test("public flyer jobs retain live counts/activity without worker internals or raw matching errors", () => {
   const previous = process.env.PIPELINE_STATE_DIR;
@@ -1220,4 +1278,26 @@ test("saving to a chosen group preserves active group, other memberships and com
     sameSavedOffer(item, { ...item, name: "Different product" }),
     false,
   );
+});
+
+test("dataset overview reports measured storage and bounded recorded history without exposing paths", async () => {
+  const { getDatasetStatus } = await import("../lib/datasets/server");
+  const before = fs.readFileSync(process.env.FLYER_DB!);
+  const status = getDatasetStatus();
+  assert.ok(status.overview);
+  assert.equal(status.overview.storage.length, 3);
+  const flyer = status.overview.storage.find((entry) => entry.id === "flyers")!;
+  assert.ok(flyer.bytes! >= before.byteLength);
+  assert.ok(status.overview.flyerUpdates.length <= 8);
+  const rows = getDb()
+    .prepare(
+      "SELECT id,started_at,finished_at,status,items_written,error_count FROM fetch_runs ORDER BY id DESC LIMIT 8",
+    )
+    .all();
+  assert.deepEqual(status.overview.flyerUpdates, rows);
+  assert.equal(
+    JSON.stringify(status.overview).includes(process.env.FLYER_DB!),
+    false,
+  );
+  assert.deepEqual(fs.readFileSync(process.env.FLYER_DB!), before);
 });

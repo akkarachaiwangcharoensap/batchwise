@@ -12,6 +12,7 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 120000,
     env: {
+      FLYER_PRICE_OVERRIDES: "/tmp/flyer-web-e2e/item-prices.json",
       FLYER_CATEGORY_OVERRIDES: "/tmp/flyer-web-e2e/item-categories.json",
       NEXT_DIST_DIR: ".next-e2e",
       FLYER_DB: "/tmp/flyer-web-e2e/flyers.db",

@@ -1,0 +1,220 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { FlyerItem } from "@/lib/types";
+import { choiceKey, loadChoice, saveChoice } from "@/lib/benchmark-display";
+import { invalidateResults } from "@/lib/cache";
+import { money } from "@/lib/format";
+import { DATA_CHANGED } from "./useDatasetRefresh";
+
+type Mode = "local" | "token" | "disabled";
+export default function PriceEditor({ item }: { item: FlyerItem }) {
+  const router = useRouter(),
+    inFlight = useRef(false);
+  const [current, setCurrent] = useState(item),
+    [draft, setDraft] = useState(item.price?.toFixed(2) ?? ""),
+    [mode, setMode] = useState<Mode | null>(null),
+    [loading, setLoading] = useState(false),
+    [saving, setSaving] = useState(false),
+    [token, setToken] = useState(""),
+    [error, setError] = useState(""),
+    [message, setMessage] = useState(""),
+    [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const ac = new AbortController();
+    setLoading(true);
+    setError("");
+    setMode(null);
+    fetch(`/api/items/${item.item_id}/price`, {
+      cache: "no-store",
+      signal: ac.signal,
+    })
+      .then(async (res) => {
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error);
+        return body;
+      })
+      .then((body) => {
+        if (ac.signal.aborted) return;
+        setCurrent(body.item);
+        setDraft(body.item.price?.toFixed(2) ?? "");
+        setMode(body.mode);
+      })
+      .catch((e) => {
+        if (!ac.signal.aborted) setError((e as Error).message);
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setLoading(false);
+      });
+    return () => ac.abort();
+  }, [item.item_id, revision]);
+  async function save(price: number | null) {
+    if (inFlight.current || !mode || mode === "disabled") return;
+    if (
+      price !== null &&
+      (!Number.isFinite(price) ||
+        price <= 0 ||
+        price > 100000 ||
+        Math.abs(price * 100 - Math.round(price * 100)) > 1e-7)
+    ) {
+      setError(
+        "Enter a positive price up to $100,000 with at most two decimal places.",
+      );
+      return;
+    }
+    const expected = current.price_basis === "manual" ? current.price : null;
+    if (price === expected) return;
+    if (mode === "token" && !token) {
+      setMessage("Enter the editing token, then save the price.");
+      return;
+    }
+    inFlight.current = true;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const personal = loadChoice(choiceKey(current));
+      const res = await fetch(`/api/items/${item.item_id}/price`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ price, key: current.price_key, expected }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Could not save this price.");
+      const carried =
+        !personal ||
+        saveChoice(choiceKey(body.item), { ...personal, benchmark: null });
+      setCurrent(body.item);
+      setDraft(body.item.price?.toFixed(2) ?? "");
+      setToken("");
+      setMessage(
+        price === null
+          ? "Source flyer price restored for everyone."
+          : "Price updated for everyone.",
+      );
+      if (!carried)
+        setMessage(
+          "Price saved for everyone, but your device’s quantity preference could not be carried forward. Reopen price details to review it.",
+        );
+      invalidateResults();
+      window.dispatchEvent(new Event(DATA_CHANGED));
+      router.refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="price-editor">
+      <form
+        className="price-editor__form"
+        aria-busy={loading || saving}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(draft.trim() ? Number(draft) : NaN);
+        }}
+      >
+        <p className="fineprint">
+          Enter the price for the same package, quantity or rate shown in the
+          flyer. Use Save price to apply it.
+        </p>
+        <p className="fineprint">
+          Source flyer price:{" "}
+          {current.source_price == null
+            ? "Not stated"
+            : money(current.source_price)}
+          {current.pre_price_text || current.post_price_text
+            ? ` · ${[current.pre_price_text, current.post_price_text].filter(Boolean).join(" ")}`
+            : ""}
+          .
+        </p>
+        {loading ? (
+          <p role="status">Loading price…</p>
+        ) : (
+          <>
+            <label>
+              Flyer price ($)
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0.01"
+                max="100000"
+                step="0.01"
+                required
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setError("");
+                  setMessage("");
+                }}
+                disabled={saving || mode === null || mode === "disabled"}
+              />
+            </label>
+            {mode === "token" && (
+              <label>
+                Price editing token
+                <input
+                  type="password"
+                  aria-label="Price editing token"
+                  autoComplete="off"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                />
+                <span className="fineprint">
+                  Use the server’s editing/refresh token. It is never stored in
+                  your browser.
+                </span>
+              </label>
+            )}
+            {mode === "disabled" && (
+              <p className="fineprint">
+                Shared price editing is disabled on this server.
+              </p>
+            )}
+            <div className="actions">
+              <button
+                className="btn"
+                type="submit"
+                disabled={saving || !mode || mode === "disabled"}
+              >
+                {saving ? "Saving price…" : "Save price"}
+              </button>
+              <button
+                className="link-btn"
+                type="button"
+                disabled={
+                  saving ||
+                  current.price_basis !== "manual" ||
+                  !mode ||
+                  mode === "disabled"
+                }
+                onClick={() => void save(null)}
+              >
+                Restore source price
+              </button>
+            </div>
+          </>
+        )}
+        {error && (
+          <p role="alert">
+            {error}{" "}
+            <button
+              className="link-btn"
+              type="button"
+              disabled={saving || loading}
+              onClick={() => setRevision((v) => v + 1)}
+            >
+              Reload price
+            </button>
+          </p>
+        )}
+        {message && <p role="status">{message}</p>}
+      </form>
+    </div>
+  );
+}

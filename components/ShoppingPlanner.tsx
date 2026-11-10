@@ -144,7 +144,7 @@ export default function ShoppingPlanner() {
       <header className="watch-heading">
         <div>
           <h1>Deal watchlist</h1>
-          <p>Plan groceries and follow your saved deals.</p>
+          <p>Save groceries, compare offers and check off your list.</p>
         </div>
         <div className="watch-check-action">
           <button
@@ -189,7 +189,7 @@ export default function ShoppingPlanner() {
       <div className="watch-layout">
         <aside className="watch-groups" aria-label="Watchlist groups">
           <h2>
-            Your groups{" "}
+            Groups{" "}
             <InfoTip label="About watchlist groups">
               Groups organize your saved groceries. Choose a destination when
               saving from Browse, or use the group selector on any item to move
@@ -259,76 +259,100 @@ export default function ShoppingPlanner() {
                 {list.entries.length - completed} to get · {completed} completed
               </p>
             </div>
-            <details key={list.id} className="watch-manage">
-              <summary>Manage group</summary>
-              <label>
-                Group name
-                <input
-                  key={list.id + list.name}
-                  defaultValue={list.name}
-                  maxLength={100}
-                  onBlur={(e) => {
-                    const name = e.target.value.trim();
-                    if (name && name !== list.name)
-                      change((p) => ({
+          </div>
+          <details key={`group:${list.id}`} className="watch-manage">
+            <summary>Group settings</summary>
+            <div className="watch-manage__body">
+              <form
+                className="watch-rename"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const name = new FormData(e.currentTarget)
+                    .get("groupName")
+                    ?.toString()
+                    .trim();
+                  if (name && name !== list.name)
+                    change(
+                      (p) => ({
                         ...p,
                         lists: p.lists.map((l) =>
                           l.id === list.id ? { ...l, name } : l,
                         ),
-                      }));
-                  }}
-                />
-              </label>
-              <button
-                className="link-btn"
-                disabled={state.lists.indexOf(list) === 0}
-                onClick={() =>
-                  change((p) => {
-                    const lists = [...p.lists],
-                      i = lists.findIndex((l) => l.id === list.id);
-                    [lists[i - 1], lists[i]] = [lists[i], lists[i - 1]];
-                    return { ...p, lists };
-                  })
-                }
+                      }),
+                      "Group renamed.",
+                    );
+                }}
               >
-                Move group up
-              </button>
-              <button
-                className="link-btn"
-                disabled={state.lists.length < 2}
-                onClick={() =>
-                  change(
-                    (p) => deleteGroup(p, list.id),
-                    "Group removed; its items moved to the first remaining group.",
-                  )
-                }
-              >
-                Delete group, keep items
-              </button>
-              <button
-                className="link-btn"
-                disabled={!completed}
-                onClick={() =>
-                  change((p) => ({
-                    ...p,
-                    lists: p.lists.map((l) =>
-                      l.id === list.id
-                        ? {
-                            ...l,
-                            entries: l.entries.map((e) => ({
-                              ...e,
-                              checked: false,
-                            })),
-                          }
-                        : l,
-                    ),
-                  }))
-                }
-              >
-                Uncheck all
-              </button>
-            </details>
-          </div>
+                <label>
+                  Group name
+                  <input
+                    key={list.id + list.name}
+                    defaultValue={list.name}
+                    maxLength={100}
+                    name="groupName"
+                    required
+                  />
+                </label>
+                <button className="btn" type="submit">
+                  Save name
+                </button>
+              </form>
+              <div className="watch-manage__actions">
+                <button
+                  className="btn"
+                  disabled={state.lists.indexOf(list) === 0}
+                  onClick={() =>
+                    change((p) => {
+                      const lists = [...p.lists],
+                        i = lists.findIndex((l) => l.id === list.id);
+                      [lists[i - 1], lists[i]] = [lists[i], lists[i - 1]];
+                      return { ...p, lists };
+                    })
+                  }
+                >
+                  Move group up
+                </button>
+                <button
+                  className="btn watch-delete-group"
+                  disabled={state.lists.length < 2}
+                  onClick={() =>
+                    change(
+                      (p) => deleteGroup(p, list.id),
+                      "Group removed; its items moved to the first remaining group.",
+                    )
+                  }
+                >
+                  Delete group, keep items
+                </button>
+                <button
+                  className="btn"
+                  disabled={!completed}
+                  onClick={() =>
+                    change((p) => ({
+                      ...p,
+                      lists: p.lists.map((l) =>
+                        l.id === list.id
+                          ? {
+                              ...l,
+                              entries: l.entries.map((e) => ({
+                                ...e,
+                                checked: false,
+                              })),
+                            }
+                          : l,
+                      ),
+                    }))
+                  }
+                >
+                  Uncheck all
+                </button>
+              </div>
+              <p className="watch-help">
+                Deleting a group moves its groceries to the first remaining
+                group.
+              </p>
+            </div>
+          </details>
           <FlyerItemSearch
             key={list.id}
             label="Add a grocery"
@@ -413,7 +437,7 @@ export default function ShoppingPlanner() {
           )}
           {!list.entries.length && (
             <div className="cart-empty">
-              <h2>A little planning goes a long way.</h2>
+              <h2>No groceries in this group yet</h2>
               <p>
                 Save deals from flyers or add groceries above. They stay here
                 from week to week.

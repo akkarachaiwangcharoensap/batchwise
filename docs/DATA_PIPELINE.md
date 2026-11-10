@@ -237,7 +237,7 @@ external schedules or source schemas were changed by this investigation.
 
 ## Shared category corrections
 
-The item page’s **Product labels & source details** category selector automatically
+The item page’s **Edit item → Category** selector automatically
 PUTs to `/api/items/[id]/category`. The protected route invokes the separate
 `grocery_pipeline.categories` worker. The worker locks and atomically publishes
 `data/curated/item-categories.json` (override with `FLYER_CATEGORY_OVERRIDES`).
@@ -255,3 +255,34 @@ correction. Deployments must share the configured seed file to share edits acros
 
 Price and reference preferences still use browser storage. Debounced autosave validates
 explicit quantity edits before replacing a saved choice and reports storage failures.
+
+## Shared flyer price corrections
+
+`PUT /api/items/[id]/price` shares the category editor’s local/token access checks
+and bounded requests. A separate `grocery_pipeline.prices` worker verifies listing,
+source price, quantity and terms under the flyer lock, checks the previously
+observed manual value, then locks/atomically publishes the versioned price seed.
+Default: `data/curated/item-prices.json`; override: `FLYER_PRICE_OVERRIDES`.
+
+The read-only DAL overlays corrected amounts and scaled unit prices before SQL
+filtering/sorting and includes the seed revision in dataset generations. Original
+amount/display fields remain exposed as source facts. Existing comparable benchmark
+payloads are recalculated from the same matched product, observation and source
+quantity; missing/ambiguous quantities stay uncomparable. No source or benchmark
+DB writes occur. Worker failure retains previous corrections; conflicting source
+revisions or concurrent edits require a reload. Browser editing carries exact-item
+personal quantity choices to the corrected price and clears/recalculates their
+cached reference values. Other devices refresh shared facts through existing
+source/focus checks.
+
+
+### Settings data overview
+
+`GET /api/datasets` adds optional `overview.storage` and
+`overview.flyerUpdates`. Storage has public dataset labels and measured bytes for
+the three databases plus their WAL files; unreadable/missing files return null.
+Paths are not exposed. History reads the last eight `fetch_runs` in descending ID
+order with timestamps, status, items written and error count. It does not read raw
+logs, mutate sources, ingest data, or reconstruct historical prices. Existing
+status fields remain intact. Settings renders these as summary cards, storage
+segments, comparison coverage and labelled update bars with text equivalents.

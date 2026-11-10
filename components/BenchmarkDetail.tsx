@@ -76,7 +76,7 @@ export default function BenchmarkDetail({
                   ? "Unavailable"
                   : displayedPrice(b.flyer_price, basis)}{" "}
                 {b.basis
-                  ? `— ${b.basis}; converted to the StatCan basis: ${basis.label}`
+                  ? `Basis: ${b.basis}; converted to the StatCan basis: ${basis.label}`
                   : ""}
               </dd>
               <dt>Benchmark (calculated)</dt>

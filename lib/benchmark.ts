@@ -6,6 +6,7 @@ import {
   hasDataset,
 } from "./db";
 import { MANUAL_CATEGORY_SQL, categoryRevision } from "./category-overrides";
+import { MANUAL_PRICE_SQL, priceRevision } from "./price-overrides";
 import { referenceArea } from "./reference-geography";
 import type { Benchmark, DatasetMeta } from "./types";
 export const COMPARISON_STATUSES = [
@@ -76,8 +77,11 @@ export function comparisonSql(
     (/^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(normalizedPostal)
       ? province(normalizedPostal)
       : "DEFAULT");
+  const edited = `${MANUAL_PRICE_SQL} IS NOT NULL`;
+  const payload = `CASE WHEN ${edited} THEN corrected_benchmark(b.payload,${MANUAL_PRICE_SQL},i.price) ELSE b.payload END`;
+  const status = `CASE WHEN ${edited} THEN COALESCE(json_extract(${payload},'$.status'),'no_benchmark') ELSE COALESCE(b.status,'no_benchmark') END`;
   return {
-    cols: "b.payload AS benchmark_json, COALESCE(b.status,'no_benchmark') AS benchmark_status, b.confidence AS benchmark_confidence, b.percent_difference AS benchmark_difference, b.safe_savings AS benchmark_safe",
+    cols: `${payload} AS benchmark_json, ${status} AS benchmark_status, b.confidence AS benchmark_confidence, CASE WHEN ${edited} THEN json_extract(${payload},'$.percent_difference') ELSE b.percent_difference END AS benchmark_difference, CASE WHEN ${status} IN ('below_benchmark','near_benchmark','above_benchmark') THEN b.safe_savings ELSE 0 END AS benchmark_safe`,
     join: `LEFT JOIN benchmark.comparisons b ON b.flyer_item_id=i.id AND b.scope_code='${scope}' AND b.content_hash IS i.content_hash AND b.calc_unit IS i.calc_unit AND b.calc_unit_price IS i.calc_unit_price AND b.category=i.category AND (${MANUAL_CATEGORY_SQL} IS NULL OR ${MANUAL_CATEGORY_SQL}=i.category) AND b.storage=i.storage AND b.category_confidence IS i.category_confidence AND b.source_flyer_id=f.source_flyer_id AND b.source_item_id=i.source_item_id AND b.effective_from IS COALESCE(i.valid_from,f.valid_from) AND b.effective_to IS COALESCE(i.valid_to,f.valid_to)`,
   };
 }
@@ -119,7 +123,7 @@ export function datasetMeta(): DatasetMeta {
         .get() as DatasetMeta["statscan"])
     : null;
   return {
-    generation: `${flyerSignature()}:${source?.generation_id ?? "missing"}:${build?.generation_id ?? "missing"}:${ready}:${categoryRevision()}`,
+    generation: `${flyerSignature()}:${source?.generation_id ?? "missing"}:${build?.generation_id ?? "missing"}:${ready}:${categoryRevision()}:${priceRevision()}`,
     statscan: source,
     matcher: build ? { ...build, ready } : null,
   };

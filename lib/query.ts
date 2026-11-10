@@ -1,4 +1,10 @@
 import {
+  PRICE_KEY_SQL,
+  MANUAL_PRICE_SQL,
+  EFFECTIVE_PRICE_SQL,
+  EFFECTIVE_UNIT_PRICE_SQL,
+} from "./price-overrides";
+import {
   comparisonSql,
   decodeBenchmark,
   datasetMeta,
@@ -83,12 +89,12 @@ export function parseFilters(sp: URLSearchParams): Filters {
 // "Current" = the flyer (or the item) is valid right now. Timestamps are stored in UTC.
 // These queries read the base tables directly so they don't depend on the ingest views.
 const COLS = `i.id AS item_id, m.name AS merchant, f.id AS flyer_id, f.name AS flyer_name, f.flyer_url,
-  i.name, i.brand, i.description, i.price, i.original_price, i.pre_price_text, i.post_price_text,
-  i.sale_story, i.price_display, i.source_category,
+  i.name, i.brand, i.description, ${EFFECTIVE_PRICE_SQL} AS price, i.price AS source_price, ${PRICE_KEY_SQL} AS price_key, CASE WHEN ${MANUAL_PRICE_SQL} IS NULL THEN 'source' ELSE 'manual' END AS price_basis, i.original_price, i.pre_price_text, i.post_price_text,
+  i.sale_story, CASE WHEN ${MANUAL_PRICE_SQL} IS NULL THEN i.price_display ELSE NULL END AS price_display, i.price_display AS source_price_display, i.source_category,
   COALESCE(${MANUAL_CATEGORY_SQL},i.category) AS category,
   CASE WHEN ${MANUAL_CATEGORY_SQL} IS NOT NULL THEN 'manual' ELSE i.category_basis END AS category_basis,
   i.category_rule, i.category_confidence, i.category_note,
-  i.category AS suggested_category, ${CATEGORY_KEY_SQL} AS category_key, i.storage, i.storage_basis, i.calc_unit_price, i.calc_unit,
+  i.category AS suggested_category, ${CATEGORY_KEY_SQL} AS category_key, i.storage, i.storage_basis, ${EFFECTIVE_UNIT_PRICE_SQL} AS calc_unit_price, i.calc_unit,
   i.calc_basis, i.image_url, i.cutout_image_url, i.item_url, i.link_source,
   COALESCE(i.valid_from, f.valid_from) AS valid_from, COALESCE(i.valid_to, f.valid_to) AS valid_to`;
 const FROM = `FROM items i JOIN flyers f ON f.id = i.flyer_id JOIN merchants m ON m.id = f.merchant_id`;
@@ -417,7 +423,7 @@ export function plannerOffers(
       }
       const rows = db
         .prepare(
-          `SELECT ${COLS} ${FROM} WHERE ${clauses.join(" AND ")} ORDER BY i.calc_unit_price IS NULL,i.calc_unit_price,i.price,i.id LIMIT 501`,
+          `SELECT ${COLS} ${FROM} WHERE ${clauses.join(" AND ")} ORDER BY ${EFFECTIVE_UNIT_PRICE_SQL} IS NULL,${EFFECTIVE_UNIT_PRICE_SQL},${EFFECTIVE_PRICE_SQL},i.id LIMIT 501`,
         )
         .all(...args);
       results[r.key] = {

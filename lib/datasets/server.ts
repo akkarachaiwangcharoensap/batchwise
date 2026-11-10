@@ -170,6 +170,39 @@ export function getDatasetStatus(): DatasetStatus {
     };
   });
   return {
+    overview: {
+      storage: [
+        { id: "flyers", label: "Flyers", file: dbPath() },
+        {
+          id: "statscan",
+          label: "Monthly averages",
+          file: datasetPath("statscan"),
+        },
+        {
+          id: "benchmark",
+          label: "Price comparisons",
+          file: datasetPath("benchmark"),
+        },
+      ].map(({ id, label, file }) => {
+        let bytes: number | null = null;
+        try {
+          bytes = fs.statSync(/*turbopackIgnore: true*/ file).size;
+          try {
+            bytes += fs.statSync(/*turbopackIgnore: true*/ `${file}-wal`).size;
+          } catch {
+            /* A database without a WAL has no extra journal storage. */
+          }
+        } catch {
+          /* Missing datasets have no measured storage. */
+        }
+        return { id, label, bytes };
+      }),
+      flyerUpdates: db
+        .prepare(
+          "SELECT id,started_at,finished_at,status,items_written,error_count FROM fetch_runs ORDER BY id DESC LIMIT 8",
+        )
+        .all() as NonNullable<DatasetStatus["overview"]>["flyerUpdates"],
+    },
     registry,
     datasets,
     flyers: run

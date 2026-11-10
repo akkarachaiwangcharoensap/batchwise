@@ -297,7 +297,7 @@ export default function ReferenceTrend({
                     ? p.missingReason
                     : displayedPrice(p.value, basis)}
                 </td>
-                <td>{p.flags || "—"}</td>
+                <td>{p.flags || "None"}</td>
               </tr>
             ))}
           </tbody>

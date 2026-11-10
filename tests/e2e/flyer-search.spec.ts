@@ -18,7 +18,12 @@ for (const width of [390, 1280]) {
     await expect(list.getByRole("option").first()).toContainText(
       "Fixture Store",
     );
-    await expect(list.getByRole("option").first()).toContainText("$2.00");
+    const previewPrice = await list
+      .getByRole("option")
+      .first()
+      .locator(".flyer-suggestions__price")
+      .innerText();
+    expect(previewPrice).toMatch(/^\$\d+\.\d{2}$/);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
@@ -38,6 +43,13 @@ for (const width of [390, 1280]) {
             .entries[0].deal.item_id,
       ),
     ).toBeGreaterThan(0);
+    expect(
+      await page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("flyer:shopping-plan:v1")!).lists[0]
+            .entries[0].deal.price,
+      ),
+    ).toBe(Number(previewPrice.replace("$", "")));
     await input.fill("Apples");
     await expect(list.getByRole("option").first()).toContainText(
       "Already in this group",

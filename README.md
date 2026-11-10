@@ -1,4 +1,4 @@
-# Flyer items web app
+# Flyers
 
 A Next.js interface for browsing the flyer data that `flyer_ingest.py` stores in SQLite.
 Browse as a product grid with thumbnails, filter by category, freshness, store and keyword,
@@ -37,6 +37,13 @@ The database is opened read-only, so the weekly ingest job can keep writing to i
 (x64 and arm64), so no compiler is needed. The included `.npmrc` skips install scripts so npm never
 tries to compile it. On an unusual platform with no prebuilt binary, delete `.npmrc`, install your
 platform's build tools, and run `npm install` again.
+
+## Start here
+
+Open **How it works** at `/welcome` for a four-step guide to location, browsing,
+watchlists and checking prices. The Flyers logo opens this page. Browse remains
+at `/`, preserving existing links and filters. See [release preparation](docs/RELEASE.md)
+for deployment requirements, checks and rollback.
 
 ## Using it
 
@@ -211,7 +218,7 @@ Normalized prices now use the matched StatCan series' published basis: per kg fo
 
 On an item page, **Flyer price & market reference** puts the flyer price beside the dated Statistics Canada average and its monthly trend. Use **Change reference** to search the available series. A broader category match, such as split chicken breast to Chicken breasts, is approximate. If quantity is missing or ambiguous, enter the quantity covered by the stated offer price; mass, volume and counts cannot be mixed. The lookup shows conversion, reference month, geography, fallback, quality flags and freshness. Missing observations or incompatible quantities show “No comparable benchmark”.
 
-Personal mappings are stored in localStorage in this browser and appear on item tiles when the source generation and geography are current. Choose “No comparable reference for this item” to remove the reference, or “Reset to suggested reference” under the calculation details to clear your personal choice. They do not modify shared curated seeds, source databases, server filters or savings sorting. Changed item evidence invalidates a choice; after a new StatCan release, reopen the item and confirm against the refreshed prices. Browser storage must be available to save choices.
+Personal mappings are stored in localStorage in this browser and appear on item tiles when the source generation and geography are current. Choose “No comparable reference for this item” to remove the reference, or “Reset to suggested reference” in Edit item to clear your personal choice. They do not modify shared curated seeds, source databases, server filters or savings sorting. Changed item evidence invalidates a choice; after a new StatCan release, reopen the item and confirm against the refreshed prices. Browser storage must be available to save choices.
 
 `GET /api/items/:id/benchmark?product=<StatCan member ID>&postal=<postal code>` is a read-only lookup returning products, the selected series and an applicable provincial/national observation. `product=none` explicitly selects no benchmark. It remains available when automatic matching has no result; an unloaded StatCan dataset returns 503.
 
@@ -235,7 +242,7 @@ For weight-based series, **per kg / per lb** controls change the comparison card
 
 Weight and price conversions run in opposite directions. One pound is exactly 0.45359237 kg, so **$/kg = $/lb ÷ 0.45359237** and **$/lb = $/kg × 0.45359237**. Thus **$4.98/lb ≈ $10.98/kg**, and $10.98/kg rounds back to $4.98/lb. The number 2.20462 is the pounds-per-kilogram factor; it must be multiplied by the original per-pound price. Web calculations retain full precision until display. The ingest's legacy 453.592 g/lb factor is preserved for compatibility; its sub-part-per-million difference does not explain a $2.20/kg result.
 
-Under **Edit flyer price details**, choose **Per lb, kg, or another unit** and set **Priced per** to **Pound (lb)** for a flyer quoting $4.98/lb. This uses a quantity of **1 lb**. When a reliable quantity is already stored, **Use the flyer’s size or rate** keeps it in both the editor and the comparison. Choose **For the whole package** when correcting the total weight or count covered by the stated price. Explicit package/per-unit choices are now saved, including a package quantity of 1. Entering 4.98 as the quantity in lb means $4.98 for 4.98 lb, which yields $2.20/kg. The flyer comparison card now shows the entered price and quantity alongside the calculated result. Save the corrected basis to update the device’s existing preference.
+Under **Edit item → Quantity & pricing basis**, choose **Per lb, kg, or another unit** and set **Priced per** to **Pound (lb)** for a flyer quoting $4.98/lb. This uses a quantity of **1 lb**. When a reliable quantity is already stored, **Use the flyer’s size or rate** keeps it in both the editor and the comparison. Choose **For the whole package** when correcting the total weight or count covered by the stated price. Explicit package/per-unit choices are now saved, including a package quantity of 1. Entering 4.98 as the quantity in lb means $4.98 for 4.98 lb, which yields $2.20/kg. The flyer comparison card now shows the entered price and quantity alongside the calculated result. Save the corrected basis to update the device’s existing preference.
 
 ## Deal watchlist
 
@@ -264,7 +271,7 @@ normalize to the benchmark unit.
 
 The browse header is compact, and monthly-average settings, comparison filters, price history,
 conversion evidence and update administration are expandable. Product details have a labelled
-**Add to cart** button; cards retain the compact cart toggle with visible feedback. Assumed
+**Add to watchlist** button; cards retain the compact cart toggle with visible feedback. Assumed
 pricing units are explicitly marked as estimates and remain labelled after saving/reloading.
 
 Name sorting puts named, priced offers first and keeps incomplete/image-only offers available.
@@ -289,14 +296,14 @@ and an additive weekly history proposal. Flyer storage currently retains old
 flyers by default but overwrites revisions; it is not a complete price history.
 The proposed history tables and cart identity migration are not implemented.
 
-Browse, Cart and Settings share one main navigation bar across all pages.
+Browse, Watchlist and Settings share one main navigation bar across all pages.
 The cart explicitly marks expired offers from older flyers, upcoming offers,
 missing source rows and unverified availability. These offers stay saved but do
 not contribute to estimated totals. A still-valid multiweek offer remains active.
 
 ### Correct an item’s category and price options
 
-On an item page, expand **Product labels & source details** and choose a category.
+On an item page, open **Edit item** and choose a category.
 Changes save automatically and apply to everyone; a confirmation appears after saving.
 Choose **Automatic** to restore the ingest suggestion. Manual labels appear in browsing,
 filters and the cart. Corrections are specific to the source item and flyer dates.
@@ -306,7 +313,7 @@ Shared editing uses the existing protected refresh access: run `npm run dev:loca
 for a remote server. In token mode, enter the editing token and press Enter or leave
 the token field to finish saving. Tokens are not persisted in browser storage.
 
-Under **Edit flyer price details**, price mode, quantity and unit changes save automatically
+Under **Edit item → Quantity & pricing basis**, price mode, quantity and unit changes save automatically
 after a short pause. Reference relationship changes also autosave. These comparison
 preferences remain personal to this browser. Incomplete quantities are not saved;
 notifications distinguish saved changes from validation or storage errors.
@@ -317,7 +324,7 @@ notifications distinguish saved changes from validation or storage errors.
 and schema are retained: existing groups, quantities, completed items and generic
 needs reappear without migration. Old price-watch rules remain stored. Save or
 unsave a flyer with its bookmark button; new saves go into the selected group.
-Create groups under **New group**, rename or reorder them under **Manage group**, and move items
+Create groups under **New group**, rename or reorder them under **Group settings**, and move items
 with the group selector on each row. Deleting a group moves its items into the first
 remaining group; removing an individual item offers Undo. Checkmarks persist until
 unchecked, including across flyer refreshes.
@@ -356,8 +363,8 @@ into the chosen group and opens that group when you visit Watchlist. The bookmar
 button still saves to the selected group in one click. Selecting the same group
 again keeps the existing quantity and checkmark.
 
-Watchlist rows show quantity, unit, group and removal controls directly. **Edit
-item** renames the entry; **Compare other offers** is separate. **Search for deals**
+Watchlist rows show quantity, unit, group and removal controls directly. Open the
+product name to edit its flyer details; **Compare other offers** selects a replacement. **Search for deals**
 has been removed. Product search applies with Enter or the Search button.
 
 Watchlist pricing uses the latest saved source row and the exact item's personal
@@ -398,3 +405,58 @@ flyer products by name (the existing search also recognizes brands). Press Enter
 or **Filter** to apply it, and **Clear** to remove it. Category, store, location,
 reference province and sorting remain selected. The header’s **Search products**
 dropdown remains available for opening an individual offer.
+
+### Correct a flyer item’s price
+
+On an item page, open **Edit item** beside the watchlist button and use **Flyer price**, enter
+an amount and choose **Save price**. Like shared category corrections, the change
+applies to everyone for that exact flyer listing. Prices accept positive amounts
+up to $100,000 with at most two decimal places. Use **Restore source price** to
+remove a correction. Source price, offer terms and quantity evidence are retained.
+
+Corrected prices are labelled **edited** in Browse and watchlists. Reliable unit
+prices, sorting, watchlist estimates and existing comparable market references
+recalculate using the corrected amount. Uncertain quantities remain uncomparable.
+Personal quantity/reference selections on this device carry forward when you edit
+or restore the same listing’s price; their cached comparisons are recalculated.
+Corrections do not transfer to another flyer or changed source-price evidence.
+
+Shared editing uses the same local/token protection as category editing. The web
+connection stays read-only; `grocery_pipeline.prices` locks and atomically publishes
+`data/curated/item-prices.json` (override with `FLYER_PRICE_OVERRIDES`). The source
+and benchmark databases are unchanged. Keep this seed with the deployment to retain
+corrections. Refreshing unchanged flyers preserves them; a revised source price or
+quantity invalidates the old correction rather than applying it blindly.
+
+`GET /api/items/:id/price` returns `{item, mode}`. Protected `PUT` accepts
+`{price, key, expected}`: price is a valid amount or null to restore, key is the
+returned `price_key`, and expected is the previous manual price or null. Conflicting
+edits return 409. Item APIs add `source_price`, `source_price_display`, `price_key`
+and `price_basis` (`source|manual`); `price` and calculated unit prices reflect the
+applicable correction. Price-seed revisions participate in cache invalidation.
+
+
+### One place to edit an item
+
+Use **Edit item** beside the watchlist action to open the single editing panel.
+It contains **Flyer price**, **Category**, **Quantity & pricing basis**, and
+**Market reference** (including province and product relationship). Shared price
+and category fields are clearly marked; quantity and comparison preferences are
+marked **On this device**. Price changes use **Save price**; category and personal
+comparison changes keep their existing automatic saving behavior and feedback.
+Source details, monthly price history and other-store offers remain read-only
+inspection sections. Open a watchlist product by its name to access the same editor.
+
+### Data overview and group settings
+
+Settings shows saved item counts, database storage, comparison coverage and the
+last eight recorded flyer updates. Storage includes database files and write
+journals, excluding images, raw downloads and logs. Update bars show offers
+processed per run, including repeated offers; they are not a price history or a
+storage growth chart. Source details and protected reference refresh actions are
+expandable below the overview.
+
+In Watchlist, **Group settings** opens a panel beneath the group heading. Rename
+with **Save name**, reorder groups, reset checkmarks or delete a group while
+keeping its items. The currently displayed offer is dimmed and labelled
+**Selected** under **Compare other offers**.

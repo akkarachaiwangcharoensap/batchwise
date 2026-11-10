@@ -52,7 +52,6 @@ export default function WatchlistItem({
   onRemove: () => void;
   itemHref: (id: number) => string;
 }) {
-  const [editing, setEditing] = useState(false);
   const [choice, setChoice] = useState<PersonalChoice | null>(null);
   const [validation, setValidation] = useState("");
   const key = item ? choiceKey(item) : "";
@@ -67,6 +66,15 @@ export default function WatchlistItem({
     };
   }, [key]);
   const pricing = item ? watchPricing(item, entry, choice) : null;
+  const offers =
+    current && item
+      ? [
+          item,
+          ...candidates.filter(
+            (candidate) => candidate.item_id !== item.item_id,
+          ),
+        ]
+      : candidates;
   const difference =
     item?.price != null &&
     entry.deal?.price != null &&
@@ -180,7 +188,7 @@ export default function WatchlistItem({
             />
           </label>
           <label>
-            <span className="sr-only">Quantity unit for {name}</span>
+            <span>Unit</span>
             <select
               aria-label={`Quantity unit for ${name}`}
               value={entry.unit}
@@ -190,13 +198,13 @@ export default function WatchlistItem({
             >
               {Object.entries(PLAN_UNITS).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {value === "offer" ? "Flyer offers / packages" : label}
+                  {value === "offer" ? "Packages / offers" : label}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            <span className="sr-only">Group for {name}</span>
+            <span>Group</span>
             <select
               aria-label={`Group for ${name}`}
               value={groupId}
@@ -238,13 +246,6 @@ export default function WatchlistItem({
           </div>
         )}
         <div className="watch-row-actions">
-          <button
-            className="link-btn"
-            aria-expanded={editing}
-            onClick={() => setEditing(!editing)}
-          >
-            {editing ? "Close editor" : "Edit item"}
-          </button>
           {pricing && (
             <details className="watch-breakdown">
               <summary>Price breakdown</summary>
@@ -268,62 +269,20 @@ export default function WatchlistItem({
                 {pricing.warnings.map((w) => (
                   <p key={w}>{w}</p>
                 ))}
-                <Link href={itemHref(item!.item_id)} onClick={rememberReturn}>
-                  Edit flyer price details →
-                </Link>
               </div>
             </details>
           )}
         </div>
-        {editing && (
-          <form
-            className="watch-inline-editor"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const value = new FormData(e.currentTarget)
-                .get("name")
-                ?.toString()
-                .trim();
-              if (value) {
-                onEdit({
-                  name: value,
-                  ...(!entry.deal ? { query: value.slice(0, 100) } : {}),
-                });
-                setEditing(false);
-              }
-            }}
-          >
-            <label>
-              Item name
-              <input
-                name="name"
-                defaultValue={name}
-                required
-                maxLength={1000}
-              />
-            </label>
-            <button className="btn" type="submit">
-              Save name
-            </button>
-            {pricing && (
-              <p className="watch-help">
-                {pricing.basis} · {pricing.calculation}. Use “Edit flyer price
-                details” in Price breakdown to correct the offer’s size or rate.
-              </p>
-            )}
-          </form>
-        )}
         <details className="watch-alternatives">
           <summary>
             {item ? "Compare other offers" : "Find a flyer offer"}
           </summary>
           <p className="watch-help">
-            Choose a replacement only after checking the brand, size and
-            conditions. Your saved quantity and checkmark stay in place.
+            Check the brand, size and conditions before switching.
           </p>
           {!verified ? (
             <p className="watch-help">Check prices to load current offers.</p>
-          ) : !candidates.length ? (
+          ) : !offers.length ? (
             <p className="watch-help">
               No current offers found.{" "}
               <Link href={`/?q=${encodeURIComponent(entry.name)}`}>
@@ -331,31 +290,38 @@ export default function WatchlistItem({
               </Link>
             </p>
           ) : (
-            candidates.slice(0, 8).map((candidate) => (
-              <div className="watch-alternative" key={candidate.item_id}>
-                <span>
-                  <Link
-                    href={itemHref(candidate.item_id)}
-                    onClick={rememberReturn}
-                  >
-                    {candidate.name}
-                  </Link>
-                  <small>
-                    {candidate.merchant} ·{" "}
-                    {candidate.price == null
-                      ? "Price unavailable"
-                      : money(candidate.price)}{" "}
-                    · {candidate.post_price_text}
-                  </small>
-                </span>
-                <button
-                  className="btn"
-                  onClick={() => onEdit({ deal: snapshot(candidate) })}
+            offers.slice(0, 8).map((candidate) => {
+              const selected = candidate.item_id === item?.item_id;
+              return (
+                <div
+                  className={`watch-alternative${selected ? " is-selected" : ""}`}
+                  key={candidate.item_id}
                 >
-                  Use this deal
-                </button>
-              </div>
-            ))
+                  <span>
+                    <Link
+                      href={itemHref(candidate.item_id)}
+                      onClick={rememberReturn}
+                    >
+                      {candidate.name}
+                    </Link>
+                    <small>
+                      {candidate.merchant} ·{" "}
+                      {candidate.price == null
+                        ? "Price unavailable"
+                        : money(candidate.price)}{" "}
+                      · {candidate.post_price_text}
+                    </small>
+                  </span>
+                  <button
+                    className="btn"
+                    disabled={selected}
+                    onClick={() => onEdit({ deal: snapshot(candidate) })}
+                  >
+                    {selected ? "Selected" : "Use this deal"}
+                  </button>
+                </div>
+              );
+            })
           )}
           {truncated && (
             <p className="watch-help">

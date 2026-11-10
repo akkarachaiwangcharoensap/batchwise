@@ -1,6 +1,11 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  refreshPriceSeeds,
+  manualPrice,
+  correctedBenchmark,
+} from "./price-overrides";
 import { refreshCategorySeeds, manualCategory } from "./category-overrides";
 
 export class DbUnavailable extends Error {
@@ -43,6 +48,7 @@ const g = globalThis as unknown as {
 /** All sources are read-only. Reopen attachments together when any file is replaced. */
 export function getDb(): Database.Database {
   refreshCategorySeeds();
+  refreshPriceSeeds();
   const file = dbPath();
   const key = [file, datasetPath("statscan"), datasetPath("benchmark")]
     .map(identity)
@@ -61,6 +67,8 @@ export function getDb(): Database.Database {
   });
   db.pragma("busy_timeout = 5000");
   db.function("manual_category", manualCategory);
+  db.function("manual_price", manualPrice);
+  db.function("corrected_benchmark", correctedBenchmark);
   if (
     !db
       .prepare(

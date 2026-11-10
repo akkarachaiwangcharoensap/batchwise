@@ -8,6 +8,10 @@ export interface FlyerItem {
   brand: string | null;
   description: string | null;
   price: number | null;
+  source_price?: number | null;
+  source_price_display?: string | null;
+  price_key?: string;
+  price_basis?: "manual" | "source";
   original_price: number | null;
   pre_price_text: string | null;
   post_price_text: string | null;
@@ -127,7 +131,19 @@ export interface DatasetMeta {
     ready: boolean;
   } | null;
 }
+export interface DatasetOverview {
+  storage: { id: string; label: string; bytes: number | null }[];
+  flyerUpdates: {
+    id: number;
+    started_at: string;
+    finished_at: string | null;
+    status: string;
+    items_written: number;
+    error_count: number;
+  }[];
+}
 export interface DatasetStatus {
+  overview?: DatasetOverview;
   registry: {
     id: string;
     label: string;

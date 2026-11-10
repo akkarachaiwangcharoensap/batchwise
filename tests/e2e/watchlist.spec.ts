@@ -1,3 +1,4 @@
+import { openItemEditor } from "./item-editor";
 import { test, expect } from "@playwright/test";
 for (const width of [390, 1280]) {
   test(`watchlist groups, checklist, persistence and recovery at ${width}px`, async ({
@@ -29,7 +30,10 @@ for (const width of [390, 1280]) {
     );
     await page.getByLabel("Add a grocery").fill("Milk");
     await page.getByRole("button", { name: "Add item", exact: true }).click();
-    await page.getByText("Manage group", { exact: true }).click();
+    await page.getByText("Group settings", { exact: true }).click();
+    await page.getByLabel("Group name", { exact: true }).fill("Pantry");
+    await page.getByRole("button", { name: "Save name", exact: true }).click();
+    await expect(page.locator(".watch-group-heading h2")).toHaveText("Pantry");
     await page
       .getByRole("button", { name: "Delete group, keep items" })
       .click();
@@ -175,7 +179,7 @@ test("Browse saves directly into a chosen group and confirms the destination", a
   await page.getByRole("link", { name: "Browse", exact: true }).click();
   const tile = page.locator(".tile").first();
   await tile
-    .getByLabel("Save Apples 1 kg to group", { exact: true })
+    .getByRole("combobox", { name: /^Save .* to group$/ })
     .selectOption({ label: "Weekly groceries" });
   await expect(tile.getByRole("status")).toContainText(
     "Saved to Weekly groceries.",
@@ -187,7 +191,7 @@ test("Browse saves directly into a chosen group and confirms the destination", a
   await expect(page.locator(".watch-row")).toHaveCount(1);
   const row = page.locator(".watch-row");
   await row
-    .getByLabel("Group for Apples 1 kg", { exact: true })
+    .getByRole("combobox", { name: /^Group for / })
     .selectOption({ label: "Stock up" });
   await expect(page.locator(".watch-row")).toHaveCount(0);
   await page.getByRole("button", { name: "Stock up 1", exact: true }).click();
@@ -199,7 +203,7 @@ test("watchlist uses current edited flyer facts and saved price details, includi
 }) => {
   await page.goto("/item/2");
   const panel = page.locator(".reference-context");
-  await panel.getByText("Edit flyer price details", { exact: true }).click();
+  await openItemEditor(page);
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
@@ -227,13 +231,11 @@ test("watchlist uses current edited flyer facts and saved price details, includi
   await expect(row.getByLabel("Search for deals", { exact: true })).toHaveCount(
     0,
   );
-  await row.getByRole("button", { name: "Edit item", exact: true }).click();
-  await row
-    .getByRole("textbox", { name: "Item name", exact: true })
-    .fill("Apples for lunches");
-  await row.getByRole("button", { name: "Save name", exact: true }).click();
+  await expect(
+    row.getByRole("button", { name: "Edit item", exact: true }),
+  ).toHaveCount(0);
+  await expect(row.getByRole("link", { name: /Edit item/ })).toHaveCount(0);
   await page.reload();
-  await expect(row.locator("h3")).toContainText("Apples for lunches");
   await expect(row.locator(".watch-price-line")).toContainText("$1.00 per kg");
   await expect(row.locator(".watch-cost")).toContainText("$4.00");
   await page.getByLabel("What Check prices does", { exact: true }).click();

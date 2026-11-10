@@ -39,6 +39,9 @@ export default function PriceTag({
         <span className="price__amount">{amount}</span>
         {unit ? <span className="price__unit">{unit}</span> : null}
       </span>
+      {item.price_basis === "manual" && (
+        <small className="price__manual">edited</small>
+      )}
     </span>
   );
 }

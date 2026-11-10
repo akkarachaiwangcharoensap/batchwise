@@ -8,7 +8,7 @@
     "start": "next start",
     "dev:local": "node scripts/local-server.mjs dev",
     "start:local": "node scripts/local-server.mjs start",
-    "test": "tsx --test tests/web.test.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit --incremental false",
     "lint": "eslint .",
