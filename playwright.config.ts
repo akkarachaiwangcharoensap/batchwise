@@ -19,6 +19,7 @@ export default defineConfig({
       STATSCAN_DB: "/tmp/flyer-web-e2e/statscan.db",
       BENCHMARK_DB: "/tmp/flyer-web-e2e/benchmark.db",
       PIPELINE_STATE_DIR: "/tmp/flyer-web-e2e/state",
+      PIPELINE_RAW_DIR: "/tmp/flyer-web-e2e/raw",
     },
   },
 });

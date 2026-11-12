@@ -1,13 +1,12 @@
+"use client";
+import { useEffect, useState } from "react";
+import DataRemoval from "./DataRemoval";
+import type { DatasetRefreshControl } from "./useDatasetRefresh";
 import type { DatasetStatus } from "@/lib/types";
-import { formatDateTime } from "@/lib/format";
+import DataCompaction from "./DataCompaction";
+import { storageSize, formatDateTime } from "@/lib/format";
 import { referenceMonth } from "@/lib/reference-geography";
 
-function storageSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-}
 const updateLabel = (status: string) =>
   ({
     ok: "Completed",
@@ -16,12 +15,54 @@ const updateLabel = (status: string) =>
     running: "In progress",
   })[status] ?? "Unknown status";
 
-export default function DatasetOverview({ status }: { status: DatasetStatus }) {
+export default function DatasetOverview({
+  status,
+  control,
+}: {
+  status: DatasetStatus;
+  control: DatasetRefreshControl;
+}) {
+  const [message, setMessage] = useState("");
+  const [selectedMonthly, setSelectedMonthly] = useState<number[]>([]);
+  const [selectedFlyers, setSelectedFlyers] = useState<number[]>([]);
+  const [selectedComparisons, setSelectedComparisons] = useState<number[]>([]);
+  useEffect(() => {
+    setSelectedMonthly([]);
+    setSelectedFlyers([]);
+    setSelectedComparisons([]);
+  }, [status.datasets.generation]);
+  const reportMonthly = (text: string) => {
+    setMessage(text);
+    setSelectedMonthly([]);
+  };
+  const reportFlyers = (text: string) => {
+    setMessage(text);
+    setSelectedFlyers([]);
+  };
+  const reportComparisons = (text: string) => {
+    setMessage(text);
+    setSelectedComparisons([]);
+  };
   const storage = status.overview?.storage ?? [];
   const measured = storage.filter((entry) => entry.bytes !== null);
   const total = measured.reduce((sum, entry) => sum + entry.bytes!, 0);
   const updates = [...(status.overview?.flyerUpdates ?? [])].reverse();
   const max = Math.max(1, ...updates.map((run) => run.items_written));
+  const monthlyUpdates = status.overview?.monthlyUpdates ?? [];
+  const monthlyIds = monthlyUpdates.map((run) => run.id);
+  const chosenMonthly = selectedMonthly.filter((id) => monthlyIds.includes(id));
+  const comparisonUpdates = status.overview?.comparisonUpdates ?? [];
+  const flyerIds = updates.map((run) => run.id);
+  const comparisonIds = comparisonUpdates.map((run) => run.id);
+  const chosenFlyers = selectedFlyers.filter((id) => flyerIds.includes(id));
+  const chosenComparisons = selectedComparisons.filter((id) =>
+    comparisonIds.includes(id),
+  );
+  const toggle = (values: number[], id: number) =>
+    values.includes(id)
+      ? values.filter((value) => value !== id)
+      : [...values, id];
+  const savedFlyers = status.overview?.flyerItems ?? status.flyers?.rows;
   const matcher = status.datasets.matcher;
   const comparable = matcher?.comparable ?? 0;
   const retained = matcher?.rows_read ?? 0;
@@ -30,11 +71,16 @@ export default function DatasetOverview({ status }: { status: DatasetStatus }) {
     : 0;
   return (
     <div className="dataset-overview">
+      {message && (
+        <p role="status" className="data-removal-feedback">
+          {message}
+        </p>
+      )}
       <div className="data-stats">
         <div className="data-stat">
           <span>Saved flyer items</span>
           <strong>
-            {status.flyers ? status.flyers.rows.toLocaleString() : "Not loaded"}
+            {savedFlyers == null ? "Not loaded" : savedFlyers.toLocaleString()}
           </strong>
           <small>
             {status.flyers?.finished_at
@@ -45,9 +91,11 @@ export default function DatasetOverview({ status }: { status: DatasetStatus }) {
         <div className="data-stat">
           <span>Monthly price records</span>
           <strong>
-            {status.datasets.statscan
-              ? status.datasets.statscan.rows_read.toLocaleString()
-              : "Not loaded"}
+            {status.overview?.monthlyRecords != null
+              ? status.overview.monthlyRecords.toLocaleString()
+              : status.datasets.statscan
+                ? status.datasets.statscan.rows_read.toLocaleString()
+                : "Not loaded"}
           </strong>
           <small>
             {status.datasets.statscan
@@ -90,11 +138,30 @@ export default function DatasetOverview({ status }: { status: DatasetStatus }) {
                       <i className={`data-color-${i}`} aria-hidden="true" />
                       {entry.label}
                     </span>
-                    <strong>
-                      {entry.bytes === null
-                        ? "Not loaded"
-                        : storageSize(entry.bytes)}
-                    </strong>
+                    <div className="storage-controls">
+                      <strong>
+                        {entry.bytes === null
+                          ? "Not loaded"
+                          : storageSize(entry.bytes)}
+                      </strong>
+                      {entry.bytes !== null &&
+                        ["flyers", "benchmark", "statscan"].includes(
+                          entry.id,
+                        ) && (
+                          <DataCompaction
+                            dataset={
+                              entry.id === "flyers"
+                                ? "flyers"
+                                : entry.id === "statscan"
+                                  ? "statscan"
+                                  : "matcher"
+                            }
+                            label={entry.label}
+                            control={control}
+                            onFinished={setMessage}
+                          />
+                        )}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -106,7 +173,8 @@ export default function DatasetOverview({ status }: { status: DatasetStatus }) {
           )}
           <p className="fineprint">
             Database files and their write journals. Images are loaded from the
-            flyer source. Downloads and logs are not included.
+            flyer source. Downloads, logs and cleanup backups are not included.
+            Empty databases retain a small amount of schema storage.
           </p>
         </section>
         <section aria-labelledby="coverage-title" className="data-chart">
@@ -132,7 +200,36 @@ export default function DatasetOverview({ status }: { status: DatasetStatus }) {
               </p>
             </>
           ) : (
-            <p className="muted">Comparisons have not been built yet.</p>
+            <p className="muted">
+              No active comparison data. Use Re-run matching to create it.
+            </p>
+          )}
+          {!!status.overview?.comparisonResults?.length && (
+            <details className="quiet-details comparison-breakdown">
+              <summary>Results by region</summary>
+              <p className="fineprint">
+                One product can have a comparison record for each region. These
+                counts include all saved regional records.
+              </p>
+              <dl>
+                {status.overview.comparisonResults.map((entry) => (
+                  <div key={entry.status}>
+                    <dt>
+                      {(
+                        {
+                          below_benchmark: "Below average",
+                          near_benchmark: "Near average",
+                          above_benchmark: "Above average",
+                          not_comparable: "Cannot compare",
+                          no_benchmark: "No suitable average",
+                        } as Record<string, string>
+                      )[entry.status] ?? entry.status}
+                    </dt>
+                    <dd>{entry.records.toLocaleString()}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
           )}
           <p className="fineprint">
             A comparison needs a suitable product match and a clear quantity.
@@ -142,6 +239,194 @@ export default function DatasetOverview({ status }: { status: DatasetStatus }) {
       </div>
       <section
         className="data-chart data-update-chart"
+        aria-labelledby="monthly-updates-title"
+      >
+        <h3 id="monthly-updates-title">Monthly-average imports</h3>
+        <p className="muted">
+          Each import can contain many months and regions. Counts below show
+          observations still supplied by that import.
+        </p>
+        {!!monthlyUpdates.length && (
+          <div className="data-selection-bar">
+            <label>
+              <input
+                type="checkbox"
+                aria-label="Select all shown monthly-average imports"
+                disabled={control.busy || control.running}
+                checked={chosenMonthly.length === monthlyIds.length}
+                onChange={(e) =>
+                  setSelectedMonthly(e.target.checked ? monthlyIds : [])
+                }
+              />
+              Select all shown
+            </label>
+            <span>{chosenMonthly.length} selected</span>
+            <DataRemoval
+              key={`monthly:${chosenMonthly.join(",")}`}
+              targets={chosenMonthly.map((id) => ({ dataset: "statscan", id }))}
+              triggerLabel="Delete selected"
+              label={`${chosenMonthly.length} selected monthly-average import${chosenMonthly.length === 1 ? "" : "s"}`}
+              control={control}
+              onRemoved={(text) => {
+                setMessage(text);
+                setSelectedMonthly([]);
+              }}
+            />
+          </div>
+        )}
+        {monthlyUpdates.length ? (
+          <ul className="comparison-updates">
+            {monthlyUpdates.map((run) => (
+              <li key={run.id}>
+                <label className="data-entry-select">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select monthly-average import #${run.id}`}
+                    disabled={control.busy || control.running}
+                    checked={chosenMonthly.includes(run.id)}
+                    onChange={() =>
+                      setSelectedMonthly((ids) => toggle(ids, run.id))
+                    }
+                  />
+                  {formatDateTime(run.finished_at)} · #{run.id}
+                </label>
+                <p>
+                  {run.remaining_records.toLocaleString()} observations remain ·{" "}
+                  {run.rows_read.toLocaleString()} processed originally
+                </p>
+                <p className="fineprint">
+                  {run.first_month && run.last_month
+                    ? `${referenceMonth(run.first_month)} to ${referenceMonth(run.last_month)}`
+                    : "History only. Newer imports have replaced these observations."}
+                </p>
+                <DataRemoval
+                  target={{ dataset: "statscan", id: run.id }}
+                  label={`monthly-average import #${run.id}`}
+                  control={control}
+                  onRemoved={reportMonthly}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="fineprint">No monthly-average imports saved.</p>
+        )}
+        <DataRemoval
+          clearDataset="statscan"
+          disabled={
+            !storage.some(
+              (entry) => entry.id === "statscan" && entry.bytes != null,
+            )
+          }
+          triggerLabel="Clear all monthly averages"
+          label="all monthly-average data"
+          control={control}
+          onRemoved={reportMonthly}
+        />
+      </section>
+      <section
+        className="data-chart data-update-chart"
+        aria-labelledby="comparison-updates-title"
+      >
+        <h3 id="comparison-updates-title">Saved comparison updates</h3>
+        <p className="muted">
+          Product links and calculations saved by each matching update.
+        </p>
+        {!!comparisonUpdates.length && (
+          <div className="data-selection-bar">
+            <label>
+              <input
+                type="checkbox"
+                aria-label="Select all shown comparison updates"
+                disabled={control.busy || control.running}
+                checked={chosenComparisons.length === comparisonIds.length}
+                onChange={(e) =>
+                  setSelectedComparisons(e.target.checked ? comparisonIds : [])
+                }
+              />
+              Select all shown
+            </label>
+            <span>{chosenComparisons.length} selected</span>
+            <DataRemoval
+              key={`comparison:${chosenComparisons.join(",")}`}
+              targets={chosenComparisons.map((id) => ({
+                dataset: "matcher",
+                id,
+              }))}
+              triggerLabel="Delete selected"
+              label={`${chosenComparisons.length} selected comparison update${chosenComparisons.length === 1 ? "" : "s"}`}
+              control={control}
+              onRemoved={(text) => {
+                setMessage(text);
+                setSelectedComparisons([]);
+              }}
+            />
+          </div>
+        )}
+        {comparisonUpdates.length ? (
+          <ul className="comparison-updates">
+            {comparisonUpdates.map((run) => (
+              <li key={run.id}>
+                <div className="update-bar-label">
+                  <span>
+                    <label className="data-entry-select">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select comparison update #${run.id}`}
+                        disabled={control.busy || control.running}
+                        checked={chosenComparisons.includes(run.id)}
+                        onChange={() =>
+                          setSelectedComparisons((ids) => toggle(ids, run.id))
+                        }
+                      />
+                      {formatDateTime(run.finished_at)} · #{run.id}
+                    </label>
+                  </span>
+                  <span>
+                    {run.current ? "Latest update" : "Earlier update"}
+                  </span>
+                </div>
+                <p>
+                  {run.remaining_items.toLocaleString()} product links ·{" "}
+                  {run.comparison_records.toLocaleString()} regional comparison
+                  records · {run.archived_items.toLocaleString()} archived
+                  products
+                </p>
+                {run.remaining_items === 0 &&
+                  run.comparison_records === 0 &&
+                  run.archived_items === 0 && (
+                    <p className="fineprint">
+                      History only. No product links, comparison records or
+                      archives remain.
+                    </p>
+                  )}
+                <DataRemoval
+                  target={{ dataset: "matcher", id: run.id }}
+                  label={`comparison update #${run.id}`}
+                  control={control}
+                  onRemoved={reportComparisons}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="fineprint">No saved comparison updates.</p>
+        )}
+        <DataRemoval
+          clearDataset="matcher"
+          disabled={
+            !storage.some(
+              (entry) => entry.id === "benchmark" && entry.bytes != null,
+            )
+          }
+          triggerLabel="Clear all comparisons"
+          label="all comparison data"
+          control={control}
+          onRemoved={reportComparisons}
+        />
+      </section>
+      <section
+        className="data-chart data-update-chart"
         aria-labelledby="updates-title"
       >
         <h3 id="updates-title">Recent flyer updates</h3>
@@ -149,12 +434,53 @@ export default function DatasetOverview({ status }: { status: DatasetStatus }) {
           Offers processed in the last {updates.length || "few"} recorded
           updates.
         </p>
+        {!!updates.length && (
+          <div className="data-selection-bar">
+            <label>
+              <input
+                type="checkbox"
+                aria-label="Select all shown flyer updates"
+                disabled={control.busy || control.running}
+                checked={chosenFlyers.length === flyerIds.length}
+                onChange={(e) =>
+                  setSelectedFlyers(e.target.checked ? flyerIds : [])
+                }
+              />
+              Select all shown
+            </label>
+            <span>{chosenFlyers.length} selected</span>
+            <DataRemoval
+              key={`flyers:${chosenFlyers.join(",")}`}
+              targets={chosenFlyers.map((id) => ({ dataset: "flyers", id }))}
+              triggerLabel="Delete selected"
+              label={`${chosenFlyers.length} selected flyer update${chosenFlyers.length === 1 ? "" : "s"}`}
+              control={control}
+              onRemoved={(text) => {
+                setMessage(text);
+                setSelectedFlyers([]);
+              }}
+            />
+          </div>
+        )}
         {updates.length ? (
           <ol className="update-bars">
             {updates.map((run) => (
               <li key={run.id}>
                 <div className="update-bar-label">
-                  <span>{formatDateTime(run.started_at)}</span>
+                  <span>
+                    <label className="data-entry-select">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select flyer update #${run.id}`}
+                        disabled={control.busy || control.running}
+                        checked={chosenFlyers.includes(run.id)}
+                        onChange={() =>
+                          setSelectedFlyers((ids) => toggle(ids, run.id))
+                        }
+                      />
+                      {formatDateTime(run.started_at)} · #{run.id}
+                    </label>
+                  </span>
                   <span className={`update-state update-state--${run.status}`}>
                     {updateLabel(run.status)}
                   </span>
@@ -169,6 +495,19 @@ export default function DatasetOverview({ status }: { status: DatasetStatus }) {
                   </div>
                   <strong>{run.items_written.toLocaleString()}</strong>
                 </div>
+                <div className="update-owned-data">
+                  <p className="fineprint">
+                    {run.remaining_items == null
+                      ? "Remaining offers are counted before deletion."
+                      : `${run.remaining_items.toLocaleString()} offers still belong to this update.`}
+                  </p>
+                  <DataRemoval
+                    target={{ dataset: "flyers", id: run.id }}
+                    label={`flyer update #${run.id}`}
+                    control={control}
+                    onRemoved={reportFlyers}
+                  />
+                </div>
                 {run.error_count > 0 && (
                   <small className="muted">
                     {run.error_count}{" "}
@@ -181,9 +520,17 @@ export default function DatasetOverview({ status }: { status: DatasetStatus }) {
         ) : (
           <p className="fineprint">No flyer updates have been recorded yet.</p>
         )}
+        <DataRemoval
+          clearDataset="flyers"
+          triggerLabel="Clear all flyer data"
+          label="all flyer data"
+          control={control}
+          onRemoved={reportFlyers}
+        />
         <p className="fineprint">
           An update can process the same offer again. These counts show update
-          activity, not new items or a price history.
+          activity, not new items or a price history. Delete removes only data
+          still owned by the selected update; newer versions stay.
         </p>
       </section>
     </div>

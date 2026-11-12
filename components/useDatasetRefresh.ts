@@ -11,6 +11,7 @@ export function useDatasetRefresh() {
   const [error, setError] = useState("");
   const [statusError, setStatusError] = useState("");
   const [busyDataset, setBusyDataset] = useState<string | null>(null);
+  const [maintenanceBusy, setMaintenanceBusy] = useState(false);
   const [token, setToken] = useState("");
   const generation = useRef<string | null>(null);
   const activeJobs = useRef(new Set<string>());
@@ -100,7 +101,8 @@ export function useDatasetRefresh() {
     error: error || statusError,
     setError,
     busyDataset,
-    busy: busyDataset !== null,
+    busy: busyDataset !== null || maintenanceBusy,
+    setMaintenanceBusy,
     running,
     token,
     setToken,

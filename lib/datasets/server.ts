@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { dataFiles } from "./files";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { dbPath, datasetPath, getDb } from "../db";
@@ -106,13 +107,23 @@ export function capabilities(): DatasetStatus["refresh"] {
     enabled: !reason,
     mode,
     reason,
+    flyersPostal: process.env.FLYER_REFRESH_ENABLED === "1",
     flyers:
       process.env.FLYER_REFRESH_ENABLED === "1" &&
       !!process.env.FLYER_LOCATIONS,
   };
 }
 export function getDatasetStatus(): DatasetStatus {
+  // Resolve metadata helpers before retaining a connection. A helper may reopen
+  // attachments when a worker atomically replaces a database file.
+  const datasets = datasetMeta();
   const db = getDb();
+  const hasBenchmark = (
+    db.prepare("PRAGMA database_list").all() as { name: string }[]
+  ).some((entry) => entry.name === "benchmark");
+  const hasStatscan = (
+    db.prepare("PRAGMA database_list").all() as { name: string }[]
+  ).some((entry) => entry.name === "statscan");
   const run = db
     .prepare(
       "SELECT finished_at,status FROM fetch_runs ORDER BY id DESC LIMIT 1",
@@ -125,7 +136,6 @@ export function getDatasetStatus(): DatasetStatus {
     const job = active ? getJob(active.id) : null;
     return job ? [job] : [];
   });
-  const datasets = datasetMeta();
   const lastCheck = read<{ checked_at: string }>(
     path.join(stateDir(), "statscan-check.json"),
   );
@@ -169,8 +179,69 @@ export function getDatasetStatus(): DatasetStatus {
           : "unavailable"),
     };
   });
+  const comparisonColumns = hasBenchmark
+    ? (db.prepare("PRAGMA benchmark.table_info(build_runs)").all() as {
+        name: string;
+      }[])
+    : [];
+  const visibleBuilds = comparisonColumns.some(
+    (column) => column.name === "removed_at",
+  )
+    ? "WHERE b.removed_at IS NULL"
+    : "";
+  const comparisonUpdates = hasBenchmark
+    ? db
+        .prepare(
+          `
+    SELECT b.id,b.finished_at,b.rows_read,b.matched,b.comparable,
+      (SELECT COUNT(*) FROM benchmark.matches m WHERE m.build_run_id=b.id) AS remaining_items,
+      (SELECT COUNT(*) FROM benchmark.comparisons c JOIN benchmark.matches m USING(item_key) WHERE m.build_run_id=b.id) AS comparison_records,
+      (SELECT COUNT(*) FROM benchmark.archived_matches a WHERE json_valid(a.match_json) AND json_extract(a.match_json,'$.build_run_id')=b.id) AS archived_items,
+      b.id=(SELECT MAX(id) FROM benchmark.build_runs) AS current
+    FROM benchmark.build_runs b ${visibleBuilds} ORDER BY b.id DESC LIMIT 8
+  `,
+        )
+        .all()
+        .map((row) => {
+          const entry = row as Record<string, unknown>;
+          return { ...entry, current: !!entry.current };
+        })
+    : [];
+  const flyerItems = (
+    db.prepare("SELECT COUNT(*) AS n FROM items").get() as { n: number }
+  ).n;
   return {
     overview: {
+      files: dataFiles(),
+      flyerItems,
+      monthlyRecords: hasStatscan
+        ? (
+            db.prepare("SELECT COUNT(*) AS n FROM statscan.prices").get() as {
+              n: number;
+            }
+          ).n
+        : 0,
+      monthlyUpdates: hasStatscan
+        ? (db
+            .prepare(
+              `SELECT r.id,r.finished_at,r.rows_read,r.latest_month,
+        (SELECT COUNT(*) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS remaining_records,
+        (SELECT MIN(ref_month) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS first_month,
+        (SELECT MAX(ref_month) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS last_month
+        FROM statscan.ingest_runs r ORDER BY r.id DESC LIMIT 8`,
+            )
+            .all() as NonNullable<DatasetStatus["overview"]>["monthlyUpdates"])
+        : [],
+      comparisonUpdates: comparisonUpdates as NonNullable<
+        DatasetStatus["overview"]
+      >["comparisonUpdates"],
+      comparisonResults: hasBenchmark
+        ? (db
+            .prepare(
+              "SELECT status,COUNT(*) AS records FROM benchmark.comparisons GROUP BY status ORDER BY status",
+            )
+            .all() as { status: string; records: number }[])
+        : [],
       storage: [
         { id: "flyers", label: "Flyers", file: dbPath() },
         {
@@ -199,7 +270,11 @@ export function getDatasetStatus(): DatasetStatus {
       }),
       flyerUpdates: db
         .prepare(
-          "SELECT id,started_at,finished_at,status,items_written,error_count FROM fetch_runs ORDER BY id DESC LIMIT 8",
+          `SELECT r.id,r.started_at,r.finished_at,r.status,r.items_written,r.error_count,
+          (SELECT COUNT(*) FROM items i WHERE i.last_seen_run_id=r.id) AS remaining_items,
+          (SELECT COUNT(*) FROM flyers f WHERE f.last_seen_run_id=r.id AND NOT EXISTS
+            (SELECT 1 FROM items i WHERE i.flyer_id=f.id AND (i.last_seen_run_id IS NULL OR i.last_seen_run_id<>r.id))) AS remaining_flyers
+          FROM fetch_runs r ORDER BY r.id DESC LIMIT 8`,
         )
         .all() as NonNullable<DatasetStatus["overview"]>["flyerUpdates"],
     },
@@ -208,9 +283,7 @@ export function getDatasetStatus(): DatasetStatus {
     flyers: run
       ? {
           ...run,
-          rows: (
-            db.prepare("SELECT COUNT(*) AS n FROM items").get() as { n: number }
-          ).n,
+          rows: flyerItems,
         }
       : null,
     refresh: capabilities(),
@@ -235,10 +308,13 @@ export function enqueue(
     throw new RequestError(404, "Unknown dataset.");
   const capability = capabilities();
   if (!capability.enabled) throw new RequestError(503, capability.reason);
-  if (dataset === "flyers" && !capability.flyers)
+  if (
+    dataset === "flyers" &&
+    !(postal ? capability.flyersPostal : capability.flyers)
+  )
     throw new RequestError(
       503,
-      "Flyer refresh requires server-owned locations and explicit opt-in.",
+      "Flyer refresh requires explicit opt-in and a postal code or server-configured location.",
     );
   return new Promise((resolve, reject) => {
     const python = pythonExecutable();

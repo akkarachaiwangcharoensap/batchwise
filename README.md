@@ -54,7 +54,7 @@ for deployment requirements, checks and rollback.
   Remote refresh asks for a temporary token when you click; it is never saved in browser storage.
   Run with `npm run dev:local` / `start:local` for local access and configure
   `FLYER_REFRESH_ENABLED=1` plus `FLYER_LOCATIONS`; remote access retains token protection.
-- **Settings** in the header contains updates and source information. Product search stays in the sticky navigation on every page. Press Enter or Search to apply a product search on any page, with your browsing filters retained. Typing shows flyer suggestions; Browse results only change after submission. Press `/` to focus search.
+- **Settings** in the header contains location updates and a link to **Manage data**. Product search stays in the sticky navigation on every page. Press Enter or Search to apply a product search on any page, with your browsing filters retained. Typing shows flyer suggestions; Browse results only change after submission. Press `/` to focus search.
 - **Categories** run across the top. Pick one or several; counts follow your other filters.
 - **Filters** (sidebar on desktop, a bottom sheet on phones): freshness, store, location (when you
   ingest more than one postal code) and three switches:
@@ -127,7 +127,7 @@ disk won't work without moving the data to a hosted database.
 
 ## Statistics Canada benchmarks
 
-The app can compare flyer unit prices with Statistics Canada's monthly averages. Matching is deliberately conservative: most offers have no benchmark. Tiles show calculated differences with geography, reference month and confidence; the item page explains the match, conditions and recent monthly prices. The **Settings** page contains flyer updates and a **Data** panel for source status and reference refresh controls. Original flyer facts and calculated labels remain separate.
+The app can compare flyer unit prices with Statistics Canada's monthly averages. Matching is deliberately conservative: most offers have no benchmark. Tiles show calculated differences with geography, reference month and confidence; the item page explains the match, conditions and recent monthly prices. **Settings → Manage data** (`/data`) contains source status, storage, deletion and reference refresh controls. Original flyer facts and calculated labels remain separate.
 
 StatCan averages include sales and promotions; a flyer price below average is not a guarantee of exceptional savings. Ambiguous sizes, conflicting product qualifiers and incompatible units are excluded. Some existing flyer unit calculations misread decimal commas or ranges; those calculations are preserved for compatibility and excluded from benchmarking. Image-only conditions cannot be reconstructed from stored text.
 
@@ -151,7 +151,7 @@ Downloaded archives and generated databases/jobs are ignored by Git; tracked cur
 
 ### Refresh and deployment
 
-Use `npm run dev:local` or `npm run start:local` (after build) to bind Next to 127.0.0.1 and enable local refresh. Ordinary `npm run dev` / `npm start` retain their original behavior and do not assert that refresh is safely local. For remote refresh set `DATASET_REFRESH_ENABLED=token` and a strong `DATASET_REFRESH_TOKEN` on the server. Enter it transiently in Settings; the browser does not persist it. Keep TLS and same-origin access. Do not reverse-proxy/tunnel local mode as a substitute for token mode.
+Use `npm run dev:local` or `npm run start:local` (after build) to bind Next to 127.0.0.1 and enable local refresh. `npm run dev` also uses the loopback-bound local launcher. `npm start` retains its original behavior and does not assert that refresh is safely local. For remote refresh set `DATASET_REFRESH_ENABLED=token` and a strong `DATASET_REFRESH_TOKEN` on the server. Enter it transiently in Settings; the browser does not persist it. Keep TLS and same-origin access. Do not reverse-proxy/tunnel local mode as a substitute for token mode.
 
 Refresh runs in a detached Python background worker and returns a job ID immediately. Progress and errors appear in Data; duplicate active requests attach to one job. Failed worker details are in `data/state/jobs/<id>.log` and the CLI failure audit. Refresh uses process locks, token/origin checks and a small rate limit. Python and writable persistent storage are required; unsupported hosts show disabled controls. Paths and upstream URLs cannot be supplied by clients. Optional flyer refresh also needs `FLYER_REFRESH_ENABLED=1` and server-owned `FLYER_LOCATIONS`.
 
@@ -350,8 +350,8 @@ The protected flyer refresh endpoint now additionally accepts `postal` (normaliz
 Canadian postal code). It overrides `FLYER_LOCATIONS` only for that worker process;
 server defaults, external schedules and the ingest CLI remain unchanged. Existing
 requests with only `force` still refresh server-configured locations. Explicit
-flyer opt-in, configured default locations and local/token authorization remain
-required. Requests for a different location cannot silently attach to an existing
+flyer opt-in and local/token authorization remain required. A supplied postal code
+does not require configured default locations; requests without one still do. Requests for a different location cannot silently attach to an existing
 flyer job; wait for that job to finish and retry. No live ingest is required by the
 offline test suite.
 
@@ -449,8 +449,8 @@ inspection sections. Open a watchlist product by its name to access the same edi
 
 ### Data overview and group settings
 
-Settings shows saved item counts, database storage, comparison coverage and the
-last eight recorded flyer updates. Storage includes database files and write
+**Settings → Manage data** shows saved item counts, database storage, comparison
+coverage and recent flyer, monthly-average and matching updates. Storage includes database files and write
 journals, excluding images, raw downloads and logs. Update bars show offers
 processed per run, including repeated offers; they are not a price history or a
 storage growth chart. Source details and protected reference refresh actions are
@@ -460,3 +460,69 @@ In Watchlist, **Group settings** opens a panel beneath the group heading. Rename
 with **Save name**, reorder groups, reset checkmarks or delete a group while
 keeping its items. The currently displayed offer is dimmed and labelled
 **Selected** under **Compare other offers**.
+
+### Delete an update and its data
+
+In **Manage data → Recent flyer updates**, use **Delete** beside an update. Review
+the remaining offers and empty flyers that still belong to it, then choose
+**Delete update and data**. The original bar shows processed offers, while the
+preview shows what is actually left to remove. Offers saved by a newer update
+stay. A history-only update removes just its entry.
+
+**Saved comparison updates** shows product links, regional comparison records
+and archived products for each matching update, with the same Delete workflow.
+**Results by region** expands the comparison-status breakdown. Removing
+comparisons keeps source flyer prices, monthly averages and browser watchlists.
+Use **Re-run matching** to rebuild deleted comparisons when needed.
+
+Dataset deletions require protected editing access and save a full database backup
+before removal. Removed flyer items may lose their product pages and verified
+availability, but saved watchlist entries remain. Backups are retained under
+`PIPELINE_STATE_DIR/cleanup-backups` and use additional disk space. After deletion, database files are compacted and the flyer write journal is truncated so the displayed storage reflects reclaimed space.
+Each dataset also has **Clear all** with a preview covering records beyond the recent-update list.
+
+**About the data** explains matching and the three parts of the storage breakdown.
+Matching links a flyer item to a monthly-average product; a comparable price also
+needs a clear quantity and an available reference value.
+
+Select several flyer, monthly-average or comparison updates with their checkboxes, or use
+**Select all shown**, then **Delete selected**. Review the combined counts and
+confirm once. Each section deletes its selected updates together with one backup;
+unselected entries remain. Single-entry Delete still works. Normal one-by-one
+deletion no longer shares the five-request refresh limit or counts preview and
+confirmation against the same small bucket.
+
+
+Use **Reclaim space** beside any of the three datasets in the storage breakdown
+to shrink files left by earlier deletions. This preserves all remaining records.
+Empty database files retain schema overhead. Recovery backups are stored separately
+and can be removed separately. If an open reader delays reclamation, Manage data
+reports it and you can retry after that reader finishes.
+
+
+### Monthly averages, backups and downloads
+
+**Monthly averages** shows the observations still owned by each import and their
+month range. Historical processed counts can be larger because newer imports may
+have replaced observations. Delete one import, select several, or clear the full
+dataset. Newer observations survive selected-import deletion. Comparison caches
+become stale when their reference data changes. A later source refresh can restore
+removed observations, and **Re-run matching** rebuilds comparisons.
+
+**Recovery backups** and **Source downloads** show file counts, sizes and dates.
+Each supports individual, selected and full removal with a preview and confirmation.
+Deleting a dataset creates a recovery backup; deleting a backup or download is
+permanent and does not create another backup. Downloads can be removed without
+removing imported observations. Only recognized app-owned files are listed;
+curated seeds, logs and browser watchlists are separate. Empty database schemas
+still occupy some space, and retained backups have their own storage total.
+
+
+### Location update feedback
+
+Settings has one **Location & flyers** section. **Save location & refresh** saves
+browsing preferences after the worker accepts the request. The badge distinguishes
+queued/running updates, **Update applied**, updates with errors and failures.
+The main **Browse** navigation retains the saved location and filters; the extra
+**Browse this location** link is removed. Unavailable controls show the server's
+setup reason. Restart the development server after updating the launcher script.

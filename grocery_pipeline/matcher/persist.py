@@ -50,7 +50,13 @@ def rebuild(config: Config, progress: Callable[[str], None] = lambda _: None) ->
         flyers.execute("BEGIN")
         stats.execute("BEGIN")
         source_signature = signature(flyers)
-        source = dict(stats.execute("SELECT * FROM ingest_runs ORDER BY id DESC LIMIT 1").fetchone())
+        source_row = stats.execute("SELECT * FROM ingest_runs ORDER BY id DESC LIMIT 1").fetchone()
+        if source_row is None or stats.execute("SELECT 1 FROM prices LIMIT 1").fetchone() is None:
+            return {
+                "message": "No monthly averages loaded. Refresh monthly averages before matching.",
+                "changed": False,
+            }
+        source = dict(source_row)
         products = [dict(r) for r in stats.execute("SELECT * FROM products")]
         by_id = {r["product_id"]: r for r in products}
         seed = seeds(config, set(by_id))
@@ -60,13 +66,18 @@ def rebuild(config: Config, progress: Callable[[str], None] = lambda _: None) ->
         if config.benchmark.exists():
             with readonly(config.benchmark) as old:
                 previous = old.execute("SELECT * FROM build_runs ORDER BY id DESC LIMIT 1").fetchone()
-                if previous and (
-                    previous["flyer_signature"],
-                    previous["statscan_generation"],
-                    previous["matcher_version"],
-                    previous["config_hash"],
-                    previous["seed_hash"],
-                ) == (source_signature, source["generation_id"], VERSION, config_hash, seed_hash):
+                if (
+                    previous
+                    and not dict(previous).get("removed_at")
+                    and (
+                        previous["flyer_signature"],
+                        previous["statscan_generation"],
+                        previous["matcher_version"],
+                        previous["config_hash"],
+                        previous["seed_hash"],
+                    )
+                    == (source_signature, source["generation_id"], VERSION, config_hash, seed_hash)
+                ):
                     return {
                         "message": "Matches already up to date",
                         "changed": False,

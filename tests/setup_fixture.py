@@ -14,6 +14,11 @@ from grocery_pipeline.statscan.load import refresh
 
 def build(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
+    # Tests can deliberately delete source rows. Start with fresh generated
+    # databases so subsequent runs retain deterministic IDs and generations.
+    for name in ("flyers.db", "statscan.db", "benchmark.db"):
+        for suffix in ("", "-wal", "-shm"):
+            (directory / (name + suffix)).unlink(missing_ok=True)
     cfg = Config(
         directory / "flyers.db",
         directory / "statscan.db",

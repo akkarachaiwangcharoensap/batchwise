@@ -9,7 +9,9 @@ export default async function SettingsPage({
   searchParams: Promise<{ from?: string }>;
 }) {
   const { from } = await searchParams;
-  // Only return to the browse route; never accept arbitrary redirects.
-  const returnTo = from === "/" || from?.startsWith("/?") ? from : "/";
-  return <Settings returnTo={returnTo} />;
+  const browseFrom =
+    typeof from === "string" && (from === "/" || from.startsWith("/?"))
+      ? from
+      : undefined;
+  return <Settings browseFrom={browseFrom} />;
 }

@@ -276,7 +276,7 @@ cached reference values. Other devices refresh shared facts through existing
 source/focus checks.
 
 
-### Settings data overview
+### Data-management overview
 
 `GET /api/datasets` adds optional `overview.storage` and
 `overview.flyerUpdates`. Storage has public dataset labels and measured bytes for
@@ -284,5 +284,152 @@ the three databases plus their WAL files; unreadable/missing files return null.
 Paths are not exposed. History reads the last eight `fetch_runs` in descending ID
 order with timestamps, status, items written and error count. It does not read raw
 logs, mutate sources, ingest data, or reconstruct historical prices. Existing
-status fields remain intact. Settings renders these as summary cards, storage
+status fields remain intact. The `/data` page, linked from Settings, renders these as summary cards, storage
 segments, comparison coverage and labelled update bars with text equivalents.
+
+### Legacy bulk flyer cleanup API
+
+For compatibility, `POST /api/datasets/cleanup` still accepts `{expiredDays, fingerprint}`. The data-management interface uses per-update and clear-dataset removal instead. The
+retention value is null (keep expired flyers) or 30/90/180/365 days. A null
+fingerprint previews removal and returns duplicate/expired counts plus a source
+fingerprint. Apply requires that fingerprint. Both operations use the existing
+local/token authorization, same-origin rules and rate limiting. Worker/database
+paths are not returned.
+
+`grocery_pipeline.flyer_cleanup` invokes maintenance owned by `flyer_ingest` in a
+separate process. It shares the ingest file lock, so it cannot overlap ingestion
+or shared item editing. Preview uses a read-only SQLite connection. Apply uses
+`BEGIN IMMEDIATE`, recalculates the plan, validates its fingerprint, takes a
+consistent SQLite backup and removes records in one transaction. Successful
+changes invalidate comparisons through the existing source signature; re-run
+matching under Update reference data when needed.
+
+Duplicates require the same flyer, identical source/derived fields and identical
+raw payload excluding only its top-level id. Groups containing a shared category
+or price correction are kept. Missing name/price/raw evidence is skipped. Expired
+flyers require a known end date before the UTC retention cutoff and no item with
+an unknown/newer effective end date. Removing flyers cascades to their items and
+location associations. Update history, monthly averages and curated seeds stay.
+
+Backups are kept in `PIPELINE_STATE_DIR/cleanup-backups/<uuid>.db`. They are full
+pre-cleanup flyer snapshots, not counted by the three-database storage summary.
+They consume storage until explicitly removed through Manage data or by an operator. No automatic backup pruning is performed. Cleanup now compacts database files after removal; future ingestion can still fetch removed upstream records again. Saved browser entries remain, with source
+availability checked normally; removed item URLs no longer resolve. Recovery is
+an operator action using a backup after stopping source writers and the web app.
+
+
+### Per-update deletion
+
+Manage data uses `POST /api/datasets/cleanup` with
+`{target: {dataset: "flyers" | "matcher" | "statscan", id: <positive integer>}, fingerprint}`.
+A null fingerprint previews the target; apply requires the returned fingerprint.
+Both paths use protected local/token access, same-origin rules, bounded input,
+rate limits, dataset locks and a separate `grocery_pipeline.data_removal` process.
+
+Flyer ingestion owns flyer deletions through `remove_update`: only rows whose
+`last_seen_run_id` equals the selected fetch run are deleted. Associated flyers
+are removed only when they belong to that run and have no items owned by another
+run. The fetch history entry is removed, and surviving flyer counts are updated.
+Newer item versions remain. First-seen provenance IDs can reference removed
+history; these are metadata, not foreign keys. A backup is taken under the SQLite
+write transaction before deletion; failure rolls back.
+
+Matcher-owned removal targets matches/comparisons and archived snapshots assigned
+to the chosen build. Publication uses the existing staged atomic replacement.
+Migration 004 adds nullable `build_runs.removed_at`; the hidden marker prevents
+older history becoming current when the latest build is removed. Existing
+readers tolerate the column being absent. The matcher rebuilds after deletion
+rather than returning its normal unchanged-source shortcut. Historical builds
+usually own no current rows because rebuilds replace active snapshots; Settings
+labels such entries history only. Monthly-average observations and flyer source
+rows are untouched by comparison removal.
+
+The status endpoint adds `remaining_items`/`remaining_flyers` to flyer history,
+`comparisonUpdates` with actual link/record/archive counts, and
+`comparisonResults` grouped by stored regional status. All legacy status fields
+remain. No general fuzzy deduplication or automatic retention policy is applied.
+
+### Selected update batches and deletion limits
+
+Targeted deletion also accepts `{targets: [{dataset, id}, ...], fingerprint}`.
+Selections contain 1–100 distinct positive IDs from the same dataset. Mixed-source
+batches are rejected. A preview covers the entire selection; apply revalidates it
+and performs one transaction (flyers) or staged publication (comparisons), with
+one retained pre-removal backup. Source ownership and single-target fields stay
+intact. Selected flyer runs are evaluated together, so a shared flyer is removed
+only if no unselected run owns remaining items. Any stale/missing entry rejects
+the entire batch.
+
+Preview and confirmation calls have separate targeted-deletion rate limits of
+120 and 60 per minute per dataset. They do not consume the refresh bucket, whose
+five-per-minute policy is unchanged. Rate-limit responses contain deletion-specific
+wording and Retry-After seconds. Selection changes discard client preview state.
+
+
+### Physical storage reclamation
+
+Deletion now reclaims file storage, rather than leaving SQLite free pages in the
+published databases. Flyer-owned deletion commits under the ingest lock, runs
+VACUUM outside the transaction, and truncates the WAL before/after compaction.
+Comparison removal compacts its staged DELETE-journal database before atomic
+publication. Web connections remain read-only. The workers return `compacted`,
+`storageBefore`, `storageAfter` and `reclaimedBytes`; measurements count the live
+DB and WAL, matching Settings. Source deletion can commit before compaction; an
+open reader/disk error is reported separately through `storageWarning`, so the UI
+does not misreport committed deletion as failure or claim storage was reclaimed.
+A comparison-stage compaction failure prevents publication and retains old data.
+
+Protected `POST /api/datasets/cleanup` also accepts `{compact: "flyers" | "matcher" | "statscan"}`
+for already-deleted data. This changes no logical records and needs no deletion
+preview or extra backup. Dataset-owned workers retain their existing locks;
+comparison compaction uses staged publication. Settings refreshes measured file
+sizes after completion, including when there are no update entries left. Empty
+schemas, comparison removal markers and retained configuration still occupy a
+small baseline. Recovery backups, raw downloads and logs remain separate from the
+live database storage chart. Backup retention is unchanged.
+
+
+### Monthly averages and full dataset control
+
+`/data` is the canonical management page. Settings links to it while retaining
+Browse return context. `overview.monthlyRecords` counts actual stored prices;
+`monthlyUpdates` includes remaining observations and month coverage per import.
+Historical processed counts remain unchanged. All status queries use a pinned
+read-only connection; existing API fields are retained.
+
+StatCan-owned `statscan.remove.remove_imports` removes only observations whose
+`ingest_run_id` belongs to selected imports. It preserves newer observations,
+removes orphan product/geography and FTS entries, and uses the source lock,
+consistent backup, fingerprint revalidation and compacted atomic publication.
+Removing observations rotates the newest retained source generation, invalidating
+comparison caches. Conditional-download metadata is invalidated while preserving
+its original check timestamp, so a later refresh can restore upstream records.
+A failed publication preserves the old database; an already-invalidated download
+cache merely causes another source download. Matching an empty monthly source
+returns an explanatory unchanged result without failing flyer ingestion.
+
+The cleanup endpoint also accepts `{clear: "flyers" | "statscan" | "matcher",
+fingerprint}`. Preview covers the complete dataset, including entries outside the
+recent history. Confirmation removes owned records and supporting metadata while
+preserving database schemas, other source databases, browser watchlists and
+version-controlled seeds. Each owner backs up and compacts its own dataset.
+Deletion can be reversed only through an explicit backup restore or reimport.
+
+### Backup and source-download controls
+
+`overview.files` lists recovery backups and source downloads with opaque IDs,
+public names, modification dates and sizes. No operational paths are exposed.
+Allowlisted regular files include cleanup-backup UUID databases, each database's
+`.previous` snapshot, hashed source ZIPs and temporary `.download` files. Symlinks
+and unrelated filenames are excluded.
+
+The same protected cleanup API accepts `{files: {kind: "backups" | "downloads",
+ids: [<opaque ID>, ...]}, fingerprint}` or `all: true` in place of `ids`. Explicit
+selections contain 1–100 unique IDs. Preview and confirmation use separate deletion
+budgets, the existing shared job guard and dataset writer locks. The worker
+resolves IDs from its own inventory and fingerprints size, inode and modification
+evidence before deleting. A changed inventory rejects stale previews. File removal
+is permanent, with no new backup. Partial filesystem failure reports actual removed
+counts/bytes and a retry message; the UI reloads the remaining inventory. Source
+archives can be removed without deleting normalized observations. Downloads and
+backups have separate totals from live database plus WAL storage.

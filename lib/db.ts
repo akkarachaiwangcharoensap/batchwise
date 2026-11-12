@@ -127,6 +127,7 @@ export function flyerSignature(): string {
     .signature;
 }
 export interface BuildInfo {
+  removed_at?: string | null;
   generation_id: string;
   flyer_signature: string;
   statscan_generation: string;
@@ -139,11 +140,10 @@ export interface BuildInfo {
 }
 export function currentBuild(): BuildInfo | null {
   if (!hasDataset("benchmark") || !hasDataset("statscan")) return null;
-  return (
-    (getDb()
-      .prepare("SELECT * FROM benchmark.build_runs ORDER BY id DESC LIMIT 1")
-      .get() as BuildInfo | undefined) ?? null
-  );
+  const build = getDb()
+    .prepare("SELECT * FROM benchmark.build_runs ORDER BY id DESC LIMIT 1")
+    .get() as BuildInfo | undefined;
+  return build && !build.removed_at ? build : null;
 }
 export function benchmarkReady(): boolean {
   const build = currentBuild();

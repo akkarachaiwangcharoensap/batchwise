@@ -96,10 +96,10 @@ test("location save launches one refresh with postal code and retains filters", 
   await page.getByLabel("Flyer postal code").fill("K1A 0B1");
   await page.getByRole("button", { name: "Save location & refresh" }).click();
   await expect(
-    page.getByText("Fetching flyers for K1A0B1. Your watchlist stays saved."),
+    page.getByText("Location saved: K1A0B1. Your watchlist stays saved."),
   ).toBeVisible();
   expect(calls).toBe(1);
-  await page.getByRole("link", { name: "Browse this location →" }).click();
+  await page.getByRole("link", { name: "Browse", exact: true }).click();
   await expect(page).toHaveURL(/postal=K1A0B1/);
   await expect(page).toHaveURL(/sort=price/);
 });

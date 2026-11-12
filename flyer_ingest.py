@@ -849,6 +849,335 @@ def selftest() -> int:
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
+
+def cleanup_data(
+    db_path: str,
+    backup_dir: Path,
+    *,
+    expired_days: int | None = None,
+    expected: str | None = None,
+    protected: set[tuple[str, str]] | Callable[[], set[tuple[str, str]]] | None = None,
+) -> dict:
+    """Preview or transactionally remove exact duplicates/old flyers, using the ingest writer lock.
+
+    A supplied preview fingerprint authorizes removal. This does not fetch data or
+    change external schedules. Source IDs with shared corrections are never deduplicated.
+    """
+    import uuid
+    from grocery_pipeline.common.db import compact_live, database_bytes
+
+    if expired_days not in (None, 30, 90, 180, 365):
+        raise ValueError("Choose a supported retention period.")
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=expired_days or 0)).date().isoformat()
+    ignored = {
+        "id",
+        "source_item_id",
+        "content_hash",
+        "raw_json",
+        "first_seen_at",
+        "last_seen_at",
+        "updated_at",
+        "first_seen_run_id",
+        "last_seen_run_id",
+    }
+    with single_instance(db_path):
+        protected = protected() if callable(protected) else (protected or set())
+        conn = sqlite3.connect(
+            Path(db_path).resolve().as_uri() + ("?mode=rw" if expected else "?mode=ro"), uri=True, timeout=5
+        )
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("BEGIN IMMEDIATE" if expected else "BEGIN")
+            expired = []
+            if expired_days is not None:
+                expired = [
+                    r[0]
+                    for r in conn.execute(
+                        "SELECT f.id FROM flyers f WHERE date(f.valid_to)<date(?) AND NOT EXISTS "
+                        "(SELECT 1 FROM items i WHERE i.flyer_id=f.id AND "
+                        "(date(COALESCE(i.valid_to,f.valid_to)) IS NULL OR "
+                        "date(COALESCE(i.valid_to,f.valid_to))>=date(?))) ORDER BY f.id",
+                        (cutoff, cutoff),
+                    )
+                ]
+            groups = {}
+            rows = conn.execute(
+                "SELECT i.*, f.source_flyer_id FROM items i JOIN flyers f ON f.id=i.flyer_id ORDER BY i.id"
+            ).fetchall()
+            expired_set = set(expired)
+            expired_items = 0
+            evidence = []
+            for row in rows:
+                data = dict(row)
+                if row["flyer_id"] in expired_set:
+                    expired_items += 1
+                    evidence.append(data)
+                    continue
+                if not row["name"] or row["price"] is None:
+                    continue
+                try:
+                    raw = json.loads(row["raw_json"]) if row["raw_json"] else None
+                    if not isinstance(raw, dict):
+                        continue
+                    raw = {k: v for k, v in raw.items() if k != "id"}
+                except (TypeError, ValueError):
+                    continue
+                signature = json.dumps(
+                    {**{k: v for k, v in data.items() if k not in ignored}, "source_payload": raw},
+                    sort_keys=True,
+                )
+                groups.setdefault(signature, []).append(data)
+            duplicates = []
+            for group in groups.values():
+                if len(group) < 2 or any(
+                    (r["source_flyer_id"], r["source_item_id"]) in protected for r in group
+                ):
+                    continue
+                duplicates.extend(r["id"] for r in group[1:])
+                evidence.extend(group)
+            flyer_evidence = [
+                dict(row)
+                for row in conn.execute("SELECT * FROM flyers ORDER BY id")
+                if row["id"] in expired_set
+            ]
+            fingerprint = hashlib.sha256(
+                json.dumps(
+                    {
+                        "expired_days": expired_days,
+                        "cutoff": cutoff if expired_days else None,
+                        "duplicates": duplicates,
+                        "expired": flyer_evidence,
+                        "items": evidence,
+                    },
+                    sort_keys=True,
+                ).encode()
+            ).hexdigest()
+            result = {
+                "fingerprint": fingerprint,
+                "duplicates": len(duplicates),
+                "expiredFlyers": len(expired),
+                "expiredItems": expired_items,
+                "totalItems": len(duplicates) + expired_items,
+                "expiredDays": expired_days,
+                "cutoff": cutoff if expired_days else None,
+            }
+            if expected is None:
+                return result
+            if expected != fingerprint:
+                raise ValueError("Data changed since the preview. Preview again before removing anything.")
+            if not result["totalItems"] and not expired:
+                return {**result, "removed": True, "backupCreated": False}
+            before = database_bytes(Path(db_path).resolve())
+            backup_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            backup_path = backup_dir / (str(uuid.uuid4()) + ".db")
+            # BEGIN IMMEDIATE prevents another SQLite writer changing the preview while
+            # a separate read connection takes a consistent pre-cleanup backup.
+            try:
+                with contextlib.closing(
+                    sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
+                ) as source:
+                    backup = sqlite3.connect(backup_path)
+                    try:
+                        source.backup(backup)
+                        if backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                            raise ValueError("Backup validation failed.")
+                    finally:
+                        backup.close()
+                with backup_path.open("rb") as handle:
+                    os.fsync(handle.fileno())
+                for item_id in duplicates:
+                    conn.execute("DELETE FROM items WHERE id=?", (item_id,))
+                for flyer_id in expired:
+                    conn.execute("DELETE FROM flyers WHERE id=?", (flyer_id,))
+                duplicate_set = set(duplicates)
+                changed_flyers = {r["flyer_id"] for r in evidence if r["id"] in duplicate_set}
+                for flyer_id in changed_flyers:
+                    conn.execute(
+                        "UPDATE flyers SET item_count=(SELECT COUNT(*) FROM items WHERE flyer_id=?) WHERE id=?",
+                        (flyer_id, flyer_id),
+                    )
+                if conn.execute("PRAGMA foreign_key_check").fetchall():
+                    raise ValueError("Cleanup validation failed.")
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            log.info(
+                "Flyer cleanup removed %d duplicates and %d expired flyers; backup %s",
+                len(duplicates),
+                len(expired),
+                backup_path,
+            )
+            return {
+                **result,
+                "removed": True,
+                "backupCreated": True,
+                **compact_live(conn, Path(db_path).resolve(), before),
+            }
+        finally:
+            conn.rollback()
+            conn.close()
+
+def remove_updates(db_path: str, backup_dir: Path, run_ids: list[int], expected: str | None = None) -> dict:
+    """Remove remaining source data belonging to one fetch run, preserving newer upserts."""
+    from grocery_pipeline.common.db import cleanup_backup, digest, compact_live, database_bytes
+
+    if (
+        not run_ids
+        or len(run_ids) > 100
+        or any(type(value) is not int or value < 1 for value in run_ids)
+        or len(set(run_ids)) != len(run_ids)
+    ):
+        raise ValueError("Select up to 100 unique flyer updates.")
+    run_ids = sorted(run_ids)
+    marks = ",".join("?" for _ in run_ids)
+    with single_instance(db_path):
+        conn = sqlite3.connect(
+            Path(db_path).resolve().as_uri() + ("?mode=rw" if expected else "?mode=ro"), uri=True, timeout=5
+        )
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("BEGIN IMMEDIATE" if expected else "BEGIN")
+            runs = [
+                dict(row)
+                for row in conn.execute(
+                    f"SELECT * FROM fetch_runs WHERE id IN ({marks}) ORDER BY id", run_ids
+                )
+            ]
+            if len(runs) != len(run_ids):
+                raise ValueError("A selected flyer update was already removed. Reload the data list.")
+            if any(run["status"] == "running" for run in runs):
+                raise ValueError("A selected flyer update is still running.")
+            items = [
+                dict(row)
+                for row in conn.execute(
+                    f"SELECT * FROM items WHERE last_seen_run_id IN ({marks}) ORDER BY id", run_ids
+                )
+            ]
+            flyers = [
+                dict(row)
+                for row in conn.execute(
+                    f"SELECT f.* FROM flyers f WHERE f.last_seen_run_id IN ({marks}) AND NOT EXISTS "
+                    f"(SELECT 1 FROM items i WHERE i.flyer_id=f.id AND (i.last_seen_run_id IS NULL OR i.last_seen_run_id NOT IN ({marks}))) ORDER BY f.id",
+                    [*run_ids, *run_ids],
+                )
+            ]
+            fingerprint = digest({"runs": runs, "items": items, "flyers": flyers})
+            result = {
+                "targets": [{"dataset": "flyers", "id": value} for value in run_ids],
+                "entries": len(run_ids),
+                "fingerprint": fingerprint,
+                "items": len(items),
+                "flyers": len(flyers),
+                "comparisons": 0,
+                "archived": 0,
+                "historyOnly": not items and not flyers,
+            }
+            if len(run_ids) == 1:
+                result["target"] = result["targets"][0]
+            if expected is None:
+                return result
+            if expected != fingerprint:
+                raise ValueError("Data changed since the preview. Review this update again.")
+            before = database_bytes(Path(db_path).resolve())
+            cleanup_backup(Path(db_path).resolve(), backup_dir, "flyers")
+            affected = {row["flyer_id"] for row in items}
+            conn.execute(f"DELETE FROM items WHERE last_seen_run_id IN ({marks})", run_ids)
+            for flyer in flyers:
+                conn.execute("DELETE FROM flyers WHERE id=?", (flyer["id"],))
+            for flyer_id in affected - {row["id"] for row in flyers}:
+                conn.execute(
+                    "UPDATE flyers SET item_count=(SELECT COUNT(*) FROM items WHERE flyer_id=?) WHERE id=?",
+                    (flyer_id, flyer_id),
+                )
+            conn.execute(f"DELETE FROM fetch_runs WHERE id IN ({marks})", run_ids)
+            if conn.execute("PRAGMA foreign_key_check").fetchall():
+                raise ValueError("Removal validation failed.")
+            conn.commit()
+            return {
+                **result,
+                "removed": True,
+                "backupCreated": True,
+                **compact_live(conn, Path(db_path).resolve(), before),
+            }
+        finally:
+            conn.rollback()
+            conn.close()
+
+
+def remove_update(db_path: str, backup_dir: Path, run_id: int, expected: str | None = None) -> dict:
+    return remove_updates(db_path, backup_dir, [run_id], expected)
+
+
+def compact_flyer_storage(db_path: str) -> dict:
+    """Reclaim existing free pages without removing any source records."""
+    from grocery_pipeline.common.db import compact_live
+
+    with single_instance(db_path):
+        conn = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=rw", uri=True, timeout=5)
+        try:
+            return compact_live(conn, Path(db_path).resolve())
+        finally:
+            conn.close()
+
+
+def clear_flyer_data(db_path: str, backup_dir: Path, expected: str | None = None) -> dict:
+    """Clear imported flyer data while retaining the schema and curated seeds."""
+    from grocery_pipeline.common.db import cleanup_backup, compact_live, database_bytes, dataset_fingerprint
+
+    tables = {
+        "items": "id",
+        "flyer_locations": "flyer_id,location_id",
+        "flyers": "id",
+        "merchants": "id",
+        "locations": "id",
+        "fetch_runs": "id",
+    }
+    with single_instance(db_path):
+        conn = sqlite3.connect(
+            Path(db_path).resolve().as_uri() + ("?mode=rw" if expected else "?mode=ro"), uri=True, timeout=5
+        )
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("BEGIN IMMEDIATE" if expected else "BEGIN")
+            if conn.execute("SELECT 1 FROM fetch_runs WHERE status='running'").fetchone():
+                raise ValueError(
+                    "A flyer update is still marked as running. Resolve it before clearing data."
+                )
+            fingerprint, counts = dataset_fingerprint(conn, tables)
+            result = {
+                "fingerprint": fingerprint,
+                "entries": counts["fetch_runs"],
+                "metadataRecords": counts["merchants"] + counts["locations"] + counts["flyer_locations"],
+                "items": counts["items"],
+                "flyers": counts["flyers"],
+                "comparisons": 0,
+                "archived": 0,
+                "historyOnly": not counts["items"] and not counts["flyers"],
+            }
+            if expected is None:
+                return result
+            if fingerprint != expected:
+                raise ValueError("Flyer data changed. Review again.")
+            before = database_bytes(Path(db_path).resolve())
+            cleanup_backup(Path(db_path).resolve(), backup_dir, "flyers")
+            for table in tables:
+                conn.execute(f"DELETE FROM {table}")
+            conn.commit()
+            return {
+                **result,
+                "removed": True,
+                "backupCreated": True,
+                **compact_live(conn, Path(db_path).resolve(), before),
+            }
+        finally:
+            conn.rollback()
+            conn.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Fetch Flipp flyers into SQLite (weekly cron job).")
     p.add_argument("--db", default=os.environ.get("FLYER_DB", "flyers.db"), help="SQLite path (env FLYER_DB)")

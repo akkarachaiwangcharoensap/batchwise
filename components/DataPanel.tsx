@@ -2,6 +2,8 @@
 import { useState } from "react";
 import type { DatasetRefreshControl } from "./useDatasetRefresh";
 export { DATA_CHANGED } from "./useDatasetRefresh";
+import DataFiles from "./DataFiles";
+import SourceDetails from "./SourceDetails";
 import DatasetOverview from "./DatasetOverview";
 import { DATASET_REGISTRY } from "@/lib/datasets/registry";
 export default function DataPanel({
@@ -28,30 +30,18 @@ export default function DataPanel({
       <div>
         {status ? (
           <>
-            <DatasetOverview status={status} />
-            <details className="quiet-details">
-              <summary>Source details</summary>
-              <p>
-                Last update check: {status.lastCheck?.checked_at ?? "not yet"}.
-                Suggested cadence: weekly StatCan check; weekly flyer ingest.
-              </p>
-              <p>
-                Matching:{" "}
-                {status.datasets.matcher
-                  ? `${status.datasets.matcher.matched.toLocaleString()} of ${status.datasets.matcher.rows_read.toLocaleString()} retained items matched; ${status.datasets.matcher.comparable.toLocaleString()} comparable · ${status.datasets.matcher.ready ? "current" : "needs rebuilding"} · ${status.datasets.matcher.finished_at}`
-                  : "not built"}
-              </p>
-              <ul>
-                {status.registry?.map((entry) => (
-                  <li key={entry.id}>
-                    {entry.label}: {entry.status} · {entry.cadence}
-                    {entry.nextSuggested
-                      ? ` · next suggested check ${entry.nextSuggested}`
-                      : ""}
-                  </li>
-                ))}
-              </ul>
-            </details>
+            <DatasetOverview status={status} control={control} />
+            <SourceDetails status={status} />
+            <DataFiles
+              kind="backups"
+              entries={status.overview?.files?.backups ?? []}
+              control={control}
+            />
+            <DataFiles
+              kind="downloads"
+              entries={status.overview?.files?.downloads ?? []}
+              control={control}
+            />
             <details className="quiet-details">
               <summary>Update reference data</summary>
               {!status.refresh.enabled ? (

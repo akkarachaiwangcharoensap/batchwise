@@ -60,7 +60,9 @@ export function NavigationBar({
           <PlannerLink active={pathname === "/plan"} />
           <Link
             href={`/settings?from=${encodeURIComponent(browseTo)}`}
-            aria-current={pathname === "/settings" ? "page" : undefined}
+            aria-current={
+              ["/settings", "/data"].includes(pathname) ? "page" : undefined
+            }
           >
             Settings
           </Link>

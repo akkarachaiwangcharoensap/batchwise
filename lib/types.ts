@@ -131,7 +131,44 @@ export interface DatasetMeta {
     ready: boolean;
   } | null;
 }
+export interface RemovalTarget {
+  dataset: "flyers" | "matcher" | "statscan";
+  id: number;
+}
+export interface DataFile {
+  id: string;
+  name: string;
+  bytes: number;
+  modified_at: string;
+}
 export interface DatasetOverview {
+  files?: {
+    backups: DataFile[];
+    downloads: DataFile[];
+  };
+  flyerItems?: number;
+  monthlyRecords?: number;
+  monthlyUpdates?: {
+    id: number;
+    finished_at: string;
+    rows_read: number;
+    latest_month: string;
+    remaining_records: number;
+    first_month: string | null;
+    last_month: string | null;
+  }[];
+  comparisonUpdates?: {
+    id: number;
+    finished_at: string;
+    rows_read: number;
+    matched: number;
+    comparable: number;
+    remaining_items: number;
+    comparison_records: number;
+    archived_items: number;
+    current: boolean;
+  }[];
+  comparisonResults?: { status: string; records: number }[];
   storage: { id: string; label: string; bytes: number | null }[];
   flyerUpdates: {
     id: number;
@@ -140,6 +177,8 @@ export interface DatasetOverview {
     status: string;
     items_written: number;
     error_count: number;
+    remaining_items?: number;
+    remaining_flyers?: number;
   }[];
 }
 export interface DatasetStatus {
@@ -155,7 +194,13 @@ export interface DatasetStatus {
   }[];
   datasets: DatasetMeta;
   flyers: { finished_at: string | null; status: string; rows: number } | null;
-  refresh: { enabled: boolean; mode: string; reason: string; flyers: boolean };
+  refresh: {
+    enabled: boolean;
+    mode: string;
+    reason: string;
+    flyers: boolean;
+    flyersPostal?: boolean;
+  };
   jobs: Job[];
   lastCheck: { checked_at: string } | null;
 }

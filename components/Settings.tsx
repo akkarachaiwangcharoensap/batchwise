@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import DataPanel from "./DataPanel";
 import FlyerRefresh from "./FlyerRefresh";
 import { useDatasetRefresh } from "./useDatasetRefresh";
 
-export default function Settings({ returnTo }: { returnTo: string }) {
+export default function Settings({ browseFrom }: { browseFrom?: string }) {
   const control = useDatasetRefresh();
   return (
     <>
@@ -20,28 +19,22 @@ export default function Settings({ returnTo }: { returnTo: string }) {
         >
           <div>
             <h2 id="flyer-updates-title">Location & flyers</h2>
-            <p>Enter your postal code to update the available flyers.</p>
           </div>
-          <FlyerRefresh control={control} />
+          <FlyerRefresh control={control} browseFrom={browseFrom} />
         </section>
-        <section
-          className="settings-section"
-          aria-labelledby="preferences-title"
-        >
-          <div>
-            <h2 id="preferences-title">Browsing preferences</h2>
-            <p>
-              Your filters, sort order and watchlist are remembered in this
-              browser. Change filters or choose Reset filters while browsing.
-              Your reference province changes price comparisons, not the
-              available stores.
-            </p>
-          </div>
-          <Link className="btn" href={returnTo}>
-            Return to browsing
+        <section className="settings-section">
+          <h2>Data management</h2>
+          <p>
+            Manage flyer offers, monthly averages, comparisons, backups and
+            downloads in one place.
+          </p>
+          <Link
+            className="btn"
+            href={`/data${browseFrom ? `?from=${encodeURIComponent(browseFrom)}` : ""}`}
+          >
+            Manage data
           </Link>
         </section>
-        <DataPanel control={control} />
       </main>
     </>
   );

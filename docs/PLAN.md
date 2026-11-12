@@ -793,3 +793,233 @@ Reviewed desktop/mobile Settings charts and expanded group/offer layouts. Fixed
 the selected offer falling beyond the eight-result display limit by pinning it
 first, preserved existing manual-category labels, and gave the moved group panel
 a distinct React key. No em dashes remain in app/component/library source copy.
+
+### Settings explanations and protected flyer cleanup
+
+User selected exact-duplicate removal with optional expired-flyer cleanup. Removed
+Browsing preferences from Settings. Replaced the dense Source details text with
+About the data cards explaining source offers, monthly averages, matching,
+comparable quantities, update timing and browser-local watchlists.
+
+Cleanup is an explicit preview/confirmation workflow, not an automatic retention
+policy. The protected endpoint uses a separate Python process; flyer_ingest owns
+source writes under its existing lock. Exact duplicate groups require the same
+flyer and identical stored source/derived facts plus the source payload (excluding
+only its top-level id). Missing names/prices or unusable source payloads are not
+merged. Shared-correction groups are excluded from duplicate removal. The lowest
+row ID stays. Different stores, periods, sizes, terms, links and source evidence
+remain separate. Expired cleanup defaults off and offers 30/90/180/365 days. It
+retains flyers with unknown or newer effective item end dates.
+
+Apply revalidates the preview fingerprint under a SQLite write transaction, saves
+and integrity-checks a SQLite backup, then removes only the previewed records.
+Failure rolls back database mutations. No schema, external job or schedule changes.
+No production data was removed. Removed offer pages become unavailable; browser
+watchlist snapshots remain. The UI explains this before confirmation, along with
+re-download and storage-reuse limitations. Backups are kept for operator recovery;
+cleanup does not vacuum files or delete monthly averages/corrections/history.
+
+Offline coverage includes distinct-evidence rejection, protected corrections,
+optional expiry, stale previews, ingest locking, backups and rollback. Browser
+coverage checks the confirmation flow, changed-option invalidation, explanations,
+responsive layout and the protected API against isolated fixture data. Validation
+results follow below.
+
+Validation: 84/84 Python tests, 39/39 Node tests, TypeScript, production webpack
+build, ESLint, Prettier, Ruff and whitespace checks passed. Ingest self-test passed
+22/22. The full browser run passed the 57 existing cases and real protected cleanup
+case; two new UI cases initially used a label-text locator that included nested
+option text. Switched those locators to the dropdown's accessible role/name. The
+three cleanup cases then passed together, covering all 60 unique browser cases.
+Reviewed expanded Settings/cleanup screenshots at 390 and 1280 px. All removal
+tests used temporary fixtures. No real dataset cleanup or deployment was run.
+
+### Correction: remove data from individual update entries
+
+Phases 1–2 checkpoint: the user wants delete buttons beside recorded flyer
+updates and a similar removable comparison breakdown, replacing bulk-cleanup UI.
+Flyer rows are upserted across runs, so a selected fetch run owns only items whose
+last_seen_run_id still equals that run. Newer versions must remain. Comparison
+builds likewise replace active matches rather than holding full per-run copies.
+Show actual remaining row counts separately from historical processed counts.
+
+Implement targeted previews/confirmation with the existing protected worker API,
+source-owned writes, locks, backups and stale-preview checks. Flyer deletion
+removes the selected history row, its remaining items and associated empty
+flyers. Comparison deletion removes derived rows belonging to that build; a
+small removed marker prevents an old build being mistaken for the current one.
+The additive benchmark migration runs only in matcher-owned staged writes.
+Preserve source offers, monthly averages, seeds and browser watchlists when
+removing comparisons. Keep the previous bulk API additive for compatibility,
+but remove its Settings UI. User has explicitly requested implementation.
+
+Targeted-removal follow-up checks caught two integration issues: Settings location
+updates could read preferences before Browse had saved them, and repeated DAL
+helper calls during atomic file replacement could close a status connection that
+was still in use. Refresh now uses the validated Browse URL context passed into
+Settings; status resolves helpers before retaining one connection for all its
+queries. Test fixtures now recreate only their generated database files, keeping
+IDs deterministic after deletion tests. Browser route teardown waits for in-flight
+mock requests; overview assertions use labelled regions to distinguish the two
+update sections. No production data or external schedules were changed.
+
+Final targeted-removal verification: 60/60 browser tests, 92/92 Python tests and
+40/40 Node tests passed. Production webpack build/TypeScript, ESLint, Prettier,
+Ruff lint/format and whitespace checks passed. Covered older-schema migration,
+backup/rollback, stale previews, newer-source preservation, no historical-build
+promotion, rebuilding removed comparisons, protected API writes, cancellation,
+responsive layouts and Browse-filter preservation. Reviewed desktop/mobile
+per-entry confirmation screenshots. All destructive tests used generated fixtures;
+no live data was removed or deployment performed.
+
+### Sequential deletion limits and multi-selection
+
+Root cause: each entry deletion sends a preview and confirmation, both counted
+against the same five-request/minute bucket and using a refresh-specific error.
+A third normal deletion could therefore fail. Targeted deletion now has separate
+preview (120/minute) and confirmation (60/minute) buckets per dataset. Existing
+refresh limits remain five/minute. Deletion-limit errors use deletion wording and
+return Retry-After. Authorization, origin checks and worker locks remain intact.
+
+Each update section now has per-entry checkboxes, Select all shown, a count and
+Delete selected. Shared DataRemoval handles single and batch previews; changing
+selection invalidates an open preview. Confirmation submits a single request for
+up to 100 distinct entries from one dataset. Source/matcher owners perform the
+combined removal under one lock and transaction/publication, with one pre-removal
+backup. Flyer counts account for shared parent flyers across selected runs and
+preserve data owned by unselected newer runs. Invalid, missing or stale selections
+fail without partial deletion. Single-target request/response fields remain
+compatible; the previous bulk cleanup API remains supported without duplicate UI.
+
+Validation adds a real seven-entry sequential API deletion regression, a batch
+backup/count check, responsive selection/confirmation tests, invalid-selection
+checks, combined flyer ownership/rollback tests and matcher batch/rebuild tests.
+No live datasets were removed.
+
+Final verification: 63/63 browser tests, 101/101 Python tests and 41/41 Node tests
+passed. The sequential-deletion regression performs seven real fixture deletions
+without throttling; a selected batch creates one backup and preserves unselected
+entries. Desktop/mobile selection, preview invalidation and confirmation screenshots
+were reviewed. Production build/TypeScript, ESLint, Prettier, Ruff and whitespace
+checks passed. An initial build overlapped Next dev type-file regeneration; the
+production build was rerun after the browser server finished. A new UI assertion
+was corrected to compare selected IDs without assuming display order. No live
+source data was removed.
+
+### Reclaim physical database storage after deletion
+
+Investigated the unchanged Settings sizes: SQLite DELETE left reusable pages in
+source files, staging preserved free pages in comparison snapshots, and flyer WAL
+files could retain allocated space. Verified VACUUM/checkpoint semantics against
+SQLite's official documentation. User explicitly requested physical reclamation.
+
+Flyer deletion now compacts after commit under the ingest lock and truncates WAL
+storage. Comparison deletion compacts the staged database before publication.
+No source ownership, schema or scheduling change is introduced. Results report
+measured before/after bytes and reclaimed bytes. If source deletion committed but
+compaction is blocked, the UI reports pending storage cleanup separately; matcher
+compaction failure preserves the published snapshot. Recovery backups are kept.
+
+Added protected Reclaim space controls for both live datasets, including when
+all update entries were previously deleted. These preserve records and refresh
+the same measured storage breakdown. Empty files retain honest schema overhead.
+Added file-size/free-list tests, idle/pinned-reader checks, previous-deletion
+recovery and compaction-failure coverage. No live deletion or compaction was run.
+
+Final reclamation validation: 66/66 browser tests, 108/108 Python tests and 41/41
+Node tests passed. Production webpack build/TypeScript, ESLint, Prettier, Ruff and
+whitespace checks passed. Large fixture tests assert live DB plus WAL bytes shrink
+to less than a quarter after full deletion, free-list pages reach zero, and saved
+backups retain pre-removal rows. Verified idle read-only connections, pinned-reader
+pending/retry behavior, recovery from earlier deletions, source/ID preservation,
+zero item counts after removing all update history, and actual status-size refresh.
+Reviewed desktop/mobile storage controls. No live deletion or compaction was run.
+
+Reference semantics: [SQLite VACUUM](https://www.sqlite.org/lang_vacuum.html) and
+[WAL checkpoint](https://www.sqlite.org/pragma.html#pragma_wal_checkpoint).
+
+### Monthly averages and a unified data-management page
+
+Phases 1–2 checkpoint: monthly observations reference the import that last wrote
+each product/geography/month row. Older import metadata is not a historical copy.
+Add StatCan-owned selected-import deletion, preserving newer observations, with
+combined previews, backups, atomic publication and compaction. Rotate the latest
+retained dataset generation after removing observations so cached comparisons
+become stale. Source headers/processed counts remain historical; expose actual
+remaining counts and date coverage separately. Clear conditional-download cache
+metadata after removal so a later refresh can restore source data.
+
+Make /data the canonical management page, linked from Settings. Reuse refresh,
+preview, selection and storage controls across flyer, monthly-average and
+comparison sections. Add explicit clear-dataset previews to cover all stored
+records, including those beyond the recent-entry lists. Preserve schemas, curated
+seeds and browser watchlists. No live data operations are authorized merely by
+implementing controls; confirmations remain in the app. User explicitly requested
+these controls and implementation. The user subsequently confirmed all three datasets, backups and downloads are
+in scope.
+
+
+Delivered `/data`, linked from Settings with Browse context retained. Shared
+selection, preview and confirmation components cover all three datasets, recovery
+backups and source downloads. Monthly import rows show actual remaining records
+and coverage. Whole-dataset previews include records beyond recent history.
+StatCan deletion preserves newer observations, invalidates conditional-download
+metadata and rotates retained source generations so comparisons become stale.
+Empty reference data no longer causes a subsequent flyer matching step to fail.
+
+All owners retain their source locks, backup and atomic/transactional publication
+rules. Every dataset supports physical compaction. Backup/download inventory is
+restricted to recognized regular app-owned files and rollback snapshots, excludes
+symlinks, and exposes no paths. Artifact deletion has explicit permanent-removal
+confirmation, revalidates file evidence and reports partial filesystem failures
+honestly. It does not create a replacement backup. Browser watchlists and curated
+seeds are preserved. No source schema migration or external schedule change was
+introduced. All destructive verification uses generated temporary fixtures.
+
+New tests cover selected/full monthly deletion, newer ownership, generation and
+cache invalidation, failed publication, refresh restoration, full dataset clears,
+artifact allowlists/stale previews, permanent deletion and actual empty database
+counts. E2E fixture state/download directories are isolated; fixture setup removes
+old SQLite journals before recreating source IDs. Reviewed desktop/mobile data
+management screenshots and selection state resets after dataset changes.
+
+
+Final local verification, November 11, 2026: **116/116 Python tests, 41/41 Node
+tests and 69/69 browser tests passed**. The final browser suite includes real
+protected fixture deletion across all five data groups, empty-source browsing,
+sequential and batch removal, cancellation and responsive layouts. Production
+webpack build and TypeScript, ESLint, Prettier, Ruff lint/format and whitespace
+checks passed. No live deletion, compaction, ingestion or deployment was run.
+
+### Settings location and refresh UX — November 12, 2026
+
+Investigated the existing Settings composition and refresh capability checks.
+The working tree already had one Location & flyers heading; retained that single
+section, removed redundant introductory copy and the Browse this location link,
+and added a browser assertion against duplicate headings. Existing main Browse
+navigation retains location, search, province and sort preferences.
+
+Found two separate refresh gates: ordinary npm run dev did not assert the
+loopback-bound capability, and server defaults were required even for explicit
+postal submissions. npm run dev now uses the existing local launcher (restart
+required); npm start and external jobs/schedules are unchanged. The additive
+flyersPostal capability allows validated postal submissions without a default;
+legacy no-postal requests still need configured locations. Explicit flyer opt-in,
+local/token authorization, worker ownership and duplicate-job protection remain.
+Unavailable controls show the actual configuration reason and submit handlers
+also guard unavailable/busy states.
+
+Location acceptance now says Location saved instead of indefinitely claiming
+Fetching flyers. Accessible badges distinguish queued/running, applied, partial
+errors and failed updates. No success badge is shown while a job is running.
+
+Validation: 42/42 Node tests passed; TypeScript and git diff whitespace checks
+passed. Targeted browser run passed 15 tests initially; the remaining new test
+matched Next's route announcer as well as the intended alert. Scoped its selector
+to the refresh panel and reran successfully (16 distinct browser tests passed
+across the two runs). Coverage includes postal-only capability, validation,
+completion badge transitions, single section, removed link, transient tokens,
+server-disabled feedback, mobile navigation and retained Browse state. Browser
+server needed sandbox escalation for loopback binding. No live ingest or source
+data changes were performed. This is a focused flyer/settings correction, not a
+new benchmark implementation phase.

@@ -245,3 +245,96 @@ for (const width of [390, 1280]) {
     ).toBe(width);
   });
 }
+
+test("postal refresh needs no server default and reports completion honestly", async ({
+  page,
+}) => {
+  const current: DatasetStatus = {
+    ...status,
+    refresh: { ...status.refresh, flyers: false, flyersPostal: true },
+    jobs: [],
+  };
+  let starts = 0;
+  await page.route("**/api/datasets", (route) =>
+    route.fulfill({ json: current }),
+  );
+  await page.route("**/api/datasets/flyers/refresh", (route) => {
+    starts++;
+    expect(route.request().postDataJSON().postal).toBe("K1A0B1");
+    current.jobs = [
+      {
+        id: "postal-job",
+        dataset: "flyers",
+        status: "running",
+        stage: "fetching",
+        message: "Downloading nearby flyers",
+        started_at: new Date().toISOString(),
+      },
+    ];
+    return route.fulfill({ status: 202, json: current.jobs[0] });
+  });
+  await page.goto(
+    "/settings?from=" + encodeURIComponent("/?q=milk&province=ON"),
+  );
+  await expect(
+    page.getByRole("heading", { name: "Location & flyers", exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole("link", { name: /Browse this location/ }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Refresh flyers", exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel("Flyer postal code").fill("invalid");
+  await page.getByRole("button", { name: "Save location & refresh" }).click();
+  await expect(page.locator(".flyer-refresh").getByRole("alert")).toContainText(
+    "valid Canadian postal code",
+  );
+  expect(starts).toBe(0);
+  await page.getByLabel("Flyer postal code").fill("k1a 0b1");
+  await page.getByRole("button", { name: "Save location & refresh" }).click();
+  await expect(page.locator(".update-badge")).toHaveText("Updating flyers");
+  await expect(page.getByText("Update applied", { exact: true })).toHaveCount(
+    0,
+  );
+  current.jobs[0] = {
+    ...current.jobs[0],
+    status: "done",
+    message: "Flyers refreshed",
+  };
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.locator(".update-badge")).toHaveText("Update applied");
+  await expect(
+    page.getByRole("button", { name: "Refresh flyers", exact: true }),
+  ).toBeEnabled();
+  expect(starts).toBe(1);
+  await page.getByRole("link", { name: "Browse", exact: true }).click();
+  await expect(page).toHaveURL(/postal=K1A0B1/);
+  await expect(page).toHaveURL(/q=milk/);
+  await expect(page).toHaveURL(/province=ON/);
+});
+
+test("disabled server explains why postal input cannot enable downloads", async ({
+  page,
+}) => {
+  await page.route("**/api/datasets", (route) =>
+    route.fulfill({
+      json: {
+        ...status,
+        refresh: {
+          ...status.refresh,
+          enabled: false,
+          reason: "Start the local launcher to enable updates.",
+        },
+      },
+    }),
+  );
+  await page.goto("/settings");
+  await page.getByLabel("Flyer postal code").fill("K1A 0B1");
+  await expect(
+    page.getByRole("button", { name: "Save location & refresh" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("status")).toContainText(
+    "Start the local launcher",
+  );
+});

@@ -116,11 +116,11 @@ export function datasetMeta(): DatasetMeta {
   const build = currentBuild();
   const ready = benchmarkReady();
   const source = hasDataset("statscan")
-    ? (getDb()
+    ? ((getDb()
         .prepare(
-          "SELECT finished_at,release_date,latest_month,rows_read,generation_id FROM statscan.ingest_runs ORDER BY id DESC LIMIT 1",
+          "SELECT finished_at,release_date,(SELECT MAX(ref_month) FROM statscan.prices) AS latest_month,rows_read,generation_id FROM statscan.ingest_runs WHERE EXISTS(SELECT 1 FROM statscan.prices) ORDER BY id DESC LIMIT 1",
         )
-        .get() as DatasetMeta["statscan"])
+        .get() as DatasetMeta["statscan"]) ?? null)
     : null;
   return {
     generation: `${flyerSignature()}:${source?.generation_id ?? "missing"}:${build?.generation_id ?? "missing"}:${ready}:${categoryRevision()}:${priceRevision()}`,

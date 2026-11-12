@@ -120,3 +120,76 @@ def migrate(conn: sqlite3.Connection, directory: Path) -> None:
         if not old:
             conn.executescript(file.read_text())
             conn.execute("INSERT INTO schema_migrations VALUES(?,?,?)", (version, checksum, now()))
+
+
+def cleanup_backup(source: Path, directory: Path, label: str) -> Path:
+    """Durable pre-removal snapshot; caller holds the dataset's writer lock."""
+    import uuid
+
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path = directory / f"{label}-{uuid.uuid4()}.db"
+    path.touch(mode=0o600, exist_ok=False)
+    with readonly(source) as previous:
+        backup = sqlite3.connect(path)
+        try:
+            previous.backup(backup)
+            if backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise ValueError("Backup validation failed.")
+        finally:
+            backup.close()
+    with path.open("rb") as handle:
+        os.fsync(handle.fileno())
+    return path
+
+
+def database_bytes(path: Path) -> int:
+    """Live database and WAL bytes, matching the Settings storage breakdown."""
+    total = path.stat().st_size
+    try:
+        total += Path(str(path) + "-wal").stat().st_size
+    except FileNotFoundError:
+        pass
+    return total
+
+
+def compact_connection(conn: sqlite3.Connection) -> bool:
+    """Run outside a transaction. False means WAL readers delayed truncation."""
+    wal = conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
+    if wal and conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] != 0:
+        return False
+    conn.execute("VACUUM")
+    return not wal or conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0
+
+
+def compact_live(conn: sqlite3.Connection, path: Path, before: int | None = None) -> dict:
+    """Deletion may already be committed: report compaction failures honestly."""
+    before = database_bytes(path) if before is None else before
+    warning = None
+    try:
+        compacted = compact_connection(conn)
+        if not compacted:
+            warning = "Storage cleanup is waiting for an open database reader. Use Reclaim space to retry."
+    except sqlite3.Error:
+        compacted = False
+        warning = "Storage cleanup could not finish. Use Reclaim space to retry."
+    after = database_bytes(path)
+    return {
+        "compacted": compacted,
+        "storageBefore": before,
+        "storageAfter": after,
+        "reclaimedBytes": max(0, before - after),
+        "storageWarning": warning,
+    }
+
+
+def dataset_fingerprint(conn: sqlite3.Connection, tables: dict[str, str]) -> tuple[str, dict[str, int]]:
+    """Stream a complete dataset preview using fixed, source-owned table names."""
+    fingerprint = hashlib.sha256()
+    counts = {}
+    for table, ordering in tables.items():
+        fingerprint.update(table.encode())
+        counts[table] = 0
+        for row in conn.execute(f"SELECT * FROM {table} ORDER BY {ordering}"):
+            fingerprint.update(json.dumps(dict(row), sort_keys=True, default=str).encode() + b"\n")
+            counts[table] += 1
+    return fingerprint.hexdigest(), counts

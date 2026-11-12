@@ -3,6 +3,7 @@ export class RequestError extends Error {
   constructor(
     public status: number,
     message: string,
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -58,13 +59,17 @@ export function authorize(req: Request): void {
   }
 }
 const attempts = new Map<string, number[]>();
-export function rateLimit(key: string): void {
+export function rateLimit(
+  key: string,
+  options: { limit?: number; message?: string } = {},
+): void {
   const now = Date.now();
   const recent = (attempts.get(key) ?? []).filter((t) => now - t < 60_000);
-  if (recent.length >= 5)
+  if (recent.length >= (options.limit ?? 5))
     throw new RequestError(
       429,
-      "Too many refresh requests. Wait a minute and retry.",
+      options.message ?? "Too many refresh requests. Wait a minute and retry.",
+      Math.max(1, Math.ceil((recent[0] + 60000 - now) / 1000)),
     );
   recent.push(now);
   attempts.set(key, recent);

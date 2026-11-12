@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loadPrefs, savePrefs } from "@/lib/prefs";
 import type { DatasetRefreshControl } from "./useDatasetRefresh";
 
 export default function FlyerRefresh({
   control,
+  browseFrom,
+  pagePath = "/settings",
 }: {
   control: DatasetRefreshControl;
+  browseFrom?: string;
+  pagePath?: "/settings" | "/data";
 }) {
   const {
     status,
@@ -27,14 +30,13 @@ export default function FlyerRefresh({
   const [postal, setPostal] = useState("");
   const [savedPostal, setSavedPostal] = useState("");
   const [locationMessage, setLocationMessage] = useState("");
-  const [browseTo, setBrowseTo] = useState("/");
+  const browseQuery = browseFrom ? (browseFrom.split("?")[1] ?? "") : null;
   useEffect(() => {
-    const params = new URLSearchParams(loadPrefs() ?? "");
+    const params = new URLSearchParams(browseQuery ?? loadPrefs() ?? "");
     const value = params.get("postal") ?? "";
     setPostal(value);
     setSavedPostal(value);
-    setBrowseTo(`/?${params}`);
-  }, []);
+  }, [browseQuery]);
   const normalizedPostal = postal.replace(/\s/g, "").toUpperCase();
   const [showToken, setShowToken] = useState(false);
   const tokenInput = useRef<HTMLInputElement>(null);
@@ -52,18 +54,26 @@ export default function FlyerRefresh({
     busyDataset === "flyers" ||
     (!!job && ["queued", "running"].includes(job.status));
   const unavailable =
-    !status || !status.refresh.enabled || !status.refresh.flyers;
+    !status ||
+    !status.refresh.enabled ||
+    !(normalizedPostal
+      ? (status.refresh.flyersPostal ?? status.refresh.flyers)
+      : status.refresh.flyers);
   const waiting = (busy || running) && !updating;
   const needsToken = status?.refresh.mode === "token";
   const availability = !status
     ? "Checking refresh availability…"
     : unavailable
-      ? "Flyer refresh is unavailable. See Data sources below for setup details."
+      ? status.refresh.reason ||
+        (status.refresh.flyersPostal
+          ? "Enter a Canadian postal code to refresh flyers."
+          : "Flyer downloads are disabled on this server. Enable FLYER_REFRESH_ENABLED=1 to allow updates.")
       : waiting
         ? "Another data update is running. You can keep browsing."
         : "";
 
   async function start() {
+    if (unavailable || busy || running) return;
     if (needsToken && !token.trim()) {
       setShowToken(true);
       tokenInput.current?.focus();
@@ -81,22 +91,24 @@ export default function FlyerRefresh({
     if (await refresh("flyers", false, normalizedPostal || undefined)) {
       setShowToken(false);
       if (normalizedPostal) {
-        const params = new URLSearchParams(loadPrefs() ?? "");
+        const params = new URLSearchParams(browseQuery ?? loadPrefs() ?? "");
         params.set("postal", normalizedPostal);
         params.delete("offset");
         savePrefs(params.toString());
         setSavedPostal(normalizedPostal);
-        setBrowseTo(`/?${params}`);
-        router.replace(`/settings?from=${encodeURIComponent(`/?${params}`)}`, {
-          scroll: false,
-        });
+        router.replace(
+          `${pagePath}?from=${encodeURIComponent(`/?${params}`)}`,
+          {
+            scroll: false,
+          },
+        );
         try {
           sessionStorage.setItem("flyer:navigation-browse", `/?${params}`);
         } catch {
           /* ordinary links still work */
         }
         setLocationMessage(
-          `Fetching flyers for ${normalizedPostal}. Your watchlist stays saved.`,
+          `Location saved: ${normalizedPostal}. Your watchlist stays saved.`,
         );
       }
     }
@@ -117,15 +129,16 @@ export default function FlyerRefresh({
             aria-label="Flyer postal code"
             autoComplete="postal-code"
             placeholder="e.g. K1A 0B1"
+            aria-describedby="flyer-postal-help"
             maxLength={7}
             value={postal}
             disabled={busy || running}
             onChange={(e) => setPostal(e.target.value)}
           />
         </label>
-        <p>
-          Use a postal code near your home. Saving a location starts its flyer
-          refresh automatically.
+        <p id="flyer-postal-help">
+          Enter a Canadian postal code, then refresh to save your location and
+          download nearby flyers.
         </p>
         <button
           type="submit"
@@ -153,10 +166,11 @@ export default function FlyerRefresh({
               : "Refresh flyers"}
         </button>
       </form>
-      {locationMessage && <p role="status">{locationMessage}</p>}
-      <Link className="link-btn" href={browseTo}>
-        Browse this location →
-      </Link>
+      {locationMessage && (
+        <p className="location-confirmation" role="status">
+          {locationMessage}
+        </p>
+      )}
       {showToken && needsToken && !unavailable ? (
         <form
           className="flyer-refresh-feedback"
@@ -211,7 +225,26 @@ export default function FlyerRefresh({
           className="flyer-refresh-feedback"
           data-failed={job.status === "failed" || !!job.progress?.errors}
         >
-          <p role={job.status === "failed" ? "alert" : "status"}>
+          <span
+            className="update-badge"
+            data-state={
+              job.status === "done" && job.progress?.errors
+                ? "warning"
+                : job.status
+            }
+            role="status"
+          >
+            {job.status === "done"
+              ? job.progress?.errors
+                ? "Updated with errors"
+                : "Update applied"
+              : job.status === "failed"
+                ? "Update failed"
+                : job.status === "queued"
+                  ? "Update queued"
+                  : "Updating flyers"}
+          </span>
+          <p role={job.status === "failed" ? "alert" : undefined}>
             {job.status === "failed" ? "Flyer refresh failed. " : ""}
             {job.message}
           </p>

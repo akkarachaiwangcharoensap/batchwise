@@ -26,7 +26,7 @@ import { loadItems } from "../lib/browse-data";
 import { choicePricingMode, resolveFlyerPrice } from "../lib/benchmark-display";
 import { cartQuantityBasis } from "../lib/cart";
 import { compatibleQualifiers } from "../lib/similar";
-import { getJob } from "../lib/datasets/server";
+import { getJob, capabilities, enqueue } from "../lib/datasets/server";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flyer-web-tests-"));
 execFileSync(path.resolve(".venv/bin/python"), [
@@ -34,6 +34,8 @@ execFileSync(path.resolve(".venv/bin/python"), [
   "tests.setup_fixture",
   dir,
 ]);
+process.env.PIPELINE_STATE_DIR = path.join(dir, "state");
+process.env.PIPELINE_RAW_DIR = path.join(dir, "raw");
 process.env.FLYER_PRICE_OVERRIDES = path.join(dir, "item-prices.json");
 process.env.FLYER_CATEGORY_OVERRIDES = path.join(dir, "item-categories.json");
 process.env.FLYER_DB = path.join(dir, "flyers.db");
@@ -1294,10 +1296,116 @@ test("dataset overview reports measured storage and bounded recorded history wit
       "SELECT id,started_at,finished_at,status,items_written,error_count FROM fetch_runs ORDER BY id DESC LIMIT 8",
     )
     .all();
-  assert.deepEqual(status.overview.flyerUpdates, rows);
+  assert.deepEqual(
+    status.overview.flyerUpdates.map(
+      ({ remaining_items, remaining_flyers, ...run }) => {
+        assert.ok(Number.isSafeInteger(remaining_items));
+        assert.ok(Number.isSafeInteger(remaining_flyers));
+        return run;
+      },
+    ),
+    rows,
+  );
   assert.equal(
     JSON.stringify(status.overview).includes(process.env.FLYER_DB!),
     false,
   );
   assert.deepEqual(fs.readFileSync(process.env.FLYER_DB!), before);
+});
+
+test("data deletion previews and confirmations have separate budgets from refresh", () => {
+  const preview = { limit: 120, message: "Too many data deletion requests." };
+  const confirm = { limit: 60, message: "Too many data deletion requests." };
+  for (let index = 0; index < 60; index++) {
+    rateLimit("removal-test:preview", preview);
+    rateLimit("removal-test:confirm", confirm);
+  }
+  assert.throws(
+    () => rateLimit("removal-test:confirm", confirm),
+    (error: unknown) => {
+      assert.ok(error instanceof RequestError);
+      assert.equal(error.status, 429);
+      assert.match(error.message, /data deletion/);
+      assert.ok(error.retryAfter! > 0 && error.retryAfter! <= 60);
+      return true;
+    },
+  );
+  rateLimit("removal-test:preview", preview);
+  for (let index = 0; index < 5; index++) rateLimit("removal-test:refresh");
+  assert.throws(() => rateLimit("removal-test:refresh"), RequestError);
+});
+
+test("removing the latest comparison build does not promote earlier history or expose stale results", async () => {
+  const { currentBuild } = await import("../lib/db");
+  const { getDatasetStatus } = await import("../lib/datasets/server");
+  const db = new Database(process.env.BENCHMARK_DB!);
+  const columns = (
+    db.prepare("PRAGMA table_info(build_runs)").all() as { name: string }[]
+  ).map((column) => column.name);
+  db.prepare(
+    `INSERT INTO build_runs (${columns.join(",")}) SELECT ${columns.map((column) => (column === "id" ? "-1" : column)).join(",")} FROM build_runs ORDER BY id DESC LIMIT 1`,
+  ).run();
+  const id = (
+    db.prepare("SELECT MAX(id) AS id FROM build_runs").get() as { id: number }
+  ).id;
+  db.close();
+  const invoke = (fingerprint: string | null) =>
+    JSON.parse(
+      execFileSync(
+        path.resolve(".venv/bin/python"),
+        ["-m", "grocery_pipeline.data_removal"],
+        {
+          input: JSON.stringify({
+            target: { dataset: "matcher", id },
+            fingerprint,
+          }),
+          env: { ...process.env, PIPELINE_STATE_DIR: path.join(dir, "state") },
+          encoding: "utf8",
+        },
+      ),
+    );
+  const preview = invoke(null);
+  assert.ok(preview.comparisons > 0);
+  assert.equal(invoke(preview.fingerprint).removed, true);
+  assert.equal(currentBuild(), null);
+  const status = getDatasetStatus();
+  assert.equal(status.datasets.matcher, null);
+  assert.ok(status.overview!.comparisonUpdates!.some((run) => run.id === -1));
+  assert.ok(!status.overview!.comparisonUpdates!.some((run) => run.id === id));
+  assert.ok(runQuery(filters()).items.every((item) => item.benchmark === null));
+});
+
+test("flyer capability accepts explicit postal locations without server defaults", () => {
+  const keys = [
+    "FLYER_REFRESH_ENABLED",
+    "FLYER_LOCATIONS",
+    "PIPELINE_LOCAL_BOUND",
+    "DATASET_REFRESH_ENABLED",
+  ] as const;
+  const previous = keys.map((key) => process.env[key]);
+  try {
+    process.env.PIPELINE_LOCAL_BOUND = "1";
+    process.env.DATASET_REFRESH_ENABLED = "local";
+    process.env.FLYER_REFRESH_ENABLED = "1";
+    delete process.env.FLYER_LOCATIONS;
+    assert.equal(capabilities().enabled, true);
+    assert.equal(capabilities().flyers, false);
+    assert.equal(capabilities().flyersPostal, true);
+    assert.throws(
+      () => enqueue("flyers", false),
+      /postal code or server-configured location/,
+    );
+    assert.throws(
+      () => enqueue("flyers", false, "invalid"),
+      /valid Canadian postal code/,
+    );
+    process.env.FLYER_REFRESH_ENABLED = "0";
+    assert.equal(capabilities().flyersPostal, false);
+    assert.throws(() => enqueue("flyers", false, "K1A0B1"), /explicit opt-in/);
+  } finally {
+    keys.forEach((key, index) => {
+      if (previous[index] === undefined) delete process.env[key];
+      else process.env[key] = previous[index];
+    });
+  }
 });

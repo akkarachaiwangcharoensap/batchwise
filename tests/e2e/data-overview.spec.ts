@@ -35,7 +35,7 @@ for (const width of [390, 1280]) {
       };
       await route.fulfill({ response, json: body });
     });
-    await page.goto("/settings");
+    await page.goto("/data");
     await expect(
       page.getByRole("heading", { name: "Your data" }),
     ).toBeVisible();
@@ -45,9 +45,9 @@ for (const width of [390, 1280]) {
     await expect(page.locator(".update-bars > li").last()).toContainText(
       "Partly completed",
     );
-    await expect(page.locator(".data-update-chart")).toContainText(
-      "not new items or a price history",
-    );
+    await expect(
+      page.getByRole("region", { name: "Recent flyer updates", exact: true }),
+    ).toContainText("not new items or a price history");
     await expect(
       page
         .locator(".update-bars > li")

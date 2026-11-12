@@ -113,6 +113,7 @@ for (const width of [390, 1280]) {
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(width);
     } finally {
+      await page.unrouteAll({ behavior: "wait" });
       if (old === null) fs.rmSync(active, { force: true });
       else fs.writeFileSync(active, old);
       fs.rmSync(file, { force: true });
@@ -287,6 +288,7 @@ for (const width of [390, 1280]) {
 test("background matching action reports its result", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Manage data", exact: true }).click();
   await page.getByText("Update reference data", { exact: true }).click();
   await page
     .getByRole("button", { name: "Re-run matching", exact: true })
@@ -308,6 +310,7 @@ test("external source changes hide cached benchmarks until matching catches up",
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".benchmark-badge")).toHaveCount(0);
   await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Manage data", exact: true }).click();
   await page.getByText("Update reference data", { exact: true }).click();
   const started = page.waitForResponse(
     (response) =>
