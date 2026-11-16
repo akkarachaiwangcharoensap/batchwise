@@ -91,8 +91,13 @@ export default function ItemEditor({
   const [tab, setTab] = useState<Tab>("price");
   useEffect(() => {
     const reveal = () => {
-      if (location.hash === "#edit-item" && ref.current)
+      if (
+        ["#edit-item", "#edit-reference"].includes(location.hash) &&
+        ref.current
+      ) {
         ref.current.open = true;
+        if (location.hash === "#edit-reference") setTab("reference");
+      }
     };
     reveal();
     window.addEventListener("hashchange", reveal);
@@ -100,7 +105,7 @@ export default function ItemEditor({
   }, []);
   function close() {
     if (ref.current) ref.current.open = false;
-    if (location.hash === "#edit-item")
+    if (["#edit-item", "#edit-reference"].includes(location.hash))
       history.replaceState(
         history.state,
         "",

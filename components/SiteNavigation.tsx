@@ -67,7 +67,9 @@ export function NavigationBar({
           <Link
             href={`/settings?from=${encodeURIComponent(browseTo)}`}
             aria-current={
-              ["/settings", "/data"].includes(pathname) ? "page" : undefined
+              ["/settings", "/data", "/references"].includes(pathname)
+                ? "page"
+                : undefined
             }
           >
             Settings

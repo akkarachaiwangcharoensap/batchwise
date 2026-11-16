@@ -50,7 +50,7 @@ for (const [label, unit] of [
     await page.goto("/item/2?province=ON");
     await openItemEditor(page, "Comparison");
     await page
-      .getByRole("button", { name: "Change reference", exact: true })
+      .getByRole("button", { name: "Statistics Canada", exact: true })
       .click();
     await page
       .getByRole("combobox", { name: "Search reference products" })
@@ -82,7 +82,7 @@ for (const [label, unit] of [
       }),
     ).toContainText(`Alternative ${label}`);
     await page
-      .getByRole("button", { name: "Change reference", exact: true })
+      .getByRole("button", { name: "Statistics Canada", exact: true })
       .click();
     await expect(
       page.getByRole("combobox", { name: "Search reference products" }),

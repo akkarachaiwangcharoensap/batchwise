@@ -10,6 +10,13 @@ import {
   type PlannerState,
 } from "./planner";
 import { choiceKey, loadChoice } from "./benchmark-display";
+import {
+  CUSTOM_PREFIX,
+  CUSTOM_REFERENCES_KEY,
+  parseCustomReferences,
+} from "./custom-references";
+import { customComparison } from "./custom-comparison";
+import { readUserValue } from "./user-data/client";
 
 export interface CartRow {
   item: FlyerItem;
@@ -179,6 +186,20 @@ export function cartBenchmark(
 ): Benchmark | null {
   const choice = loadChoice(choiceKey(item));
   if (!choice) return item.benchmark ?? null;
+  if (!choice.productId) return null;
+  if (choice.productId.startsWith(CUSTOM_PREFIX)) {
+    try {
+      return customComparison(
+        item,
+        choice,
+        parseCustomReferences(readUserValue(CUSTOM_REFERENCES_KEY)).find(
+          (r) => r.id === choice.productId,
+        ),
+      );
+    } catch {
+      return null;
+    }
+  }
   if (
     choice.generation !== generation ||
     !choice.benchmark ||

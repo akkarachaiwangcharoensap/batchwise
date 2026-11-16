@@ -376,6 +376,33 @@ Personal mappings are stored in your server database profile and appear on item 
 `GET /api/items/:id/benchmark?product=<StatCan member ID>&postal=<postal code>` is a read-only lookup returning products, the selected series and an applicable provincial/national observation. `product=none` explicitly selects no benchmark. It remains available when automatic matching has no result; an unloaded StatCan dataset returns 503.
 
 
+## Personal custom references
+
+Use **Settings → Manage custom references** to open the dedicated `/references`
+page and add, edit, search or delete your own
+average unit-price estimates. Enter a name, CAD amount, quantity and unit; date,
+area and source notes are optional. Your profile can hold up to 100 references.
+They are included in personal-data exports and restores.
+
+On an item, choose **Change reference → Custom**, then select a saved entry.
+**Manage custom references** opens the library with a return link to that product’s
+Comparison tab. The library uses compact Edit/Delete row actions, with confirmation
+for deletion. Switching between Custom and Statistics Canada in the picker does
+not change the saved reference until you select a product.
+Comparisons explicitly identify **Custom · Your estimate** or **Statistics Canada**.
+Custom values are approximate personal points of reference, not published monthly
+averages, and have no fabricated price history. They work without StatCan access.
+Weight, volume and count must remain compatible; existing quantity corrections
+and assumed-price labels still apply.
+
+Editing an entry updates all your linked items. Deleting it asks for confirmation
+and removes their custom comparison without substituting an automatic reference.
+**Remove reference**, beside **Change reference**, removes only that item's selection and persists
+across reloads. **Reset to suggested reference** restores its automatic suggestion.
+Personal references affect display; shared comparison filters and sorting retain
+their existing source-based behavior. Custom references do not alter source data
+or other profiles.
+
 ## Price context and province selection
 
 Statistics Canada data is a historical point of reference, never an offer or retailer listing. The item page shows one comparison panel with the normalized flyer price, the dated StatCan average, the dollar/percentage difference and a twelve-month trend. The dashed chart line represents this flyer’s price; the solid line is the monthly retail average. Missing months remain gaps.

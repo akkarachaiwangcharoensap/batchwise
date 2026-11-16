@@ -9,7 +9,12 @@ export default function BenchmarkBadge({
 }: {
   benchmark: Benchmark | null | undefined;
 }) {
-  if (!b || b.percent_difference == null || !b.reference_month) return null;
+  if (
+    !b ||
+    b.percent_difference == null ||
+    (!b.reference_month && b.source !== "custom")
+  )
+    return null;
   const arrow =
     b.status === "near_benchmark" ? "=" : b.percent_difference < 0 ? "↓" : "↑";
   return (
@@ -23,7 +28,8 @@ export default function BenchmarkBadge({
           : b.percent_difference < 0
             ? "below"
             : "above"}{" "}
-        StatCan avg <small>(reference)</small>
+        {b.source === "custom" ? "Custom estimate" : "StatCan avg"}{" "}
+        <small>(reference)</small>
       </span>
       <small>
         {b.method === "personal_override" ? "Your reference" : "Reference"}:{" "}

@@ -1,4 +1,8 @@
 import { parsePlan } from "../planner";
+import {
+  CUSTOM_REFERENCES_KEY,
+  parseCustomReferences,
+} from "../custom-references";
 import { referenceArea } from "../reference-geography";
 import { isUserKey, PLAN_KEY, FILTERS_KEY, PROVINCE_KEY } from "./contract";
 
@@ -10,7 +14,11 @@ export function validateUserValue(
   if (value === null) return;
   if (typeof value !== "string" || value.length > 3_000_000)
     throw new Error("Invalid personal data value.");
-  if (key === PLAN_KEY) {
+  if (key === CUSTOM_REFERENCES_KEY) {
+    if (value.length > 200000)
+      throw new Error("Custom references are too large.");
+    parseCustomReferences(value);
+  } else if (key === PLAN_KEY) {
     parsePlan(value);
   } else if (key === FILTERS_KEY) {
     if (value.length > 16000) throw new Error("Saved filters are too large.");
@@ -27,6 +35,8 @@ export function validateUserValue(
       typeof choice.productId !== "string" ||
       choice.productId.length > 100 ||
       !["exact", "approximate"].includes(choice.kind) ||
+      (choice.source !== undefined &&
+        !["statscan", "custom", "none"].includes(choice.source)) ||
       typeof choice.quantity !== "string" ||
       choice.quantity.length > 100 ||
       typeof choice.quantityUnit !== "string" ||

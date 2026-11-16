@@ -1,10 +1,15 @@
 # Statistics Canada benchmark: findings and implementation plan
 
-**Current follow-up, November 14, 2026:** standalone Statistics Canada search,
-price history and consistent user actions are authorized and implemented locally in
-[section 20](#20-statistics-canada-search-price-history-and-consistent-actions--november-14-2026).
-Delivery, measured checks and limits appear at the end of that section. The
-implementation described immediately below is the earlier benchmark feature.
+**Current follow-up, November 16, 2026:** the user replaced external-source
+research with personal custom unit-price references and explicit reference removal.
+Investigation and the Phases 1–2 checkpoint are recorded in
+[section 28](#28-personal-custom-price-references-and-reference-removal--november-16-2026).
+The user authorized implementation after the checkpoint; local delivery and
+verification are recorded at the end of section 28. Section 27 is historical
+research, not the active implementation scope.
+
+The latest authorized UI follow-up is section 29: a dedicated custom-reference
+management page, visible source selection and consolidated reference actions.
 
 Investigated and implemented 2026-11-06 (America/Toronto). The user authorized implementation after the Phases 1–2 checkpoint. The feature is implemented locally and verified; original findings and proposed design below remain as the historical baseline. Final results and explicit design adjustments appear in section 5. The supplied instructions are preserved in [BENCHMARK_GUIDELINES.md](BENCHMARK_GUIDELINES.md).
 
@@ -1993,3 +1998,383 @@ reference units and missing comparable values. Existing confirmation assertions
 were updated to the shared feedback location. Live source facts were not edited.
 Validation: **11/11** reference/price/category browser checks, **69/69** offline
 tests, TypeScript, targeted ESLint and whitespace checks pass.
+
+## 27. Additional StatCan dollar-price references — November 16, 2026
+
+### Phases 1–2 checkpoint and clarified scope
+
+The user requested investigation and a plan before integrating
+[table 18-10-0004-03](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000403)
+alongside the existing source to obtain more product references, particularly
+berries. During investigation the user explicitly chose **actual average dollar
+prices only**, excluding CPI trend context, and **StatCan sources only**,
+excluding other Canadian public datasets. These answers govern the recommendation.
+This section is a reviewable plan, not authorization to implement it.
+
+Read README, the working plan/guideline, source migrations and Python
+fetch/parse/validate/normalize/load stages, configuration, matcher normalization
+and scoring, curated mappings, source-only DAL/contracts, per-item lookup and
+dataset registry. Inspected the configured local source databases using SQLite
+`mode=ro` and `query_only`. Public WDS requests retrieved metadata and a small
+CPI sample into temporary storage only; no pipeline refresh or matcher build ran.
+
+### Verified source findings
+
+| Source | What it supplies | Decision for the clarified goal |
+| --- | --- | --- |
+| 18-10-0004-03, supplied URL | Food CPI percentage changes; an alternative view of parent cube 18100004 / table 18-10-0004-01 | Valid official dataset, unsuitable as an average dollar-price source; do not integrate |
+| 18-10-0245-01, existing source | Monthly retail averages in Canadian dollars, with product/package units | Keep as the current benchmark source |
+| 18-10-0245-02, Food view | Food selection from the same 18100245 cube | Adds no new source products or observations to the full-table import |
+| 18-10-0002-01, predecessor | National historical retail dollar prices, January 1995–February 2022 | Potential separately labelled historical work, not an ongoing source or a berry-coverage solution |
+
+The supplied table and its
+[parent](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401)
+are index data. Parent metadata has 359 product/group members and 30 geography
+members across all subjects; these counts do not mean 359 additional food prices
+or universal regional availability. Its berry member is **375**, “Berries
+(including cherries) (202304=100)”, a category under fresh fruit. It is not a
+separate blueberry, raspberry or package-price series. A public WDS request for
+Canada, coordinate `2.375.0.0.0.0.0.0.0.0`, returns an October 2026 index of
+**86.2**, not $86.20. The equivalent Ontario coordinate returns no series. Do not
+infer regional coverage from the table's overall geography list.
+
+An index or percentage change cannot establish an absolute retail dollar price
+without a compatible independent price anchor. Using strawberries, a flyer price,
+or an assumed basket price as that anchor would create an estimate, not another
+published StatCan average. It is outside the user's clarified scope. Never use
+these values for dollar differences, savings sorting, or $/kg history. StatCan's
+[2023 basket explanation](https://www.statcan.gc.ca/o1/en/plus/3975-more-delicious-fresh-fruit-and-veggies-published-new-consumer-price-index-basket-less-old)
+also identifies the newly detailed berry series as a price index.
+
+The [Food Price Data Hub](https://www.statcan.gc.ca/en/topics-start/food-price)
+distinguishes CPI from retail dollar averages and directs the latter to
+18-10-0245-01. The
+[Food view](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810024502)
+links to that same parent cube and full-table download. Targeted official-source
+searches and these related sources did not identify an additional current
+StatCan retail-average dataset containing blueberries, raspberries or blackberries.
+This is a bounded search finding, not proof that no unpublished/custom data exists.
+
+The [predecessor catalogue](https://www150.statcan.gc.ca/n1/en/catalogue/1810000201)
+identifies its replacement, and the
+[discontinuation notice](https://www150.statcan.gc.ca/n1/en/daily-quotidien/220316/dq220316a-eng.pdf)
+states that publication ended after March 16, 2022. WDS metadata confirms 62
+product members, one geography (Canada), and last reference month February 2022;
+none of its product labels contains berries. Its metadata still says CURRENT,
+so that flag alone is not evidence of an actively updated source. Older cuts,
+package definitions and methods must not be silently spliced into today's series
+or substituted for missing current provincial prices. Historical import is not
+included in the recommended next phase.
+
+### Measured local coverage and implementation constraints
+
+The configured `statscan.db` contains **110 products, 13 geographies and 142,740
+observations**, January 2017–September 2026. Its recorded release is November 4,
+2026. WDS metadata queried during this investigation reports the same 110 members,
+142,740 datapoints and reference boundary. Comparing every product member ID and
+original label yields **zero missing members, zero extra members and zero label
+differences**. This proves catalog completeness against the checked release; it
+does not assert a full cell-by-cell revalidation of all prices.
+
+Two berry products already exist and have usable September 2026 observations:
+
+| Source member | Published product | Canada | Ontario |
+| --- | --- | ---: | ---: |
+| 84 | Strawberries, 454 grams | $5.19 | $4.89 |
+| 89 | Frozen strawberries, 600 grams | $5.28 | $5.20 |
+
+These are prices for the stated packages, not per-kilogram values. Fresh/frozen
+products stay distinct. Blueberries, raspberries, blackberries and a generic fresh
+berry average are absent from this catalog. Refreshing the same release or
+loosening matching cannot supply those missing source observations.
+
+Read-only flyer examples distinguish source absence from existing mapping limits:
+
+- Items **86309** (blueberries, 170 g) and **86338** (raspberries, 170 g) have
+  mass-price evidence but no corresponding source product. They must remain
+  unmatched rather than use strawberries as a proxy.
+- Item **95000**, “fraises cultivées en serre PC, 340 g”, has stored mass-price
+  evidence but an uncategorized/unknown-storage label and French-only identity.
+  The current matcher excludes it. Resolving this needs reviewed category,
+  identity and fresh/frozen evidence; a translation alias alone is insufficient.
+- Item **95982**, “FRAISES DE SERRE | HOTHOUSE STRAWBERRIES”, produces a strawberry
+  identity suggestion but lacks a comparable stored quantity. An additional
+  source table would not resolve that missing denominator.
+- Normalization currently produces `strawberrie` for “Strawberries” and
+  `strawberry` for “Strawberry”. A narrow identity correction is possible, but
+  requires negative cases for cakes, jam, milk, powders and supplements because
+  some such items already have misleading ingest categories.
+
+These are raw retained source examples and in-memory matcher probes, including
+past/repeated offers. They are not counts of unique current products, an audit of
+personal choices, or verification that a given result appears in the live UI.
+A broad berry-word sample also found inappropriate candidate suggestions such
+as cranberry-almond tart to almonds; precision safeguards must precede any
+coverage expansion. No shared seed, classification or match was changed.
+
+The existing importer is intentionally table-specific: ZIP member names are
+`18100245.csv` and its metadata CSV; parsing requires `Products`; validation
+requires `UOM=Dollars`; product/geography IDs and natural keys are table-scoped.
+Merely changing `STATSCAN_SOURCE_URL` would fail validation and would not create
+a safe second-source integration. Source contracts, personal mappings, lookup
+URLs and benchmark generations also currently assume this one price catalog.
+Do not weaken these checks to accept CPI.
+
+### Proposed next phase and acceptance gates
+
+Recommendation: **do not implement the supplied-table overlay**. Within the
+clarified scope, no additional current dollar-price source has passed verification.
+The viable next phase is improving use of existing valid references, subject to
+user authorization and with no promise of additional source product types.
+
+| Phase | Proposed work | Acceptance gate |
+| --- | --- | --- |
+| 3 | Audit source-backed gaps across retained/current flyer products; separate missing source, identity/category, quantity, and observation/region failures | Reviewable examples and distinct denominators; no treating repeated offers as added source products |
+| 4 | Apply only independently reviewed identity/translation mappings and narrowly justified eligibility fixes; add decisive prepared-food/non-food exclusions before broadening berry identities | Hand-labelled positives and negatives; preserve fresh/frozen, units, conditional/ambiguous-quantity and quality gates; no false positive in the expanded golden set |
+| 5 | Make genuine source coverage and absence clear in existing reference search/lookup; explain unavailable blueberry/raspberry references | Existing product IDs, URLs, API fields, saved personal choices, geography/month behavior and Back remain compatible; no automatic strawberry fallback |
+| 6 | Verify and document any authorized changes, then run the existing matcher only if that phase is authorized | Relevant offline Python/Node/browser checks pass; record measured before/after matched and comparable coverage separately; report limits without a minimum coverage target |
+
+No source-schema change or new dataset DB is needed for that scope. Curated
+mappings remain version-controlled; shared/source classifications are not silently
+rewritten. The matcher remains the only writer of derived comparisons; source
+connections stay read-only in Node and refresh/matching stay in protected workers.
+Existing flyer ingestion, external schedules, saved preferences and quantities
+remain intact. Benchmarks retain basis, confidence, region, month and attribution.
+Monthly averages include promotions and changing product mix; historical values
+must not be described as regular-only prices or pure inflation measurements.
+
+If a genuinely additional StatCan dollar-retail source is later identified,
+return to a source-specific checkpoint first: verify new product/region/month
+coverage, currency, package definitions, methodology, flags, revisions, cadence
+and licence. Design an independent source-owned store and namespaced
+table/member/geography identities, with additive DAL/API contracts and explicit
+source selection. Preserve current IDs and personal mappings; never merge on
+bare member IDs or cleaned names. Require offline replay, idempotence, atomic
+publication, source-failure isolation and generation invalidation before enabling
+the source. Do not build speculative multi-source infrastructure now.
+
+### Checkpoint verification and limits
+
+- `npm test`: **69/69 pass**.
+- `.venv/bin/python -m pytest -q tests/test_pipeline.py`: **47/47 pass**.
+- Public WDS `getCubeMetadata` requests checked products 18100245, 18100004 and
+  18100002. `getDataFromCubePidCoordAndLatestNPeriods` checked the national berry
+  index and absence of the Ontario equivalent. Request/response semantics are in
+  the [official WDS guide](https://www.statcan.gc.ca/en/developers/wds/user-guide).
+- No application code, schema, source data, personal records, curated mappings,
+  jobs or schedules were changed. Only this planning document is edited.
+- No UI/build/performance result is claimed for this investigation. Automated
+  checks use isolated fixtures; public research requests are not network tests.
+  There is no measured increase in reference products or match coverage.
+- Implementation remains at the requested Phases 1–2 checkpoint. The original
+  dataset-integration proposal is rejected on verified semantics; the replacement
+  plan requires authorization before work proceeds.
+
+## 28. Personal custom price references and reference removal — November 16, 2026
+
+### Phase 1: investigation and scope
+
+The user explicitly dropped additional-source research and requested creating,
+editing and deleting manual average prices per unit, clearly distinguishing
+Statistics Canada from Custom sources, and removing an existing item reference.
+Interpret custom values as personal, reusable reference estimates in the existing
+cookie-scoped profile, rather than shared published statistics. No external data
+service, ingestion change or source-schema change is needed.
+
+Reviewed the existing source/benchmark plan and contracts, comparison editor,
+selected-reference display, tile badge, saved choices and personal-data validation.
+Consulted the installed Next.js client-component guide. Current findings:
+
+- `user.db` already owns profile-scoped versioned records with validation,
+  conflict detection, export/restore and cross-tab updates. Its key allowlist
+  currently accepts filters, geography, shopping plans and item choices only.
+- Personal choices retain product ID, pricing basis, source generation and a
+  calculated benchmark cache. These currently assume StatCan products; custom
+  prices must not be invalidated by an unrelated StatCan release or outage.
+- `ReferenceSelection`, `BenchmarkBadge` and comparison copy hardcode StatCan
+  attribution. Custom estimates must never inherit this attribution, published
+  month/geography, confidence or promotional-price methodology.
+- A no-reference choice already exists inside reference search. It is obscure
+  and its save path requires a successful StatCan lookup. Resetting a choice
+  restores the automatic suggestion, which is different from removing it.
+- The source explorer is explicitly StatCan-only. Keep its URLs and dataset
+  semantics intact; custom references need a separately labelled library.
+- Existing source quantities, missing/dimension-incompatible comparisons and
+  recent render-loop safeguards must remain supported.
+
+### Phase 2: proposed behavior and additive design
+
+1. Add a **Custom references** library linked from Settings and accessible from
+   **Edit item → Comparison**. Support search, create, edit and delete, and reuse
+   a saved entry on several flyer items. Required fields: product/reference name,
+   positive finite CAD amount, quantity and unit. Support the existing mass,
+   volume and count units, including kg/lb/100 g, L/100 mL, each and dozen.
+   Optional fields: reference date, area description and notes describing where
+   the estimate came from. State **Custom · Your estimate** beside every custom
+   reference. Do not require a fictitious StatCan geography or reference month.
+2. In Comparison, offer clearly identified **Statistics Canada** and **Custom**
+   sources. Choosing a custom reference uses its actual unit basis and the same
+   dimension-aware flyer conversion. Show the entered amount/unit, calculated
+   difference, notes/date when provided, and a clear approximate-reference label.
+   Missing flyer quantities retain the existing correction workflow. Never assume
+   density or convert mass to count. A custom value is a point estimate: do not
+   fabricate monthly observations or a published-history chart.
+3. Expose **Remove reference** directly whenever a reference is selected. Persist
+   an explicit no-reference choice, even if an automatic match exists, and allow
+   removal with StatCan unavailable. Keep **Reset to suggested reference** as a
+   separate action. Removal survives reload, reference refresh and back navigation
+   for the same listing evidence. It does not delete a reusable custom entry.
+4. Editing a library entry updates every item using that entry. Deleting it asks
+   for confirmation and explains that linked items lose that custom reference;
+   linked choices must not silently revert to an automatic reference or keep a
+   stale cached amount. Retain explicit unavailable/removed selection state until
+   the user chooses another reference or resets to the suggestion.
+5. Store library entries under a new allowlisted personal-record prefix, with
+   stable UUIDs and bounded field lengths/counts. Validate on the server as well
+   as in the form. Reuse existing record revision/conflict handling and save/error
+   feedback; include the new keys in export/restore. No new SQLite schema is
+   needed. Keep records private to the current profile.
+6. Extend item choices additively with an explicit source discriminator and custom
+   reference ID. Legacy records default to StatCan. Derive custom comparisons from
+   the latest saved entry and current flyer evidence rather than trusting cached
+   prices; guard deleted entries and pending/conflicted saves. Use a shared
+   resolver for tiles and detail so edit/delete/removal behavior agrees across
+   views. Preserve personal quantity choices and the existing item evidence keys.
+7. Audit every comparison consumer for provenance: badges, reference selection,
+   price cards, breakdowns and saved displays. Label StatCan observations
+   **Statistics Canada** and custom observations **Custom · Your estimate**.
+   Show custom source notes as user-entered text, not independently verified
+   provenance. Keep the existing shared API comparison filters/sorting semantics;
+   explain that personal references affect personal display, as today.
+
+### Ordered implementation and acceptance gates
+
+| Phase | Work | Acceptance |
+| --- | --- | --- |
+| 3 | Typed custom records, validation, personal persistence and shared calculation/selection resolver | Positive finite bounded input; exact kg/lb conversions; dimension guards; legacy choices, export/restore and profile isolation preserved |
+| 4 | Reusable library and item source selector; direct removal/reset | Create/edit/select/delete works; linked items follow edits/deletions; explicit removal survives reload and works without StatCan |
+| 5 | All consumer labels, freshness and missing-reference behavior | No custom value labelled StatCan; no invented history; source refresh cannot erase custom values; tiles/detail agree; no render loop or duplicate autosaves |
+| 6 | Regression checks and documentation | Relevant offline Node and browser scenarios, types, lint/format and production build pass; record measured results and limitations here |
+
+Meaningful checks must cover custom $/kg ↔ $/lb calculations; volume/count
+compatibility; invalid/zero/nonfinite input; cross-profile separation; optimistic
+conflicts; shared entry edits/deletions on multiple items; no-reference versus
+reset; StatCan absent/refreshed; profile export/restore; source attribution;
+saved quantity preservation; mobile/keyboard operation and item→Back behavior.
+Tests use isolated fixtures. No live corrections, source refresh, matcher build,
+database deletion or external schedule changes are needed for implementation.
+
+Checkpoint status: documentation only; application code and databases remain
+unchanged. No new implementation tests or UI verification are claimed. This
+checkpoint is presented before implementation as required by AGENTS.md; proceed
+with Phase 3 after authorization.
+
+### Authorized delivery
+
+The user approved this plan. Implemented a personal Custom references library in
+Settings and the item Comparison editor, with search, explicit create/edit saves,
+validated CAD amount/quantity/units, optional date/area/source notes and confirmed
+deletion. Item selection is immediate and uses existing profile save feedback.
+Reference cards, tile badges and legacy cart displays distinguish Custom from
+Statistics Canada. Custom values have no synthetic monthly history or StatCan
+attribution; their displayed comparisons are calculated from the current entry.
+
+Direct Remove reference persists an explicit empty choice independently of source
+availability. Reset to suggested reference remains separate. Deleted custom IDs
+stay selected as unavailable until the user removes/replaces/resets them, so old
+cached amounts and automatic suggestions cannot reappear silently. Editing one
+entry updates all linked items. Source outages and unrelated StatCan generations
+do not invalidate custom values. Existing conversion/quantity guards and assumed
+price/conditional-offer labels remain applicable.
+
+Design adjustment: the bounded library (100 entries) uses one atomic versioned
+personal record, `flyer:custom-references:v1`, rather than one record per entry.
+Stable custom IDs still identify item selections. This fits the existing profile
+API/export/restore and detects concurrent catalog writes without new SQLite
+tables or multi-record deletion transactions. Stale open edit drafts are rejected
+when their reference changed or disappeared. Legacy choices retain their default
+StatCan semantics; new records add an optional source discriminator. Existing
+shared comparison filters/sorts continue to use their original source results.
+
+No source database/schema, ingestion, worker, external schedule or shared curated
+mapping was changed. Tests use isolated source and personal fixtures. No live
+custom records were created and no deployment or commit was performed.
+
+### Verification
+
+- Offline Node suite: **72/72 pass**, including validation at the personal API
+  boundary, exact lb/kg conversion, volume/count incompatibility, missing-quantity
+  handling, current-value recalculation, deleted references, profile isolation,
+  persisted reopen, stable-ID restore and stale-write rejection.
+- Browser checks: initial existing reference-selection suite **4/4 pass**;
+  price/editor/reference combined run passed 11/14, with two new tile selectors
+  requiring correction and one existing editor test exposing a missing reference-
+  cleared notice. Both fixes were verified. Final custom/editor combined run
+  **6/6 pass**, and expanded custom-library checks **3/3 pass**, including phone
+  and desktop create/edit/select/remove/delete, unavailable StatCan, reload,
+  tile source/amount, reuse on two items, linked edit/deletion and resetting to
+  the automatic suggestion. No React page exceptions occurred in these flows.
+- Final Node suite **72/72**, typecheck, ESLint, repository formatting and
+  `git diff --check` pass. Final isolated production webpack build passes,
+  including TypeScript. Build-added temporary tsconfig paths were removed.
+- Screenshot inspection at 390 px found the generic `grid` class inherited the
+  product grid's two-column layout. Scoped custom-form layout replaces that class;
+  the final form and deletion states are reviewed at phone/desktop widths.
+  The final custom-library rerun passes **3/3**, including linked items and reset.
+  A dedicated automatic-reference removal check passes **1/1** with the StatCan
+  lookup returning 503, including persisted removal after reload.
+- The initial sandbox browser launch could not bind loopback. The same offline
+  checks ran with approved local execution. No network data was used by tests.
+
+Limits: estimates are personal to the cookie profile, without statistical sample
+size or population-accuracy claims. Optional dates are entered by the user, not
+publication dates. No custom time-series editor or shared-server benchmark sort
+is introduced. Existing personal-data conflict/recovery and cookie-loss limits
+still apply. Source-product coverage itself is unchanged.
+
+## 29. Dedicated custom-reference page and compact selection — November 16, 2026
+
+User-authorized navigation/presentation follow-up to section 28. Inspection found
+custom selection hidden behind a disclosure containing the whole management form,
+and change/remove actions repeated in the main panel, editor and search results.
+Implement `/references` for management, linked from Settings and the item picker.
+Show explicit Statistics Canada / Custom choices in the picker without changing a
+saved selection merely by switching sources. Use one aligned Change/Remove row,
+neutral/teal navigation and muted red removal, compact consistently sized controls,
+and concise Edit/Delete labels with descriptive accessible names on library rows.
+Preserve private storage, conversions, deletion confirmation, item/back context and
+source attribution. This is an authorized UI revision, not a new pipeline phase.
+Validate creation/selection/edit/deletion on the new route, source switching,
+removal/reset, keyboard/mobile layout, offline tests and a production build.
+
+Delivered `/references`, linked from Settings and the product Comparison picker.
+The library has concise Edit/Delete actions with descriptive accessible names,
+teal primary actions, muted red destructive actions and retained confirmation.
+Forms focus their first field on opening. Product management links retain the
+item URL/query and return directly to the Comparison tab through an additive
+`#edit-reference` destination. Only local item return URLs are accepted.
+
+The product editor now shows Statistics Canada and Custom source buttons directly;
+switching the picker source does not modify the saved reference. Custom search
+lists saved estimates and provides management/create links for empty states.
+StatCan search remains keyboard operable and can load its catalog while a custom
+reference stays selected. Change/Choose reference and Remove reference appear
+once together in a compact aligned toolbar; duplicate editor/search/empty-state
+actions were removed. Colors distinguish navigation from removal, retaining
+44 px touch targets. Private data contracts and calculations are unchanged.
+
+Verification: **72/72 Node tests**, typecheck, ESLint and repository formatting
+pass. New phone/desktop management/picker/return/source-switching/removal checks
+pass **3/3**. An initial 26-test browse/editor/reference run passed 21 and exposed
+a focus regression plus outdated persistence assertions. Source selection now
+explicitly focuses its search. Quantity tests wait for the persisted quantity
+instead of a prior save notification; the repair fixture correctly marks a cache
+missing rather than treating a completed null comparison as missing. Updated
+Escape expectations reflect the now-visible picker. The final affected rerun
+passes **8/8**, covering all five previous failures and the three new workflows.
+All **29 distinct browser scenarios** have passed across these runs. Reviewed
+390/1280 px library/picker screenshots and verified one aligned action row, no
+horizontal overflow, source labels and return-tab behavior. An isolated production
+webpack build passes, including the new `/references` route and TypeScript.
+Build-generated temporary tsconfig includes were removed.
+No live data, shared correction, external job/schedule or deployment was changed.

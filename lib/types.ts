@@ -86,6 +86,7 @@ export interface ItemDetail extends FlyerItem {
 }
 
 export interface Benchmark {
+  source?: "statscan" | "custom";
   unit_quantity?: number | null;
   match_kind?: "exact" | "approximate";
   product_id: string | null;

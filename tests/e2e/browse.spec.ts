@@ -3,6 +3,21 @@ import { openItemEditor } from "./item-editor";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import type { Job } from "../../lib/types";
+async function waitQuantity(
+  page: import("@playwright/test").Page,
+  quantity: string,
+) {
+  await expect
+    .poll(async () => {
+      const data = await (await page.request.get("/api/user-data")).json();
+      const record = data.records.find(
+        (r: { key: string; value: string | null }) =>
+          r.key.startsWith("flyer:benchmark-choice:v1:") && r.value,
+      );
+      return record ? JSON.parse(record.value).quantity : null;
+    })
+    .toBe(quantity);
+}
 
 for (const width of [390, 1280]) {
   test(`flyer ingest activity and counters update live at ${width}px`, async ({
@@ -375,7 +390,7 @@ test("searchable reference, province, trend and quantity preferences", async ({
   await expect(page).toHaveURL(/province=CA/);
   await openItemEditor(page, "Comparison");
   await panel
-    .getByRole("button", { name: "Change reference", exact: true })
+    .getByRole("button", { name: "Statistics Canada", exact: true })
     .click();
   const search = panel.getByRole("combobox", {
     name: "Search reference products",
@@ -384,7 +399,7 @@ test("searchable reference, province, trend and quantity preferences", async ({
   await expect(panel).toContainText("No reference products match");
   await search.fill("apple");
   await search.press("Enter");
-  await expect(panel.getByRole("listbox")).toHaveCount(0);
+  await expect(panel.getByRole("listbox")).toBeVisible();
   await openItemEditor(page);
   await expect(
     panel.getByRole("radio", { name: /Use the flyer’s size or rate/ }),
@@ -396,6 +411,7 @@ test("searchable reference, province, trend and quantity preferences", async ({
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
   await expect(panel).toContainText("$1.00 per kg");
+  await waitQuantity(page, "2");
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await openItemEditor(page);
@@ -410,11 +426,11 @@ test("searchable reference, province, trend and quantity preferences", async ({
   await panel.screenshot({ path: "test-results/reference-mobile.png" });
   await openItemEditor(page, "Comparison");
   await panel
-    .getByRole("button", { name: "Change reference", exact: true })
+    .getByRole("button", { name: "Statistics Canada", exact: true })
     .click();
   await panel
     .getByRole("button", {
-      name: "No comparable reference for this item",
+      name: "Remove reference",
       exact: true,
     })
     .click();
@@ -540,7 +556,7 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   await openItemEditor(page);
   await openItemEditor(page, "Comparison");
   await panel
-    .getByRole("button", { name: "Find a reference", exact: true })
+    .getByRole("button", { name: "Statistics Canada", exact: true })
     .click();
   const search = panel.getByRole("combobox", {
     name: "Search reference products",
@@ -563,6 +579,7 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   // Reproduce the reported result: entering the price as a weight cancels the price.
   await expect(flyer).toContainText("$2.20 per kg");
   await expect(flyer).toContainText("$4.98 for 4.98 lb");
+  await waitQuantity(page, "4.98");
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await openItemEditor(page);
@@ -622,7 +639,7 @@ test("default per-pound pricing calculates and repairs empty saved quantities", 
   await openItemEditor(page);
   await openItemEditor(page, "Comparison");
   await panel
-    .getByRole("button", { name: "Find a reference", exact: true })
+    .getByRole("button", { name: "Statistics Canada", exact: true })
     .click();
   const search = panel.getByRole("combobox", {
     name: "Search reference products",
@@ -659,9 +676,7 @@ test("default per-pound pricing calculates and repairs empty saved quantities", 
   const record = (await personalRecord(page, choiceKey))!;
   const choice = JSON.parse(record.value!);
   choice.quantity = "";
-  choice.benchmark.flyer_price = null;
-  choice.benchmark.percent_difference = null;
-  choice.benchmark.difference = null;
+  choice.benchmark = null; // A missing cache, rather than a completed not-comparable decision.
   expect(
     (
       await page.request.patch("/api/user-data", {

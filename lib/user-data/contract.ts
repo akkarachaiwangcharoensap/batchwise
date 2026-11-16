@@ -1,3 +1,5 @@
+import { CUSTOM_REFERENCES_KEY } from "../custom-references";
+
 export const FILTERS_KEY = "flyer:filters:v1";
 export const PROVINCE_KEY = "flyer:reference-province:v1";
 export const PLAN_KEY = "flyer:shopping-plan:v1";
@@ -7,7 +9,9 @@ export const USER_DATA_EVENT = "flyer:user-data-changed";
 export function isUserKey(key: string): boolean {
   return (
     key.length <= 16000 &&
-    ([FILTERS_KEY, PROVINCE_KEY, PLAN_KEY].includes(key) ||
+    ([FILTERS_KEY, PROVINCE_KEY, PLAN_KEY, CUSTOM_REFERENCES_KEY].includes(
+      key,
+    ) ||
       key.startsWith(CHOICE_PREFIX))
   );
 }

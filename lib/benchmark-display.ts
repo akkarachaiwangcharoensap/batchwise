@@ -252,6 +252,7 @@ export function choiceKey(
   );
 }
 export interface PersonalChoice {
+  source?: "statscan" | "custom" | "none";
   productId: string;
   kind: "exact" | "approximate";
   quantity: string;

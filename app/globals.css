@@ -81,6 +81,68 @@
 }
 
 @layer components {
+  .reference-actions,
+  .reference-source,
+  .reference-picker-heading {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .reference-picker-heading {
+    @apply justify-between;
+  }
+  .reference-action {
+    @apply inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-3 py-1 text-sm font-medium text-ink hover:bg-slate-50 hover:no-underline;
+  }
+  .reference-action--primary,
+  .reference-source button[aria-pressed="true"] {
+    @apply border-teal-700 bg-teal-50 text-teal-800 hover:bg-teal-100;
+  }
+  .reference-action--danger {
+    @apply border-red-200 bg-red-50 text-red-700 hover:bg-red-100;
+  }
+  .custom-reference-picker {
+    @apply grid gap-3;
+  }
+  .custom-reference-picker label {
+    @apply grid gap-1;
+  }
+  .custom-reference-picker input {
+    @apply w-full;
+  }
+  .custom-reference-option {
+    @apply grid min-h-11 w-full gap-1 rounded-md border border-line bg-white px-3 py-2 text-left hover:bg-slate-50;
+  }
+  .custom-reference-option[aria-pressed="true"] {
+    @apply border-teal-700 bg-teal-50;
+  }
+  .custom-reference-option span {
+    @apply text-sm text-muted;
+  }
+  .custom-reference-picker ul {
+    @apply grid gap-2;
+  }
+  .custom-reference-row {
+    @apply flex flex-wrap items-start justify-between gap-3;
+  }
+  .custom-reference-row > div:first-child {
+    @apply min-w-0 flex-1;
+  }
+  .custom-references > .reference-action {
+    @apply justify-self-start;
+  }
+  .custom-references label {
+    @apply grid gap-1 text-sm font-medium;
+  }
+  .custom-references form {
+    @apply grid grid-cols-1 gap-3;
+  }
+  .custom-references input,
+  .custom-references textarea {
+    @apply block min-h-11 w-full min-w-0 rounded-md border border-line bg-white px-3 py-2 text-ink;
+  }
+  .custom-references li {
+    @apply border-b border-line py-3;
+    overflow-wrap: anywhere;
+  }
   /* Shared controls: flat borders, clear focus, one action color. */
   .muted {
     @apply text-muted;

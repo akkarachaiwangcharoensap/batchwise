@@ -48,7 +48,7 @@ export default function CartBenchmark({
           </span>
         ) : null}
         <span>
-          StatCan avg{" "}
+          {b.source === "custom" ? "Custom · Your estimate" : "StatCan avg"}{" "}
           <strong>{displayedPrice(b.benchmark_price, basis)}</strong>
         </span>
       </div>

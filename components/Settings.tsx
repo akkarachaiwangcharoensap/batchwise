@@ -39,6 +39,13 @@ export default function Settings({ browseFrom }: { browseFrom?: string }) {
           <FlyerRefresh control={control} browseFrom={browseFrom} />
         </section>
         <section className="settings-section">
+          <h2>Custom references</h2>
+          <p>Manage your own average unit prices for product comparisons.</p>
+          <Link className="btn" href="/references">
+            Manage custom references
+          </Link>
+        </section>
+        <section className="settings-section">
           <h2>Your saved data</h2>
           <p>
             Watchlists, shopping lists, filters and comparison choices are

@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 import { choiceKey, loadChoice } from "@/lib/benchmark-display";
 import type { PersonalChoice } from "@/lib/benchmark-display";
 import BenchmarkBadge from "./BenchmarkBadge";
+import { useCustomReferences } from "./CustomReferences";
+import { CUSTOM_PREFIX } from "@/lib/custom-references";
+import { customComparison } from "@/lib/custom-comparison";
 import {
   itemName,
   money,
@@ -39,6 +42,7 @@ export default function ItemTile({
   if (postal) itemQuery.set("postal", postal);
   if (referenceProvince) itemQuery.set("province", referenceProvince);
   const key = choiceKey(item);
+  const { references } = useCustomReferences();
   const [choice, setChoice] = useState<PersonalChoice | null>(null);
   useEffect(() => {
     const update = () => setChoice(loadChoice(key));
@@ -51,11 +55,20 @@ export default function ItemTile({
     };
   }, [key]);
   const benchmark = choice
-    ? choice.generation === sourceGeneration &&
-      (!choice.benchmark ||
-        choice.benchmark.requested_scope === item.benchmark?.requested_scope)
-      ? choice.benchmark
-      : null
+    ? choice.productId.startsWith(CUSTOM_PREFIX)
+      ? customComparison(
+          item,
+          choice,
+          references.find((r) => r.id === choice.productId),
+        )
+      : !choice.productId
+        ? null
+        : choice.generation === sourceGeneration &&
+            (!choice.benchmark ||
+              choice.benchmark.requested_scope ===
+                item.benchmark?.requested_scope)
+          ? choice.benchmark
+          : null
     : item.benchmark;
   const unit = unitPriceText({ ...item, benchmark });
   const save = savings(item);

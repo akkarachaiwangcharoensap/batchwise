@@ -76,14 +76,17 @@ for (const width of [390, 1280]) {
       editor.getByLabel("Reference province", { exact: true }),
     ).toBeVisible();
     await editor
-      .getByRole("button", { name: "Change reference", exact: true })
+      .getByRole("button", { name: "Statistics Canada", exact: true })
       .click();
     const search = editor.getByRole("combobox", {
       name: "Search reference products",
     });
     await expect(search).toBeFocused();
     await search.press("Escape");
-    await expect(search).toHaveCount(0);
+    await expect(search).toBeVisible();
+    await expect(
+      editor.getByRole("button", { name: "Statistics Canada", exact: true }),
+    ).toBeFocused();
     await expect(editor).toHaveAttribute("open", "");
     await referenceTab.focus();
     await referenceTab.press("ArrowRight");
@@ -138,11 +141,11 @@ test("an unlinked item opens comparison editing directly and returns focus", asy
   const editor = page.locator("#edit-item");
   await editor.getByRole("tab", { name: "Comparison", exact: true }).click();
   await editor
-    .getByRole("button", { name: "Change reference", exact: true })
+    .getByRole("button", { name: "Statistics Canada", exact: true })
     .click();
-  await editor
+  await page
     .getByRole("button", {
-      name: "No comparable reference for this item",
+      name: "Remove reference",
       exact: true,
     })
     .click();
@@ -151,7 +154,7 @@ test("an unlinked item opens comparison editing directly and returns focus", asy
     .getByRole("button", { name: "Close editor", exact: true })
     .click();
   const choose = page.getByRole("link", {
-    name: "Choose comparison",
+    name: "Choose reference",
     exact: true,
   });
   await choose.click();
@@ -159,7 +162,7 @@ test("an unlinked item opens comparison editing directly and returns focus", asy
     editor.getByRole("tab", { name: "Comparison", exact: true }),
   ).toBeFocused();
   await expect(
-    editor.getByRole("button", { name: "Find a reference", exact: true }),
+    editor.getByRole("button", { name: "Statistics Canada", exact: true }),
   ).toBeVisible();
   await editor
     .getByRole("button", { name: "Close editor", exact: true })
