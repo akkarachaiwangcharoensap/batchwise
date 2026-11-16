@@ -1,5 +1,12 @@
 "use client";
-import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import SaveFeedback from "./SaveFeedback";
 import AppLogo from "./AppLogo";
 import {
   downloadUserData,
@@ -24,6 +31,23 @@ export default function UserDataProvider({
     serverUserDataStatus,
   );
   const [attempted, setAttempted] = useState(false);
+  const wasPending = useRef(false);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    const confirm = () => setSaved(true);
+    window.addEventListener("flyer:saved", confirm);
+    return () => window.removeEventListener("flyer:saved", confirm);
+  }, []);
+  useEffect(() => {
+    if (status.pending) setSaved(false);
+    else if (wasPending.current && !status.error) setSaved(true);
+    wasPending.current = status.pending;
+  }, [status.pending, status.error]);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), 3500);
+    return () => clearTimeout(timer);
+  }, [saved]);
   useEffect(() => {
     void initializeUserData().then(() => setAttempted(true));
     return watchUserData();
@@ -77,10 +101,15 @@ export default function UserDataProvider({
             </button>
           )}
         </aside>
-      ) : status.pending ? (
-        <p className="user-data-status" role="status">
-          Saving your changes…
-        </p>
+      ) : status.pending || saved ? (
+        <div
+          className={`user-save-status${status.pending ? " user-data-status" : ""}`}
+        >
+          <SaveFeedback
+            saving={status.pending}
+            message={saved ? "Saved." : ""}
+          />
+        </div>
       ) : null}
       <Fragment key={String(status.ready)}>{children}</Fragment>
     </>

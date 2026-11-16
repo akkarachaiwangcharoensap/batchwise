@@ -60,6 +60,18 @@ for (const width of [390, 1280]) {
     });
     await expect(referenceTab).toBeFocused();
     await expect(referenceTab).toHaveAttribute("aria-selected", "true");
+    const selectedReference = editor.getByLabel(
+      "Selected Statistics Canada reference",
+      { exact: true },
+    );
+    await expect(selectedReference).toContainText("Apples");
+    await expect(selectedReference).toContainText("Ontario");
+    await expect(selectedReference).toContainText("Published unit");
+    await expect(selectedReference).toContainText("Reference month");
+    await expect(selectedReference).toContainText("$4.00");
+    await expect(
+      editor.getByRole("button", { name: "Save price", exact: true }),
+    ).toHaveCount(0);
     await expect(
       editor.getByLabel("Reference province", { exact: true }),
     ).toBeVisible();

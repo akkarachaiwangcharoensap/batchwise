@@ -26,7 +26,6 @@ import { getLimit, setLimit } from "@/lib/cache";
 import { useFlyerResults } from "./useFlyerResults";
 import { daysSince, formatDateTime } from "@/lib/format";
 import { clearPrefs, loadPrefs, savePrefs } from "@/lib/prefs";
-import { useDatasetRefresh } from "./useDatasetRefresh";
 import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
 import FlyerArchive from "./FlyerArchive";
@@ -59,7 +58,6 @@ function SkeletonGrid({ n = 12 }: { n?: number }) {
 }
 
 export default function FlyerBrowser() {
-  useDatasetRefresh();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -67,6 +65,7 @@ export default function FlyerBrowser() {
 
   // ---- filters live in the URL (shareable); they are also remembered between visits
   const state: FilterState = {
+    notExpired: searchParams.get("not_expired") === "1",
     benchmarkOnly: searchParams.get("benchmark") === "1",
     comparisons: csv(searchParams.get("comparison")),
     benchmarkHigh: searchParams.get("benchmark_confidence") !== "all",
@@ -269,6 +268,15 @@ export default function FlyerBrowser() {
             id: "p",
             label: state.postal,
             remove: () => setParams({ postal: null }),
+          },
+        ]
+      : []),
+    ...(state.notExpired
+      ? [
+          {
+            id: "not-expired",
+            label: "Not Expired",
+            remove: () => setParams({ not_expired: null }),
           },
         ]
       : []),

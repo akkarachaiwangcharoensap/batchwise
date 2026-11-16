@@ -75,7 +75,8 @@ for deployment requirements, checks and rollback.
   data cannot be reconstructed. Week links are bookmarkable and choices are remembered.
 - **Categories** run across the top. Pick one or several; counts follow your other filters.
 - **Filters** (sidebar on desktop, a bottom sheet on phones): freshness, store, location (when you
-  ingest more than one postal code) and three switches:
+  ingest more than one postal code) and four switches:
+  - *Not Expired* keeps offers whose known end timestamp has not passed, using item dates with flyer fallback. It applies alongside your other filters and selected flyer period, includes upcoming offers in that period, and hides unknown end dates. Shared URLs and saved preferences retain it (`not_expired=1`).
   - *Groceries* hides recognized clothing, household and similar items. On by default; unclassified offers remain included.
   - *Confident categories* hides items whose category was a low-confidence guess.
   - *Freshness stated in the flyer* hides items where freshness was only assumed.
@@ -169,6 +170,14 @@ Thumbnails load straight from the flyer source's image servers in your browser; 
 download or store them. If an image is missing or fails to load, a tinted placeholder is shown.
 
 ## API
+
+Returning focus to the browser checks personal saved data for cross-tab changes.
+Flyer lists refresh on focus when their last successful fetch is at least one
+minute old (five minutes for suggestions), without restarting an in-flight fetch.
+Visible Browse also checks on its one-minute timer; explicit dataset-change
+events refresh immediately. These requests read stored data; they do not download
+new flyers. Browse does not poll the Manage data status endpoint. Item-list
+requests time out after 15 seconds and expose the existing retry/error state.
 
 `GET /api/items` returns `{ items, total, facets, meta }`. Parameters: `category`, `storage`,
 `merchant` (comma-separated), `q`, `food=0`, `confident=1`, `strict=1`, `postal`,
@@ -561,7 +570,7 @@ dropdown remains available for opening an individual offer.
 ### Correct a flyer item’s price
 
 On an item page, open **Edit item** beside the watchlist button and use **Flyer price**, enter
-an amount and choose **Save price**. Like shared category corrections, the change
+an amount; valid changes save automatically after a short pause. Like shared category corrections, the change
 applies to everyone for that exact flyer listing. Prices accept positive amounts
 up to $100,000 with at most two decimal places. Use **Restore source price** to
 remove a correction. Source price, offer terms and quantity evidence are retained.
@@ -593,10 +602,17 @@ applicable correction. Price-seed revisions participate in cache invalidation.
 Use **Edit item** beside the watchlist action to edit inline. Three tabs keep each
 job focused: **Price & size**, **Comparison** (province, reference product and
 relationship), and **Category**. Shared corrections apply to this flyer listing
-for everyone; quantity and reference choices stay **On this device**. Price changes
-use **Save price**; other options save automatically with visible feedback.
+for everyone; quantity and reference choices stay **On this device**. Price, quantity, category and reference changes save automatically with visible feedback.
 **Close** or Escape closes the panel and returns focus to its trigger.
 Arrow keys navigate the tabs. Editing preserves the Browse back destination.
+
+The selected reference card shows the full Statistics Canada product label,
+published unit, geography, reference month and monthly average. **Change comparison**
+opens the Comparison tab directly; the same card stays visible in the editor.
+Profile-backed edits show Saving… followed by a brief Saved confirmation only
+after the server acknowledges them. Save errors stay visible with recovery actions.
+Price edits autosave after 600 ms or on leaving the field; invalid values stay in
+the editor with an explanation. Restore source price remains an explicit action.
 
 The calculated dollar/percentage difference leads the comparison. Monthly price
 history stays visible whenever a reference is available. Methodology, source
@@ -626,7 +642,7 @@ storage growth chart. Source details and protected reference refresh actions are
 expandable below the overview.
 
 In Watchlist, **Group settings** opens a panel beneath the group heading. Rename
-with **Save name**, reorder groups, reset checkmarks or delete a group while
+automatically, reorder groups, reset checkmarks or delete a group while
 keeping its items. The currently displayed offer is dimmed and labelled
 **Selected** under **Compare other offers**.
 

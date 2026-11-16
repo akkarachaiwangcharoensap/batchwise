@@ -7,6 +7,8 @@ import {
   readUserValue,
   writeUserValue,
   subscribeUserData,
+  userDataStatus,
+  serverUserDataStatus,
 } from "@/lib/user-data/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
@@ -25,6 +27,7 @@ import {
   convertMassPrice,
   storedQuantityProblem,
   type PricingMode,
+  type PersonalChoice,
 } from "@/lib/benchmark-display";
 import {
   PROVINCE_PREF,
@@ -42,6 +45,9 @@ import ReferenceTrend from "./ReferenceTrend";
 import ItemEditor, { ItemEditLink, ItemEditorPanel } from "./ItemEditor";
 import PriceEditor from "./PriceEditor";
 import CategoryEditor from "./CategoryEditor";
+import ReferenceSelection from "./ReferenceSelection";
+import SaveFeedback from "./SaveFeedback";
+import { money } from "@/lib/format";
 const UNIT_LABELS: Record<keyof typeof QUANTITY_UNITS, string> = {
   kg: "Kilogram (kg)",
   g: "Gram (g)",
@@ -63,6 +69,11 @@ export default function BenchmarkLookup({
   referenceProvince?: string;
 }) {
   const key = choiceKey(item);
+  const saveStatus = useSyncExternalStore(
+    subscribeUserData,
+    userDataStatus,
+    serverUserDataStatus,
+  );
   const router = useRouter();
   const params = useSearchParams();
   const pathname = usePathname();
@@ -97,6 +108,14 @@ export default function BenchmarkLookup({
   const [active, setActive] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingSave = useRef(false);
+  const localWrite = useRef<{ key: string; raw: string | null } | null>(null);
+  function persistChoice(value: PersonalChoice) {
+    const previous = localWrite.current;
+    localWrite.current = { key, raw: JSON.stringify(value) };
+    const saved = saveChoice(key, value);
+    if (!saved) localWrite.current = previous;
+    return saved;
+  }
   const priceEdited = useRef(false);
   function edited(price = true) {
     pendingSave.current = true;
@@ -105,6 +124,13 @@ export default function BenchmarkLookup({
   }
   const changeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    // Our own autosave already reflects this form. Only restore initial/external changes.
+    if (
+      localWrite.current?.key === key &&
+      localWrite.current.raw === savedChoice
+    )
+      return;
+    localWrite.current = null;
     const saved = loadChoice(key);
     if (saved) {
       setAssumed(
@@ -116,10 +142,9 @@ export default function BenchmarkLookup({
       setQuantity(saved.quantity);
       setQuantityUnit(saved.quantityUnit);
       setPricingMode(choicePricingMode(saved));
-      pendingSave.current =
-        !!saved.productId &&
-        (saved.benchmark === null ||
-          (saved.quantity === "" && saved.benchmark?.flyer_price == null));
+      // A null calculated price is a completed, not-comparable decision.
+      // Only a missing comparison cache (e.g. after a price edit) needs rebuilding.
+      pendingSave.current = !!saved.productId && saved.benchmark === null;
     } else {
       setAssumed(false);
       setProduct(item.benchmark?.product_id ?? "");
@@ -165,6 +190,7 @@ export default function BenchmarkLookup({
         return body as Lookup;
       })
       .then((body) => {
+        if (ac.signal.aborted) return;
         setLookup(body);
         setCatalog(body.products);
       })
@@ -181,7 +207,7 @@ export default function BenchmarkLookup({
   }, [searchOpen]);
   const selected = lookup?.selected;
   useEffect(() => {
-    if (quantity || !selected) return;
+    if (quantity || !selected?.canonical_unit) return;
     const unit =
       QUANTITY_UNITS[quantityUnit as keyof typeof QUANTITY_UNITS]?.unit;
     if (unit !== selected.canonical_unit)
@@ -193,6 +219,11 @@ export default function BenchmarkLookup({
             : "lb",
       );
   }, [selected, quantity, quantityUnit]);
+  const unitChanging =
+    !!selected?.canonical_unit &&
+    !quantity &&
+    QUANTITY_UNITS[quantityUnit as keyof typeof QUANTITY_UNITS]?.unit !==
+      selected.canonical_unit;
   const observation = lookup?.observation;
   const nativeBasis = selected
     ? seriesBasis(
@@ -280,7 +311,7 @@ export default function BenchmarkLookup({
   function confirm() {
     if (!lookup) return;
     if (!product) {
-      const saved = saveChoice(key, {
+      const saved = persistChoice({
         productId: "",
         kind,
         quantity: effectiveQuantity,
@@ -345,7 +376,7 @@ export default function BenchmarkLookup({
       };
     }
     setMessage(
-      saveChoice(key, {
+      persistChoice({
         productId: product,
         kind,
         quantity: effectiveQuantity,
@@ -364,6 +395,7 @@ export default function BenchmarkLookup({
       pendingSave.current &&
       lookup &&
       !loading &&
+      !unitChanging &&
       (!product || selected?.product_id === product)
     ) {
       if (
@@ -391,7 +423,16 @@ export default function BenchmarkLookup({
       }, 450);
       return () => clearTimeout(timer);
     }
-  }, [lookup, loading, product, quantity, quantityUnit, pricingMode, kind]);
+  }, [
+    lookup,
+    loading,
+    product,
+    quantity,
+    quantityUnit,
+    pricingMode,
+    kind,
+    unitChanging,
+  ]);
   return (
     <section
       className="panel reference-context"
@@ -408,7 +449,7 @@ export default function BenchmarkLookup({
               Flyer price <span>Shared</span>
             </h3>
             <p className="fineprint">
-              Price corrections apply to this flyer listing for everyone.
+              Correct the price for this flyer listing.
             </p>
             <PriceEditor item={item} />
           </section>
@@ -562,9 +603,12 @@ export default function BenchmarkLookup({
             <h3>
               Market reference <span>Personal</span>
             </h3>
-            <p className="fineprint">
-              {selected?.display_name ?? "No comparable reference selected"}
-            </p>{" "}
+            <ReferenceSelection
+              product={selected ?? null}
+              observation={observation}
+              loading={loading}
+              kind={kind}
+            />
             <ProvinceSelect
               value={area || lookup?.scope || ""}
               onChange={changeArea}
@@ -721,16 +765,19 @@ export default function BenchmarkLookup({
               Category <span>Shared</span>
             </h3>
             <p className="fineprint">
-              Category corrections apply to this flyer listing for everyone.
+              Correct the category for this flyer listing.
             </p>
             <CategoryEditor item={item} />
           </section>
         </ItemEditorPanel>
         <div className="item-editor__feedback" aria-live="polite">
-          {message ? (
-            <p className="fineprint" role="status">
-              {message}
-            </p>
+          {message &&
+          message !== "Reference updated." &&
+          message !== "Saving changes…" ? (
+            <SaveFeedback
+              saving={saveStatus.pending && !saveStatus.error}
+              message={message}
+            />
           ) : null}
         </div>
       </ItemEditor>
@@ -738,19 +785,20 @@ export default function BenchmarkLookup({
         <div>
           <h2 id="reference-heading">How this price compares</h2>
         </div>
+        <ItemEditLink tab="reference">Change comparison</ItemEditLink>
       </header>
+      <ReferenceSelection
+        product={selected ?? null}
+        observation={observation}
+        loading={loading}
+        kind={kind}
+      />
       {item.price_basis === "manual" && (
         <p className="fineprint">Uses the manually corrected flyer price.</p>
       )}
       {selected || loading ? (
         <div className="reference-series">
           <div>
-            <h3>
-              {selected?.display_name ??
-                (loading
-                  ? "Loading reference…"
-                  : "No published comparison selected")}
-            </h3>
             {selected ? (
               <p>
                 {kind === "approximate"
@@ -839,7 +887,13 @@ export default function BenchmarkLookup({
           <div className="price-context-cards">
             <div className="price-context-card price-context-card--flyer">
               <span>{item.merchant} · flyer</span>
-              <strong>{displayedPrice(canonical, basis)}</strong>
+              <strong>
+                {canonical == null
+                  ? item.price == null
+                    ? "Not stated"
+                    : money(item.price)
+                  : displayedPrice(canonical, basis)}
+              </strong>
               <small>
                 {canonical == null
                   ? (pricing?.reason ??

@@ -17,6 +17,7 @@ import type { FlyerItem } from "@/lib/types";
 import WatchlistItem from "./WatchlistItem";
 import FlyerItemSearch from "./FlyerItemSearch";
 import InfoTip from "./InfoTip";
+import AutosaveName from "./AutosaveName";
 
 type Results = Record<string, { items: FlyerItem[]; truncated: boolean }>;
 export default function ShoppingPlanner() {
@@ -267,40 +268,18 @@ export default function ShoppingPlanner() {
               <DisclosureTitle>Group settings</DisclosureTitle>
             </summary>
             <div className="watch-manage__body">
-              <form
-                className="watch-rename"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const name = new FormData(e.currentTarget)
-                    .get("groupName")
-                    ?.toString()
-                    .trim();
-                  if (name && name !== list.name)
-                    change(
-                      (p) => ({
-                        ...p,
-                        lists: p.lists.map((l) =>
-                          l.id === list.id ? { ...l, name } : l,
-                        ),
-                      }),
-                      "Group renamed.",
-                    );
-                }}
-              >
-                <label>
-                  Group name
-                  <input
-                    key={list.id + list.name}
-                    defaultValue={list.name}
-                    maxLength={100}
-                    name="groupName"
-                    required
-                  />
-                </label>
-                <button className="btn" type="submit">
-                  Save name
-                </button>
-              </form>
+              <AutosaveName
+                key={list.id}
+                value={list.name}
+                onSave={(name) =>
+                  change((p) => ({
+                    ...p,
+                    lists: p.lists.map((l) =>
+                      l.id === list.id ? { ...l, name } : l,
+                    ),
+                  }))
+                }
+              />
               <div className="watch-manage__actions">
                 <button
                   className="btn"

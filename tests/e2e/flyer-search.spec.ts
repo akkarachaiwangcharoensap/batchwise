@@ -165,6 +165,7 @@ test("open suggestions refresh on dataset changes, focus and the shared five-min
   );
   await expect(first.locator(".flyer-suggestions__price")).toHaveText("$3.00");
   revision = 4;
+  await page.clock.setSystemTime(new Date(Date.now() + 301_000));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(first.locator(".flyer-suggestions__price")).toHaveText("$4.00");
   revision = 5;

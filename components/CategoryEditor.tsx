@@ -6,6 +6,7 @@ import { CATEGORIES, categoryLabel } from "@/lib/categories";
 import { invalidateResults } from "@/lib/cache";
 import type { FlyerItem } from "@/lib/types";
 import { DATA_CHANGED } from "./useDatasetRefresh";
+import SaveFeedback from "./SaveFeedback";
 
 type Mode = "local" | "token" | "disabled";
 export default function CategoryEditor({ item }: { item: FlyerItem }) {
@@ -89,11 +90,8 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
         throw new Error(body.error || "Could not save this category.");
       setCurrent(body.item);
       setToken("");
-      setMessage(
-        value === "auto"
-          ? "Automatic category restored for everyone."
-          : "Category updated for everyone.",
-      );
+      setMessage(value === "auto" ? "Automatic category restored." : "");
+      window.dispatchEvent(new Event("flyer:saved"));
       invalidateResults();
       window.dispatchEvent(new Event(DATA_CHANGED));
       router.refresh();
@@ -181,9 +179,8 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
             ) : null}
           </>
         )}
-        {error ? <p role="alert">{error}</p> : null}
+        <SaveFeedback error={error} saving={saving} message={message} />
         <div className="actions">
-          {saving ? <p role="status">Saving category…</p> : null}
           {error ? (
             <button className="btn" type="submit" disabled={saving}>
               Retry save
@@ -201,11 +198,6 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
           ) : null}
         </div>
       </form>
-      {message ? (
-        <p className="fineprint" role="status">
-          {message}
-        </p>
-      ) : null}
     </div>
   );
 }

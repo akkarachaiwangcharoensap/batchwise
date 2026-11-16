@@ -167,12 +167,8 @@ test("stored preview agrees with the price and one-unit package pricing survives
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel.getByLabel("Package weight or count", { exact: true }).fill("1");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
-  await expect(
-    panel.getByText("Reference updated.", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    panel.getByText("Reference updated.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await openItemEditor(page);
   await expect(panel).toHaveAttribute("aria-busy", "false");
@@ -303,6 +299,7 @@ test("background matching action reports its result", async ({ page }) => {
 test("external source changes hide cached benchmarks until matching catches up", async ({
   page,
 }) => {
+  await page.clock.install();
   const { default: Database } = await import("better-sqlite3");
   await page.goto("/");
   await expect(page.locator(".benchmark-badge").first()).toBeVisible();
@@ -311,6 +308,7 @@ test("external source changes hide cached benchmarks until matching catches up",
     "UPDATE items SET price=3,calc_unit_price=.3,updated_at='2099-01-01 00:00:00' WHERE id=1",
   ).run();
   db.close();
+  await page.clock.setSystemTime(new Date(Date.now() + 61_000));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".benchmark-badge")).toHaveCount(0);
   await page.getByRole("link", { name: "Settings", exact: true }).click();
@@ -398,9 +396,7 @@ test("searchable reference, province, trend and quantity preferences", async ({
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
   await expect(panel).toContainText("$1.00 per kg");
-  await expect(
-    panel.getByText("Reference updated.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await openItemEditor(page);
   await expect(panel).toContainText("$1.00 per kg");
@@ -567,9 +563,7 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   // Reproduce the reported result: entering the price as a weight cancels the price.
   await expect(flyer).toContainText("$2.20 per kg");
   await expect(flyer).toContainText("$4.98 for 4.98 lb");
-  await expect(
-    panel.getByText("Reference updated.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await openItemEditor(page);
   await expect(flyer).toContainText("$2.20 per kg");
@@ -585,9 +579,7 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   await panel.locator(".quantity-adjustment").screenshot({
     path: "test-results/flyer-price-details-mobile.png",
   });
-  await expect(
-    panel.getByText("Reference updated.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await openItemEditor(page);
   await expect(flyer).toContainText("$10.98 per kg");
@@ -717,7 +709,7 @@ test("price details autosave the final edit and retain saved values for invalid 
   await quantity.fill("2");
   await quantity.fill("3");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
-  await expect(panel).toContainText("Reference updated.");
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await quantity.fill("");
   await expect(panel).toContainText("Not saved: enter a positive quantity");
   await page.reload();
@@ -731,7 +723,7 @@ test("price details autosave the final edit and retain saved values for invalid 
     };
   });
   await quantity.fill("4");
-  await expect(panel).toContainText("Reference updated.");
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   let choiceKey = "";
   await expect
     .poll(async () => {

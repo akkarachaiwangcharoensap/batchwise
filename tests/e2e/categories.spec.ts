@@ -34,9 +34,7 @@ test("shared category changes persist, filter correctly and reach an independent
     viewport: { width: 1280, height: 900 },
   });
   try {
-    await expect(
-      page.getByText("Category updated for everyone.", { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
     await expect(page.locator(".detail__info .tags")).toContainText(
       "Bakery (manual)",
     );
@@ -77,7 +75,7 @@ test("shared category changes persist, filter correctly and reach an independent
     await form.getByLabel("Category", { exact: true }).selectOption("auto");
 
     await expect(
-      page.getByText("Automatic category restored for everyone.", {
+      page.getByText("Automatic category restored.", {
         exact: true,
       }),
     ).toBeVisible();

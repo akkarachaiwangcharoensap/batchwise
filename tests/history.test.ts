@@ -185,12 +185,15 @@ test("archive URL choices persist using the database preference key", async () =
     value: storage,
     configurable: true,
   });
-  savePrefs(`period=past&month=${older}&merchant=Old+Store&q=Apples`);
+  savePrefs(
+    `period=past&month=${older}&merchant=Old+Store&q=Apples&not_expired=1`,
+  );
   const saved = new URLSearchParams(loadPrefs()!);
   assert.equal(saved.get("period"), "past");
   assert.equal(saved.get("month"), older);
   assert.equal(saved.get("merchant"), "Old Store");
   assert.equal(saved.get("q"), "Apples");
+  assert.equal(saved.get("not_expired"), "1");
 });
 
 test("shopping weeks use Thursday–Wednesday Eastern dates across DST and year boundaries", () => {
@@ -324,6 +327,26 @@ test("weekly Browse includes ended and upcoming offers in this week without chan
       "ended",
     );
     assert.ok(grouped.items.some((it) => it.item_id === 347));
+    const notExpired = query("group=week&not_expired=1&limit=200");
+    assert.ok(!notExpired.items.some((it) => it.item_id === 346));
+    assert.ok(!notExpired.items.some((it) => it.item_id === 345));
+    assert.ok(notExpired.items.some((it) => it.item_id === 347));
+    assert.equal(notExpired.total, notExpired.items.length);
+    assert.equal(
+      notExpired.total,
+      grouped.items.filter((it) => it.valid_to && it.offer_status !== "ended")
+        .length,
+    );
+    assert.equal(
+      notExpired.facets.categories.reduce((n, facet) => n + facet.count, 0),
+      notExpired.total,
+    );
+    assert.equal(query("period=past&not_expired=1").total, 0);
+    assert.equal(parseFilters(new URLSearchParams()).notExpired, false);
+    assert.equal(
+      parseFilters(new URLSearchParams("not_expired=1")).notExpired,
+      true,
+    );
     assert.ok(!grouped.items.some((it) => it.item_id === 348));
     assert.equal(grouped.meta.totalCurrentItems, active.total);
     assert.equal(grouped.meta.currentWeek, start);

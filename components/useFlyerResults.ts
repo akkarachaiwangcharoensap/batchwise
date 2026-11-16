@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cacheGet, cacheSet, invalidateResults } from "@/lib/cache";
 import { loadItems } from "@/lib/browse-data";
 import type { ApiError, ItemsResponse } from "@/lib/types";
-import { DATA_CHANGED } from "./DataPanel";
+import { DATA_CHANGED } from "./useDatasetRefresh";
 
 export function useFlyerResults(
   filterKey: string,
@@ -22,6 +22,8 @@ export function useFlyerResults(
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
+  const lastFetched = useRef(0);
+  const inFlight = useRef(false);
   const complete = useRef<{
     key: string;
     revision: number;
@@ -42,14 +44,23 @@ export function useFlyerResults(
       );
       setRevision((n) => n + 1);
     };
+    const revalidateIfStale = () => {
+      if (
+        document.visibilityState === "hidden" ||
+        inFlight.current ||
+        Date.now() - lastFetched.current < (refreshMs || 60_000)
+      )
+        return;
+      revalidate();
+    };
     const timer =
-      refreshMs > 0 ? window.setInterval(revalidate, refreshMs) : null;
+      refreshMs > 0 ? window.setInterval(revalidateIfStale, refreshMs) : null;
     window.addEventListener(DATA_CHANGED, revalidate);
-    window.addEventListener("focus", revalidate);
+    window.addEventListener("focus", revalidateIfStale);
     return () => {
       if (timer !== null) window.clearInterval(timer);
       window.removeEventListener(DATA_CHANGED, revalidate);
-      window.removeEventListener("focus", revalidate);
+      window.removeEventListener("focus", revalidateIfStale);
     };
   }, [refreshMs]);
   useEffect(() => {
@@ -71,10 +82,17 @@ export function useFlyerResults(
     setLoading(true);
     setError(null);
     setRefreshFailed(false);
-    loadItems(filterKey, limit, ac.signal, previous)
+    inFlight.current = true;
+    loadItems(
+      filterKey,
+      limit,
+      AbortSignal.any([ac.signal, AbortSignal.timeout(15_000)]),
+      previous,
+    )
       .then((body) => {
         if (ac.signal.aborted) return;
         complete.current = { key: filterKey, revision, data: body };
+        lastFetched.current = Date.now();
         cacheSet(apiQuery, body);
         setData(body);
         setShownKey(apiQuery);
@@ -90,9 +108,15 @@ export function useFlyerResults(
           });
       })
       .finally(() => {
-        if (!ac.signal.aborted) setLoading(false);
+        if (!ac.signal.aborted) {
+          inFlight.current = false;
+          setLoading(false);
+        }
       });
-    return () => ac.abort();
+    return () => {
+      ac.abort();
+      inFlight.current = false;
+    };
   }, [apiQuery, filterKey, limit, restoring, revision]);
   return {
     data,

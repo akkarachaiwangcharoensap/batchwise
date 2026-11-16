@@ -33,7 +33,6 @@ for (const width of [390, 1280]) {
     await page.getByRole("button", { name: "Add item", exact: true }).click();
     await page.getByText("Group settings", { exact: true }).click();
     await page.getByLabel("Group name", { exact: true }).fill("Pantry");
-    await page.getByRole("button", { name: "Save name", exact: true }).click();
     await expect(page.locator(".watch-group-heading h2")).toHaveText("Pantry");
     await page
       .getByRole("button", { name: "Delete group, keep items" })
@@ -191,9 +190,7 @@ test("watchlist uses current edited flyer facts and saved price details, includi
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
-  await expect(
-    panel.getByText("Reference updated.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page
     .getByRole("button", { name: "Add Apples 1 kg to watchlist", exact: true })
     .click();

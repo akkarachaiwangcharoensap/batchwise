@@ -6,6 +6,7 @@ import { STORAGE_OPTIONS, COMPARISON_LABELS } from "@/lib/categories";
 import type { ItemsResponse } from "@/lib/types";
 
 export interface FilterState {
+  notExpired: boolean;
   benchmarkOnly: boolean;
   comparisons: string[];
   benchmarkHigh: boolean;
@@ -268,6 +269,12 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
 
       <section className="group">
         <h3>Show only</h3>
+        <FilterCheckbox
+          label="Not Expired"
+          hint="Offers whose stated end date has not passed. Includes upcoming offers; hides unknown end dates."
+          checked={state.notExpired}
+          onChange={(v) => onSet({ not_expired: v ? "1" : null })}
+        />
         <FilterCheckbox
           label="Groceries"
           hint="Hides recognized non-food items. Unclassified offers are included."

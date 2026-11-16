@@ -35,6 +35,7 @@ import browseExclusions from "../data/curated/browse-exclusions.json";
 import type { Facet, FlyerItem, ItemDetail, ItemsResponse } from "./types";
 
 export interface Filters {
+  notExpired: boolean;
   period: "current" | "past";
   weekly: boolean;
   month: string;
@@ -74,6 +75,7 @@ export function parseFilters(sp: URLSearchParams): Filters {
   const unit = sp.get("unit") ?? "per_100g";
   const postal = (sp.get("postal") ?? "").replace(/\s/g, "").toUpperCase();
   return {
+    notExpired: sp.get("not_expired") === "1",
     period,
     weekly: sp.get("group") === "week",
     month: period === "past" && !week ? archiveMonth(sp.get("month")) : "",
@@ -157,6 +159,7 @@ function buildWhere(
 ): { sql: string; params: (string | number)[] } {
   const clauses: string[] = [];
   const params: (string | number)[] = [];
+  if (f.notExpired) clauses.push("valid_to >= datetime('now')");
   const inList = (col: string, vals: string[]) => {
     clauses.push(`${col} IN (${vals.map(() => "?").join(",")})`);
     params.push(...vals);

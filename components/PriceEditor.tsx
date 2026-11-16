@@ -6,6 +6,7 @@ import { choiceKey, loadChoice, saveChoice } from "@/lib/benchmark-display";
 import { invalidateResults } from "@/lib/cache";
 import { money } from "@/lib/format";
 import { DATA_CHANGED } from "./useDatasetRefresh";
+import SaveFeedback from "./SaveFeedback";
 
 type Mode = "local" | "token" | "disabled";
 export default function PriceEditor({ item }: { item: FlyerItem }) {
@@ -63,9 +64,10 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
       return;
     }
     const expected = current.price_basis === "manual" ? current.price : null;
+    if (price !== null && price === current.price) return;
     if (price === expected) return;
     if (mode === "token" && !token) {
-      setMessage("Enter the editing token, then save the price.");
+      setMessage("Enter the editing token to save automatically.");
       return;
     }
     inFlight.current = true;
@@ -81,6 +83,7 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ price, key: current.price_key, expected }),
+        signal: AbortSignal.timeout(15_000),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Could not save this price.");
@@ -90,14 +93,11 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
       setCurrent(body.item);
       setDraft(body.item.price?.toFixed(2) ?? "");
       setToken("");
-      setMessage(
-        price === null
-          ? "Source flyer price restored for everyone."
-          : "Price updated for everyone.",
-      );
+      setMessage(price === null ? "Source price restored." : "");
+      window.dispatchEvent(new Event("flyer:saved"));
       if (!carried)
         setMessage(
-          "Price saved for everyone, but your device’s quantity preference could not be carried forward. Reopen price details to review it.",
+          "Price saved. Your quantity preference could not be carried forward; review the package size.",
         );
       invalidateResults();
       window.dispatchEvent(new Event(DATA_CHANGED));
@@ -109,6 +109,26 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
       setSaving(false);
     }
   }
+  const saveLatest = useRef(save);
+  useEffect(() => {
+    saveLatest.current = save;
+  });
+  useEffect(() => {
+    if (
+      loading ||
+      saving ||
+      error ||
+      !mode ||
+      mode === "disabled" ||
+      draft === (current.price?.toFixed(2) ?? "")
+    )
+      return;
+    const timer = setTimeout(
+      () => void saveLatest.current(draft.trim() ? Number(draft) : NaN),
+      600,
+    );
+    return () => clearTimeout(timer);
+  }, [draft, token, mode, loading, saving, current.price, error]);
   return (
     <div className="price-editor">
       <form
@@ -120,7 +140,7 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
         }}
       >
         <p className="fineprint">
-          Enter the price printed in the flyer, then select Save price.
+          Changes save automatically. Enter the price printed in the flyer.
         </p>
         <p className="fineprint">
           Source flyer price:{" "}
@@ -151,6 +171,10 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
                   setError("");
                   setMessage("");
                 }}
+                onBlur={() => {
+                  if (draft !== (current.price?.toFixed(2) ?? ""))
+                    void save(draft.trim() ? Number(draft) : NaN);
+                }}
                 disabled={saving || mode === null || mode === "disabled"}
               />
             </label>
@@ -162,7 +186,14 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
                   aria-label="Price editing token"
                   autoComplete="off"
                   value={token}
-                  onChange={(e) => setToken(e.target.value)}
+                  onChange={(e) => {
+                    setToken(e.target.value);
+                    setError("");
+                  }}
+                  onBlur={() => {
+                    if (token && !error)
+                      void save(draft.trim() ? Number(draft) : NaN);
+                  }}
                 />
                 <span className="fineprint">
                   Use the server’s editing/refresh token. It is never stored in
@@ -176,13 +207,6 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
               </p>
             )}
             <div className="actions">
-              <button
-                className="btn"
-                type="submit"
-                disabled={saving || !mode || mode === "disabled"}
-              >
-                {saving ? "Saving price…" : "Save price"}
-              </button>
               {current.price_basis === "manual" ? (
                 <button
                   className="link-btn"
@@ -197,8 +221,15 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
           </>
         )}
         {error && (
-          <p role="alert">
-            {error}{" "}
+          <div>
+            <SaveFeedback error={error} />
+            <button
+              className="link-btn"
+              type="submit"
+              disabled={saving || loading}
+            >
+              Retry save
+            </button>{" "}
             <button
               className="link-btn"
               type="button"
@@ -207,9 +238,9 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
             >
               Reload price
             </button>
-          </p>
+          </div>
         )}
-        {message && <p role="status">{message}</p>}
+        {!error && <SaveFeedback saving={saving} message={message} />}
       </form>
     </div>
   );

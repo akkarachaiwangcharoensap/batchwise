@@ -1847,3 +1847,149 @@ The old <100 ms target is not met by either baseline or final measurements on
 this dataset/revision. Measured added median cost is 14 ms for ordinary browsing
 and 40–42 ms for archives, which run additional unfiltered metadata queries.
 No ingestion or matcher refresh, live deletion, commit or deployment was run.
+
+## 22. Not Expired filter — November 16, 2026
+
+Added the requested **Not Expired** switch under Filters → Show only, with a
+removable active-filter chip. The additive `not_expired=1` parameter is retained
+in URLs and saved preferences and cleared by the existing reset action. The
+server applies `valid_to >= datetime('now')` using effective item/flyer expiry,
+before pagination, facets and filtered archive-week summaries. Expiry uses the
+stored UTC timestamp, so an Eastern end-of-day offer remains included until its
+actual expiry. Unknown expiry dates are excluded; upcoming offers remain included
+within the selected period. Selecting it in Previous flyers yields no expired
+results. Existing API defaults and source records remain unchanged.
+
+Extended offline history regression checks for ended, upcoming and undated offers,
+facet/total agreement, archived filtering, default parsing and saved preferences.
+Validation: `npm test` **69/69 pass**; TypeScript, targeted ESLint, Prettier and
+`git diff --check` **pass**. No live ingestion, source edits or deployment.
+
+## 23. Navigation stalls and focus revalidation — November 16, 2026
+
+Investigated the reported stuck development “Rendering…” indicator and focus
+requests. No mousemove listener triggers these requests. Personal-data, dataset
+status and flyer hooks all independently listen for window focus. Browse called
+`useDatasetRefresh()` without using its returned status, causing full management
+history/storage/dependency queries on mount, focus and every 30 seconds. Those
+synchronous SQLite queries share the Node event loop with item rendering; the
+reported 713 ms status request can therefore delay navigation. Flyer focus also
+unconditionally invalidated results and could abort/restart an in-flight request.
+
+An isolated browser against the live app completed three item/back cycles without
+page errors, with item navigation taking 869, 1834 and 2333 ms. An indefinite hang
+was **not reproduced**; these findings establish unnecessary work and restart
+risks, not a proven explanation for every development-indicator stall.
+
+Removed unused management polling from Browse. Settings/Manage data keep their
+job polling. Flyer focus/timer checks now skip hidden documents, in-flight loads
+and recently fetched data (one minute on Browse, five minutes in suggestions).
+Explicit dataset-change events still invalidate immediately. Successful responses
+remain visible during ordinary fresh focus events; stale revalidation retains
+the existing benchmark-verification behavior. Item-list loads have a 15-second
+timeout so a stalled request reaches the existing error/retry UI. Personal-data
+focus checks continue to synchronize saved changes, with their existing timeout
+and in-flight deduplication. No source refresh, database edits or schedule changes.
+
+Validation: 69 offline tests, TypeScript and targeted ESLint pass. Added browser
+coverage for repeated focus during a held response, fresh/stale focus, explicit
+updates, zero Browse management requests, repeated item/back navigation, retained
+query state and page errors. Existing focus tests use an elapsed freshness window.
+The navigation and flyer-search browser suites pass **8/8** checks.
+The targeted external-source-change browser regression also passes (**1/1**).
+
+## 24. Reference clarity and consistent autosave — November 16, 2026
+
+Authorized by the request to revise Comparison, remove Save price and review
+save feedback throughout the app. Existing comparison identity was a small
+display-name line; price saving was manual, category/reference edits automatic,
+and group rename required Save name. Personal persistence already centralized
+pending/error/conflict state but showed no acknowledged-success confirmation.
+
+Added a shared selected-reference card in the main comparison and Comparison
+editor: full original StatCan label, published unit, actual observation geography,
+reference month, native published monthly value and relationship. Missing values
+are explicit; promotional-price methodology and existing confidence, attribution,
+fallback and calculation information remain. Change comparison opens that tab.
+Reviewed the mobile screenshot at 390 px and browser checks cover 390/1280 px.
+
+Price edits debounce 600 ms and flush on blur/Enter, retain validation and
+expected-value conflict protection, time out writes after 15 seconds, and keep
+failed drafts visible with Retry save / Reload price. Restore source price stays
+explicit. No new source correction is written for an unchanged numeric price.
+Tokens remain transient and required under the existing server authorization.
+Success wording is Saved / Source price restored. Removed the price/category
+“for everyone” notifications. Group names also autosave with validation and
+retain focused input while typing; new-group creation remains an explicit action.
+
+Shared SaveFeedback provides polite pending/success status and assertive errors.
+Global profile feedback shows Saving… then Saved for 3.5 seconds only when a
+pending write has been acknowledged without error. Comparison feedback observes
+that same pending/error state. Existing persistent conflict/retry/export controls
+remain. Refresh, import, delete, search submission and source restoration remain
+explicit actions, rather than triggering side effects from partially typed forms.
+No persistence contracts, source schemas, matching rules or ingestion were changed.
+
+Checks: offline suite **69/69**, TypeScript, targeted ESLint/format checks pass.
+Initial price/category/item/watchlist browser checks **17/17** passed. Subsequent
+profile/failure/editor checks passed, with one old watchlist text assertion needing
+replacement after the confirmation wording changed; its focused rerun is recorded
+below. No live source edits, jobs, commit or deployment were performed by this work.
+Final focused rerun: **5/5 pass**, including invalid input without a write,
+autosave/restoration across views, token rejection and updated watchlist pricing.
+The intervening broader run passed **23/24** with the sole failure being that
+outdated assertion, now corrected and verified.
+
+## 25. Reference selection render loop — November 16, 2026
+
+Reproduced the user's exact Maximum update depth exceeded error in an isolated
+browser before fixing it. Choosing a volume reference for a mass-priced flyer
+triggered the saved-choice restoration effect at `setAssumed`. Restoration
+treated an empty quantity / null calculated price as unfinished work, rearming
+autosave. Unit normalization and restoration of that autosave's own data then
+repeatedly changed local state. A legitimate not-comparable result was mistaken
+for a missing calculation cache.
+
+The editor now restores only initial/external changes, without replaying its own
+autosaves. External changes clear the local-write marker. Only a null benchmark
+cache triggers reconstruction; a stored benchmark whose price is null remains a
+completed not-comparable decision. Autosave waits for quantity-unit normalization
+to settle, and unknown canonical units do not cause arbitrary unit changes.
+Aborted lookup responses cannot replace the current reference selection.
+Source quantities, comparison eligibility and saved-choice contracts are unchanged.
+
+Reviewed the existing pricing/choice/unit tests and browser editor tests. The
+helper tests covered incompatible-unit calculations but did not mount the React
+effects, while existing browser fixtures only offered one compatible mass series.
+Added four browser regressions for volume, count, unknown units and missing values.
+They check selection, exactly one persistence request, no page errors, reload
+without another save, responsive reference search and switching back to a
+compatible reference. A mocked catalog extends the offline fixture; no live
+source data is edited.
+
+Measured results: baseline volume regression reproduced the exact React error;
+after fixing, **11/11** combined selection/editor/price browser checks passed.
+The final expanded regression suite passes **4/4**. Existing offline suite
+**69/69**, TypeScript, targeted ESLint, Prettier and diff whitespace checks pass.
+No production database writes, ingestion, schedule edits, commit or deployment.
+
+## 26. Duplicate save confirmation and default flyer-price visibility
+
+Investigated item 99817 read-only: its stored offer is $3.99, with a legacy mass
+calculation from the 1 lb wording in the combined avocado/lime listing. A fresh
+browser has no automatic reference selected; this does not reproduce the user's
+personal reference choices. Selecting an incompatible reference can leave the
+calculated flyer unit price null even when the stated offer price is available.
+The comparison card incorrectly displayed that null calculation as Unavailable.
+It now retains the stated flyer price when normalization is unavailable and
+keeps the existing incompatibility/quantity explanation. No incompatible unit
+conversion, quantity assumption or invented monthly reference is introduced.
+
+Removed editor-level Saved confirmations; profile writes and successful shared
+price/category writes use the single app-wide confirmation. Local validation,
+errors and explicit source-restoration notices remain. Browser regressions now
+assert exactly one Saved and a visible stated price for incompatible/unknown
+reference units and missing comparable values. Existing confirmation assertions
+were updated to the shared feedback location. Live source facts were not edited.
+Validation: **11/11** reference/price/category browser checks, **69/69** offline
+tests, TypeScript, targeted ESLint and whitespace checks pass.

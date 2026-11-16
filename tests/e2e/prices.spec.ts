@@ -2,6 +2,31 @@ import { openItemEditor } from "./item-editor";
 import { test, expect } from "@playwright/test";
 import Database from "better-sqlite3";
 
+test("invalid autosave input stays visible without writing a price", async ({
+  page,
+}) => {
+  let writes = 0;
+  page.on("request", (request) => {
+    if (
+      request.url().includes("/api/items/2/price") &&
+      request.method() === "PUT"
+    )
+      writes++;
+  });
+  await page.goto("/item/2");
+  await openItemEditor(page);
+  const form = page.locator(".price-editor__form");
+  await form.getByLabel("Flyer price ($)", { exact: true }).fill("0");
+  await expect(form.getByRole("alert")).toContainText("Enter a positive price");
+  await expect(form.getByLabel("Flyer price ($)", { exact: true })).toHaveValue(
+    "0",
+  );
+  expect(writes).toBe(0);
+  await expect(
+    form.getByRole("button", { name: "Save price", exact: true }),
+  ).toHaveCount(0);
+});
+
 test("shared price corrections persist and update browsing, units, benchmarks and existing watchlists", async ({
   page,
   browser,
@@ -21,21 +46,16 @@ test("shared price corrections persist and update browsing, units, benchmarks an
   await reference
     .getByLabel("Package unit", { exact: true })
     .selectOption("kg");
-  await expect(
-    reference.getByText("Reference updated.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true }).last()).toBeVisible();
   await openItemEditor(page);
   const form = page.locator(".price-editor__form");
   await expect(
     form.getByLabel("Flyer price ($)", { exact: true }),
   ).toBeEnabled();
   await form.getByLabel("Flyer price ($)", { exact: true }).fill("1.50");
-  await form.getByRole("button", { name: "Save price", exact: true }).click();
   const reader = await browser.newContext();
   try {
-    await expect(form.getByRole("status")).toHaveText(
-      "Price updated for everyone.",
-    );
+    await expect(page.getByText("Saved.", { exact: true })).toHaveCount(1);
     await expect(page.locator(".detail__price")).toContainText("$1.50");
     await expect(page.locator(".detail__price .price__manual")).toContainText(
       "edited",
@@ -68,9 +88,7 @@ test("shared price corrections persist and update browsing, units, benchmarks an
     await form
       .getByRole("button", { name: "Restore source price", exact: true })
       .click();
-    await expect(form.getByRole("status")).toHaveText(
-      "Source flyer price restored for everyone.",
-    );
+    await expect(form.getByRole("status")).toHaveText("Source price restored.");
     await expect(page.locator(".detail__price .price__amount")).toContainText(
       "$2.00",
     );
@@ -141,7 +159,6 @@ test("remote price editor retains rejected edits and never persists its token", 
   await form
     .getByLabel("Price editing token", { exact: true })
     .fill("price-test-token");
-  await form.getByRole("button", { name: "Save price", exact: true }).click();
   await expect(form.getByRole("alert")).toContainText(
     "Editing token rejected.",
   );
