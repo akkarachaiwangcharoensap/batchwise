@@ -1,3 +1,4 @@
+import { editSavedPlan } from "./personal-data";
 import { test, expect } from "@playwright/test";
 import type { DatasetStatus, Job } from "../../lib/types";
 
@@ -188,11 +189,8 @@ test("watchlist preserves expired and missing offers and reports failed verifica
   await page
     .getByRole("button", { name: "Add Apples 1 kg to watchlist", exact: true })
     .click();
-  await page.evaluate(() => {
-    const key = "flyer:shopping-plan:v1",
-      p = JSON.parse(localStorage.getItem(key)!);
-    p.lists[0].entries[0].deal.valid_to = "2020-01-01T23:59:59Z";
-    localStorage.setItem(key, JSON.stringify(p));
+  await editSavedPlan(page, (p) => {
+    p.lists[0].entries[0].deal!.valid_to = "2020-01-01T23:59:59Z";
   });
   await page.route("**/api/planner", (route) =>
     route.fulfill({ json: { results: {}, saved: [], stores: [] } }),
@@ -334,7 +332,7 @@ test("disabled server explains why postal input cannot enable downloads", async 
   await expect(
     page.getByRole("button", { name: "Save location & refresh" }),
   ).toBeDisabled();
-  await expect(page.getByRole("status")).toContainText(
-    "Start the local launcher",
-  );
+  await expect(
+    page.getByRole("status").filter({ hasText: "Start the local launcher" }),
+  ).toBeVisible();
 });

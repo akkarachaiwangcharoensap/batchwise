@@ -12,6 +12,7 @@ for (const width of [390, 1280]) {
     await page.route("**/api/datasets", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
+      if (body.overview) delete body.overview.history;
       body.overview.flyerUpdates = deleted.has("flyers")
         ? []
         : [
@@ -56,6 +57,9 @@ for (const width of [390, 1280]) {
       }
       await route.fulfill({
         json: {
+          dependencies: flyer
+            ? { items: 3, comparisons: 33, archived: 1, entries: 1 }
+            : undefined,
           target: body.target,
           fingerprint: "a".repeat(64),
           items: flyer ? 3 : 100,
@@ -79,6 +83,12 @@ for (const width of [390, 1280]) {
     await expect(page.locator(".source-cards")).toContainText(
       "Matching links a flyer product",
     );
+    await page
+      .getByText("Storage breakdown & comparison coverage", { exact: true })
+      .click();
+    await page
+      .getByText("Calculated comparisons · advanced", { exact: true })
+      .click();
     await page.getByText("Results by region", { exact: true }).click();
     await expect(page.locator(".comparison-breakdown")).toContainText(
       "Below average",
@@ -92,6 +102,10 @@ for (const width of [390, 1280]) {
       "Remaining offers",
     );
     await expect(page.locator(".removal-preview dd").first()).toHaveText("3");
+    await expect(page.locator(".data-cascade-preview")).toContainText(
+      "Also deleted automatically",
+    );
+    await expect(page.locator(".data-cascade-preview")).toContainText("33");
     expect(removals).toBe(0);
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(flyerDelete).toBeVisible();
@@ -106,7 +120,7 @@ for (const width of [390, 1280]) {
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
     await page
-      .getByRole("button", { name: "Delete update and data", exact: true })
+      .getByRole("button", { name: "Delete entire group", exact: true })
       .click();
     await expect(flyerDelete).toHaveCount(0);
     await expect(page.locator(".data-removal-feedback")).toContainText(
@@ -123,7 +137,7 @@ for (const width of [390, 1280]) {
     );
     await expect(page.locator(".removal-preview")).toContainText("1,100");
     await page
-      .getByRole("button", { name: "Delete update and data", exact: true })
+      .getByRole("button", { name: "Delete entire group", exact: true })
       .click();
     await expect(
       page.getByRole("button", {
@@ -145,6 +159,7 @@ for (const width of [390, 1280]) {
     await page.route("**/api/datasets", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
+      if (body.overview) delete body.overview.history;
       body.overview.flyerUpdates = [1, 2, 3]
         .filter((id) => !deleted.has(`flyers:${id}`))
         .map((id) => ({
@@ -195,12 +210,15 @@ for (const width of [390, 1280]) {
       });
     });
     await page.goto("/data");
+    await page
+      .getByText("Calculated comparisons · advanced", { exact: true })
+      .click();
     for (const dataset of ["flyers", "matcher"] as const) {
       const flyer = dataset === "flyers";
       const noun = flyer ? "flyer" : "comparison";
       const ids = flyer ? [1, 2, 3] : [10, 11, 12];
       const section = page.getByRole("region", {
-        name: flyer ? "Recent flyer updates" : "Saved comparison updates",
+        name: flyer ? "Flyer fetch groups" : "Saved comparison updates",
         exact: true,
       });
       await section
@@ -221,7 +239,7 @@ for (const width of [390, 1280]) {
       });
       await trigger.click();
       const confirm = section.getByRole("button", {
-        name: "Delete selected updates and data",
+        name: "Delete selected groups",
         exact: true,
       });
       await expect(confirm).toBeVisible();

@@ -61,7 +61,9 @@ def preview(conn, run_ids: list[int] | None) -> dict:
     }
 
 
-def remove_imports(config: Config, run_ids: list[int] | None, expected: str | None = None) -> dict:
+def remove_imports(
+    config: Config, run_ids: list[int] | None, expected: str | None = None, *, cascade=None
+) -> dict:
     if run_ids is not None:
         if (
             not run_ids
@@ -74,6 +76,9 @@ def remove_imports(config: Config, run_ids: list[int] | None, expected: str | No
     with lock(Path(str(config.statscan) + ".lock"), blocking=False):
         with readonly(config.statscan) as conn:
             result = preview(conn, run_ids)
+            source_fingerprint = result["fingerprint"]
+            if cascade:
+                result = cascade(conn, result)
         if expected is None:
             return result
         if result["fingerprint"] != expected:
@@ -81,8 +86,10 @@ def remove_imports(config: Config, run_ids: list[int] | None, expected: str | No
         before = database_bytes(config.statscan)
         cleanup_backup(config.statscan, config.state / "cleanup-backups", "monthly-averages")
         with staging(config.statscan) as conn:
-            if preview(conn, run_ids)["fingerprint"] != expected:
+            if preview(conn, run_ids)["fingerprint"] != source_fingerprint:
                 raise ValueError("Monthly-average data changed. Review the selection again.")
+            if cascade:
+                cascade(conn, result, apply=True)
             previous_check = read_json(config.state / "statscan-check.json", {})
             atomic_json(
                 config.state / "statscan-check.json",

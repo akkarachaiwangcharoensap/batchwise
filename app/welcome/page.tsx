@@ -1,3 +1,4 @@
+import DisclosureTitle from "@/components/DisclosureTitle";
 import type { Metadata } from "next";
 import Link from "next/link";
 import AppLogo from "@/components/AppLogo";
@@ -5,33 +6,45 @@ import AppLogo from "@/components/AppLogo";
 export const metadata: Metadata = {
   title: "How it works",
   description:
-    "Find grocery offers, build a reusable watchlist and check prices before you shop.",
+    "Browse grocery flyers, revisit past weeks, compare prices and keep a shopping watchlist.",
 };
 
-const steps = [
+const features = [
   {
-    title: "Set your location",
-    text: "In Settings, enter your Canadian postal code and choose Save location & refresh. When the update finishes, Browse shows the available flyers.",
-    href: "/settings",
-    action: "Set location",
-  },
-  {
-    title: "Find an offer",
-    text: "Browse by store or category. Use Filter flyer products to narrow the grid, or Search products to open a specific item. Open an item to see its size, dates and price comparison.",
-    href: "/",
+    title: "Find current offers",
+    text: "Search products, filter by store or category, and sort by price or unit price.",
+    href: "/?period=current",
     action: "Browse flyers",
   },
   {
-    title: "Save your groceries",
-    text: "Use the bookmark on an offer to save it. Choose a group if you have more than one, or add a grocery directly in Watchlist, even if it has no current deal.",
+    title: "Revisit past weeks",
+    text: "Choose a saved week to see its past offers. Move between weeks without losing your filters.",
+    href: "/?period=past",
+    action: "View flyer history",
+  },
+  {
+    title: "Compare prices",
+    text: "Search Statistics Canada monthly averages by product and region, or open a flyer item to compare its unit price.",
+    href: "/trends",
+    action: "Explore price trends",
+  },
+  {
+    title: "Keep a grocery watchlist",
+    text: "Save offers or add groceries. Organize groups, set quantities, check prices and tick off purchases.",
     href: "/plan",
     action: "Open watchlist",
   },
   {
-    title: "Check prices before you shop",
-    text: "Set quantities and check off purchases in Watchlist. Check prices looks for offers in the flyers already loaded. To download new flyers, use Settings. Expired deals stay saved and are labelled.",
-    href: "/plan",
-    action: "Check your list",
+    title: "Adjust item details",
+    text: "Use Edit item on a product to correct its price or category, or adjust its size and comparison reference.",
+    href: "/?period=current",
+    action: "Find an item",
+  },
+  {
+    title: "Keep your data up to date",
+    text: "Set your postal code and refresh flyers in Settings. Manage data also lets you review saved datasets, backups and downloads.",
+    href: "/settings",
+    action: "Open settings",
   },
 ];
 
@@ -40,57 +53,109 @@ export default function WelcomePage() {
     <main className="welcome-page">
       <section className="welcome-intro" aria-labelledby="welcome-title">
         <AppLogo />
-        <h1 id="welcome-title">Plan your next grocery shop.</h1>
+        <h1 id="welcome-title">Find offers. Plan your grocery shop.</h1>
         <p>
-          Find flyer offers, keep a list of what you need, and check prices
-          before you head out.
+          Browse local flyers, compare prices and keep track of what you need.
         </p>
         <div className="actions">
-          <Link className="btn btn--primary" href="/">
-            Browse flyers
+          <Link className="btn btn--primary" href="/?period=current">
+            Browse current flyers
           </Link>
-          <Link className="btn" href="/plan">
-            Open watchlist
+          <Link className="btn" href="/?period=past">
+            View previous flyers
           </Link>
         </div>
       </section>
-      <section aria-labelledby="steps-title">
-        <h2 id="steps-title">How it works</h2>
+      <section className="welcome-start" aria-labelledby="steps-title">
+        <h2 id="steps-title">Get started</h2>
         <ol className="welcome-steps">
-          {steps.map((step) => (
-            <li className="panel" key={step.title}>
-              <h3>{step.title}</h3>
-              <p>{step.text}</p>
-              <Link href={step.href}>{step.action} →</Link>
-            </li>
-          ))}
+          <li>
+            <h3>Set your location</h3>
+            <p>
+              Enter your postal code in <Link href="/settings">Settings</Link>{" "}
+              and refresh the flyers.
+            </p>
+          </li>
+          <li>
+            <h3>Find an offer</h3>
+            <p>
+              <Link href="/?period=current">Browse flyers</Link>, search for a
+              product and open it for price details.
+            </p>
+          </li>
+          <li>
+            <h3>Save what you need</h3>
+            <p>
+              Tap the bookmark to add an offer to your{" "}
+              <Link href="/plan">Watchlist</Link>.
+            </p>
+          </li>
         </ol>
       </section>
+      <section aria-labelledby="features-title">
+        <h2 id="features-title">What you can do</h2>
+        <ul className="welcome-features">
+          {features.map((feature) => (
+            <li key={feature.title}>
+              <h3>{feature.title}</h3>
+              <p>{feature.text}</p>
+              <Link href={feature.href}>{feature.action} →</Link>
+            </li>
+          ))}
+        </ul>
+      </section>
       <section className="panel welcome-notes" aria-labelledby="notes-title">
-        <h2 id="notes-title">A few things to know</h2>
+        <h2 id="notes-title">Good to know</h2>
         <details className="quiet-details">
-          <summary>Where is my list saved?</summary>
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>Where is my list saved?</DisclosureTitle>
+          </summary>
           <p>
-            Your watchlist and comparison preferences are saved in this browser.
-            They do not sync between devices. Clearing browser data removes
-            them.
+            Your watchlist and comparison preferences are saved in a database on
+            this server. Keep this site’s profile cookie to retain access.
+            Profiles do not sync between devices.
           </p>
         </details>
         <details className="quiet-details">
-          <summary>What do price comparisons mean?</summary>
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>What do price comparisons mean?</DisclosureTitle>
+          </summary>
           <p>
-            Statistics Canada monthly averages give historical context, not a
-            current store offer. Each comparison shows its month, region and
-            calculation. Check the brand, size and offer conditions before
-            buying.
+            Statistics Canada averages include sales and promotions. The chart
+            shows monthly averages, not a store’s past flyer prices. Differences
+            are calculated comparisons, not guaranteed savings.
           </p>
         </details>
         <details className="quiet-details">
-          <summary>Can I correct an item?</summary>
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>
+              What is included in flyer history?
+            </DisclosureTitle>
+          </summary>
           <p>
-            Open the product and choose Edit item. Price and category
-            corrections are shared and require editing access. Quantity and
-            reference preferences stay on your device.
+            History shows retained offers that have ended, grouped into
+            Thursday–Wednesday weeks in Eastern time. Longer offers can appear
+            in several weeks. Deleted or overwritten data cannot be recovered
+            here.
+          </p>
+        </details>
+        <details className="quiet-details">
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>Who sees my item changes?</DisclosureTitle>
+          </summary>
+          <p>
+            Price and category corrections apply to the listing for everyone and
+            require editing access. Quantity and comparison choices stay in your
+            personal database profile.
+          </p>
+        </details>
+        <details className="quiet-details">
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>How do I get new flyers?</DisclosureTitle>
+          </summary>
+          <p>
+            Use Settings to refresh flyers. Check prices in Watchlist looks
+            through flyers already loaded in the app.
           </p>
         </details>
       </section>

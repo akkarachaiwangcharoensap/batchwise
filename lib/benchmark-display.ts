@@ -1,3 +1,4 @@
+import { readUserValue, writeUserValue } from "./user-data/client";
 import type { Benchmark, FlyerItem } from "./types";
 export interface PriceBasis {
   factor: number;
@@ -263,7 +264,7 @@ export interface PersonalChoice {
 export function loadChoice(key: string): PersonalChoice | null {
   try {
     const value = JSON.parse(
-      localStorage.getItem(key) ?? "null",
+      readUserValue(key) ?? "null",
     ) as PersonalChoice | null;
     return value &&
       typeof value.productId === "string" &&
@@ -281,8 +282,8 @@ export function loadChoice(key: string): PersonalChoice | null {
 }
 export function saveChoice(key: string, value: PersonalChoice | null): boolean {
   try {
-    if (value) localStorage.setItem(key, JSON.stringify(value));
-    else localStorage.removeItem(key);
+    if (!writeUserValue(key, value ? JSON.stringify(value) : null))
+      return false;
     window.dispatchEvent(new Event("flyer:benchmark-choice"));
     return true;
   } catch {

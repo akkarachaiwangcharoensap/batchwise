@@ -1,4 +1,13 @@
 "use client";
+import DisclosureTitle from "@/components/DisclosureTitle";
+import Link from "next/link";
+
+import { useSyncExternalStore } from "react";
+import {
+  readUserValue,
+  writeUserValue,
+  subscribeUserData,
+} from "@/lib/user-data/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import {
@@ -30,7 +39,7 @@ import type {
 } from "@/lib/types";
 import ProvinceSelect from "./ProvinceSelect";
 import ReferenceTrend from "./ReferenceTrend";
-import ItemEditor from "./ItemEditor";
+import ItemEditor, { ItemEditLink, ItemEditorPanel } from "./ItemEditor";
 import PriceEditor from "./PriceEditor";
 import CategoryEditor from "./CategoryEditor";
 const UNIT_LABELS: Record<keyof typeof QUANTITY_UNITS, string> = {
@@ -75,10 +84,14 @@ export default function BenchmarkLookup({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [restored, setRestored] = useState(false);
+  const savedChoice = useSyncExternalStore(
+    subscribeUserData,
+    () => readUserValue(key),
+    () => null,
+  );
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [trendOpen, setTrendOpen] = useState(false);
   const [assumed, setAssumed] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -118,13 +131,13 @@ export default function BenchmarkLookup({
     }
     if (!referenceProvince) {
       try {
-        setArea(referenceArea(localStorage.getItem(PROVINCE_PREF) ?? ""));
+        setArea(referenceArea(readUserValue(PROVINCE_PREF) ?? ""));
       } catch {
         /* Browser storage may be unavailable. */
       }
     }
     setRestored(true);
-  }, [key]);
+  }, [key, savedChoice]);
   useEffect(() => {
     if (referenceProvince) setArea(referenceArea(referenceProvince));
   }, [referenceProvince]);
@@ -223,8 +236,8 @@ export default function BenchmarkLookup({
     setArea(value);
     pendingSave.current = !!loadChoice(key);
     try {
-      if (value) localStorage.setItem(PROVINCE_PREF, value);
-      else localStorage.removeItem(PROVINCE_PREF);
+      if (value) writeUserValue(PROVINCE_PREF, value);
+      else writeUserValue(PROVINCE_PREF, null);
     } catch {
       /* Browser storage may be unavailable. */
     }
@@ -278,8 +291,8 @@ export default function BenchmarkLookup({
       });
       setMessage(
         saved
-          ? "Reference cleared on this device."
-          : "Changes could not be saved because browser storage is unavailable.",
+          ? "Reference cleared."
+          : "Changes could not be saved because your database profile is unavailable.",
       );
       return;
     }
@@ -342,8 +355,8 @@ export default function BenchmarkLookup({
         pricingMode,
         assumed: isAssumed,
       })
-        ? "Reference saved on this device."
-        : "The mapping could not be saved because browser storage is unavailable.",
+        ? "Reference updated."
+        : "The mapping could not be saved because your database profile is unavailable.",
     );
   }
   useEffect(() => {
@@ -386,318 +399,334 @@ export default function BenchmarkLookup({
       aria-busy={loading}
     >
       <ItemEditor>
-        <section className="item-editor__section" aria-label="Edit flyer price">
-          <h3>
-            Flyer price <span>Shared</span>
-          </h3>
-          <PriceEditor item={item} />
-        </section>
-        <section className="item-editor__section" aria-label="Edit category">
-          <h3>
-            Category <span>Shared</span>
-          </h3>
-          <CategoryEditor item={item} />
-        </section>
-        <section
-          className="item-editor__section item-editor__section--wide quantity-adjustment"
-          aria-label="Edit quantity and pricing basis"
-        >
-          <h3>
-            Quantity & pricing basis <span>On this device</span>
-          </h3>{" "}
-          <fieldset className="flyer-pricing-options">
-            <legend>How is {statedPrice} listed in the flyer?</legend>
-            {!storedQuantityProblem(item) ? (
+        <ItemEditorPanel tab="price">
+          <section
+            className="item-editor__section"
+            aria-label="Edit flyer price"
+          >
+            <h3>
+              Flyer price <span>Shared</span>
+            </h3>
+            <p className="fineprint">
+              Price corrections apply to this flyer listing for everyone.
+            </p>
+            <PriceEditor item={item} />
+          </section>
+          <section
+            className="item-editor__section item-editor__section--wide quantity-adjustment"
+            aria-label="Edit quantity and pricing basis"
+          >
+            <h3>
+              Package size or price unit <span>Personal</span>
+            </h3>{" "}
+            <fieldset className="flyer-pricing-options">
+              <legend>How is {statedPrice} listed in the flyer?</legend>
+              {!storedQuantityProblem(item) ? (
+                <label>
+                  <input
+                    type="radio"
+                    name={`flyer-pricing-${item.item_id}`}
+                    checked={pricingMode === "stored"}
+                    onChange={() => {
+                      setAssumed(false);
+                      edited();
+                      setPricingMode("stored");
+                      setQuantity("");
+                    }}
+                  />
+                  <span>
+                    <strong>Use the flyer’s size or rate</strong>
+                    <small>
+                      {item.calc_basis ?? "Keep the existing flyer calculation"}
+                    </small>
+                  </span>
+                </label>
+              ) : null}
               <label>
                 <input
                   type="radio"
                   name={`flyer-pricing-${item.item_id}`}
-                  checked={pricingMode === "stored"}
+                  checked={pricingMode === "rate"}
+                  onClick={() => {
+                    if (pricingMode === "rate" && quantity === "") {
+                      edited();
+                      setQuantity("1");
+                    }
+                  }}
                   onChange={() => {
                     setAssumed(false);
                     edited();
-                    setPricingMode("stored");
+                    setPricingMode("rate");
+                    setQuantity("1");
+                  }}
+                />
+                <span>
+                  <strong>Per lb, kg, or another unit</strong>
+                  <small>For example, {statedPrice}/lb</small>
+                </span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name={`flyer-pricing-${item.item_id}`}
+                  checked={pricingMode === "package"}
+                  onChange={() => {
+                    setAssumed(false);
+                    edited();
+                    setPricingMode("package");
                     setQuantity("");
                   }}
                 />
                 <span>
-                  <strong>Use the flyer’s size or rate</strong>
-                  <small>
-                    {item.calc_basis ?? "Keep the existing flyer calculation"}
-                  </small>
+                  <strong>For the whole package</strong>
+                  <small>For example, {statedPrice} for a 500 g bag</small>
                 </span>
               </label>
-            ) : null}
-            <label>
-              <input
-                type="radio"
-                name={`flyer-pricing-${item.item_id}`}
-                checked={pricingMode === "rate"}
-                onClick={() => {
-                  if (pricingMode === "rate" && quantity === "") {
-                    edited();
-                    setQuantity("1");
-                  }
-                }}
-                onChange={() => {
-                  setAssumed(false);
-                  edited();
-                  setPricingMode("rate");
-                  setQuantity("1");
-                }}
-              />
-              <span>
-                <strong>Per lb, kg, or another unit</strong>
-                <small>For example, {statedPrice}/lb</small>
-              </span>
-            </label>
-            <label>
-              <input
-                type="radio"
-                name={`flyer-pricing-${item.item_id}`}
-                checked={pricingMode === "package"}
-                onChange={() => {
-                  setAssumed(false);
-                  edited();
-                  setPricingMode("package");
-                  setQuantity("");
-                }}
-              />
-              <span>
-                <strong>For the whole package</strong>
-                <small>For example, {statedPrice} for a 500 g bag</small>
-              </span>
-            </label>
-          </fieldset>
-          <div className="quantity-inputs">
-            {pricingMode === "package" ? (
-              <label>
-                Package weight or count
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  placeholder="Enter amount"
-                  value={quantity}
-                  onChange={(e) => {
-                    setAssumed(false);
-                    edited();
-                    setQuantity(e.target.value);
-                  }}
-                />
-              </label>
-            ) : null}
-            {pricingMode !== "stored" ? (
-              <label>
-                {pricingMode === "rate" ? "Priced per" : "Package unit"}
-                <select
-                  className="select"
-                  aria-label={
-                    pricingMode === "rate" ? "Priced per" : "Package unit"
-                  }
-                  value={quantityUnit}
-                  onChange={(e) => {
-                    setAssumed(false);
-                    edited();
-                    setQuantityUnit(e.target.value);
-                    if (pricingMode === "rate") setQuantity("1");
-                  }}
-                >
-                  {Object.keys(QUANTITY_UNITS).map((u) => (
-                    <option key={u} value={u}>
-                      {UNIT_LABELS[u as keyof typeof QUANTITY_UNITS]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-          </div>
-          <p className="fineprint">
-            {pricingMode === "stored"
-              ? "Using the quantity recorded in the flyer data. Choose another option to correct it."
-              : pricingMode === "rate"
-                ? "Choose the unit printed next to the price. No package weight is needed."
-                : "Enter the total weight or number of items included in the price."}
-          </p>
-          {editorPrice != null && basis ? (
-            <p className="flyer-pricing-preview" role="status">
-              <span className="mb-1 block text-xs font-medium text-muted">
-                Comparison preview
-              </span>
-              {pricingMode === "stored"
-                ? "Flyer size or rate"
-                : pricingMode === "rate"
-                  ? `${statedPrice} per ${quantityUnit}`
-                  : `${statedPrice} for ${quantity} ${quantityUnit}`}
-              {" → "}
-              <strong>{displayedPrice(editorPrice, basis)}</strong> (calculated)
-            </p>
-          ) : null}
-          <p className="fineprint">
-            Changes save automatically on this device for this item’s
-            comparison.
-          </p>
-        </section>
-        <section
-          className="item-editor__section item-editor__section--wide"
-          aria-label="Edit market reference"
-        >
-          <h3>
-            Market reference <span>On this device</span>
-          </h3>
-          <p className="fineprint">
-            {selected?.display_name ?? "No comparable reference selected"}
-          </p>{" "}
-          <ProvinceSelect
-            value={area || lookup?.scope || ""}
-            onChange={changeArea}
-          />{" "}
-          <button
-            ref={changeRef}
-            className="btn"
-            type="button"
-            disabled={loading && catalog.length === 0}
-            aria-expanded={searchOpen}
-            onClick={() => {
-              setSearchOpen((v) => !v);
-              setQuery("");
-              setActive(0);
-            }}
-          >
-            {selected ? "Change reference" : "Find a reference"}
-          </button>
-          {searchOpen ? (
-            <div className="series-search">
-              <label htmlFor="reference-search">
-                Search reference products
-              </label>
-              <input
-                ref={searchRef}
-                id="reference-search"
-                type="search"
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded="true"
-                aria-controls="reference-results"
-                aria-activedescendant={
-                  results[active]
-                    ? `series-${results[active].product_id}`
-                    : undefined
-                }
-                placeholder="Try chicken, milk, apples…"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setActive(0);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    setSearchOpen(false);
-                    changeRef.current?.focus();
-                    return;
-                  }
-                  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                    e.preventDefault();
-                    setActive((v) =>
-                      Math.max(
-                        0,
-                        Math.min(
-                          results.length - 1,
-                          v + (e.key === "ArrowDown" ? 1 : -1),
-                        ),
-                      ),
-                    );
-                  }
-                  if (e.key === "Enter" && results[active]) {
-                    e.preventDefault();
-                    choose(results[active].product_id);
-                  }
-                }}
-              />
-              <ul
-                id="reference-results"
-                role="listbox"
-                aria-label="Reference products"
-              >
-                {results.map((p, index) => (
-                  <li
-                    role="option"
-                    aria-selected={index === active}
-                    id={`series-${p.product_id}`}
-                    key={p.product_id}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => choose(p.product_id)}
+            </fieldset>
+            <div className="quantity-inputs">
+              {pricingMode === "package" ? (
+                <label>
+                  Package weight or count
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="Enter amount"
+                    value={quantity}
+                    onChange={(e) => {
+                      setAssumed(false);
+                      edited();
+                      setQuantity(e.target.value);
+                    }}
+                  />
+                </label>
+              ) : null}
+              {pricingMode !== "stored" ? (
+                <label>
+                  {pricingMode === "rate" ? "Priced per" : "Package unit"}
+                  <select
+                    className="select"
+                    aria-label={
+                      pricingMode === "rate" ? "Priced per" : "Package unit"
+                    }
+                    value={quantityUnit}
+                    onChange={(e) => {
+                      setAssumed(false);
+                      edited();
+                      setQuantityUnit(e.target.value);
+                      if (pricingMode === "rate") setQuantity("1");
+                    }}
                   >
-                    <strong>{p.display_name}</strong>
-                    <span>{p.original_label}</span>
-                  </li>
-                ))}
-              </ul>
-              {!results.length ? (
-                <p role="status">
-                  No reference products match that search. Try a broader product
-                  name.
-                </p>
-              ) : (
-                <p className="fineprint">
-                  {terms.length
-                    ? "Closest results"
-                    : "Start typing to narrow the list"}{" "}
-                  · use ↑ ↓ and Enter to select.
-                </p>
-              )}
-              <button
-                className="link-btn"
-                type="button"
-                onClick={() => choose("")}
-              >
-                No comparable reference for this item
-              </button>
+                    {Object.keys(QUANTITY_UNITS).map((u) => (
+                      <option key={u} value={u}>
+                        {UNIT_LABELS[u as keyof typeof QUANTITY_UNITS]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
             </div>
-          ) : null}
-          <label>
-            Product relationship
-            <select
-              className="select"
-              value={kind}
-              onChange={(e) => {
-                edited(false);
-                setKind(e.target.value as "exact" | "approximate");
+            <p className="fineprint">
+              {pricingMode === "stored"
+                ? "Using the quantity recorded in the flyer data. Choose another option to correct it."
+                : pricingMode === "rate"
+                  ? "Choose the unit printed next to the price. No package weight is needed."
+                  : "Enter the total weight or number of items included in the price."}
+            </p>
+            {editorPrice != null && basis ? (
+              <p className="flyer-pricing-preview" role="status">
+                <span className="mb-1 block text-xs font-medium text-muted">
+                  Comparison preview
+                </span>
+                {pricingMode === "stored"
+                  ? "Flyer size or rate"
+                  : pricingMode === "rate"
+                    ? `${statedPrice} per ${quantityUnit}`
+                    : `${statedPrice} for ${quantity} ${quantityUnit}`}
+                {" → "}
+                <strong>{displayedPrice(editorPrice, basis)}</strong>{" "}
+                (calculated)
+              </p>
+            ) : null}
+            <p className="fineprint">
+              Changes save automatically to your profile for this item’s
+              comparison.
+            </p>
+          </section>
+        </ItemEditorPanel>
+        <ItemEditorPanel tab="reference">
+          <section
+            className="item-editor__section item-editor__section--wide"
+            aria-label="Edit market reference"
+          >
+            <h3>
+              Market reference <span>Personal</span>
+            </h3>
+            <p className="fineprint">
+              {selected?.display_name ?? "No comparable reference selected"}
+            </p>{" "}
+            <ProvinceSelect
+              value={area || lookup?.scope || ""}
+              onChange={changeArea}
+            />{" "}
+            <button
+              ref={changeRef}
+              className="btn"
+              type="button"
+              disabled={loading && catalog.length === 0}
+              aria-expanded={searchOpen}
+              onClick={() => {
+                setSearchOpen((v) => !v);
+                setQuery("");
+                setActive(0);
               }}
             >
-              <option value="exact">Exact product</option>
-              <option value="approximate">Approximate category</option>
-            </select>
-          </label>
-          <p>
-            Reference choices stay on this device. Browse filters and sorting
-            use shared automatic and curated comparisons.
-          </p>
-          <button
-            className="link-btn"
-            type="button"
-            onClick={() => {
-              if (!saveChoice(key, null)) {
-                setMessage(
-                  "Changes could not be saved because browser storage is unavailable.",
-                );
-                return;
-              }
-              pendingSave.current = false;
-              priceEdited.current = false;
-              setProduct(item.benchmark?.product_id ?? "");
-              setQuantity("");
-              setAssumed(false);
-              setQuantityUnit(initialPriceUnit(item));
-              setPricingMode(defaultMode());
-              setMessage("Using the suggested reference.");
-            }}
-          >
-            Reset to suggested reference
-          </button>
-        </section>
+              {selected ? "Change reference" : "Find a reference"}
+            </button>
+            {searchOpen ? (
+              <div className="series-search">
+                <label htmlFor="reference-search">
+                  Search reference products
+                </label>
+                <input
+                  ref={searchRef}
+                  id="reference-search"
+                  type="search"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="true"
+                  aria-controls="reference-results"
+                  aria-activedescendant={
+                    results[active]
+                      ? `series-${results[active].product_id}`
+                      : undefined
+                  }
+                  placeholder="Try chicken, milk, apples…"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setActive(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setSearchOpen(false);
+                      changeRef.current?.focus();
+                      return;
+                    }
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setActive((v) =>
+                        Math.max(
+                          0,
+                          Math.min(
+                            results.length - 1,
+                            v + (e.key === "ArrowDown" ? 1 : -1),
+                          ),
+                        ),
+                      );
+                    }
+                    if (e.key === "Enter" && results[active]) {
+                      e.preventDefault();
+                      choose(results[active].product_id);
+                    }
+                  }}
+                />
+                <ul
+                  id="reference-results"
+                  role="listbox"
+                  aria-label="Reference products"
+                >
+                  {results.map((p, index) => (
+                    <li
+                      role="option"
+                      aria-selected={index === active}
+                      id={`series-${p.product_id}`}
+                      key={p.product_id}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => choose(p.product_id)}
+                    >
+                      <strong>{p.display_name}</strong>
+                      <span>{p.original_label}</span>
+                    </li>
+                  ))}
+                </ul>
+                {!results.length ? (
+                  <p role="status">
+                    No reference products match that search. Try a broader
+                    product name.
+                  </p>
+                ) : (
+                  <p className="fineprint">
+                    {terms.length
+                      ? "Closest results"
+                      : "Start typing to narrow the list"}{" "}
+                    · use ↑ ↓ and Enter to select.
+                  </p>
+                )}
+                <button
+                  className="link-btn"
+                  type="button"
+                  onClick={() => choose("")}
+                >
+                  No comparable reference for this item
+                </button>
+              </div>
+            ) : null}
+            <label>
+              Product relationship
+              <select
+                className="select"
+                value={kind}
+                onChange={(e) => {
+                  edited(false);
+                  setKind(e.target.value as "exact" | "approximate");
+                }}
+              >
+                <option value="exact">Exact product</option>
+                <option value="approximate">Approximate category</option>
+              </select>
+            </label>
+            <p>
+              Reference choices stay in your profile. Browse filters and sorting
+              use shared automatic and curated comparisons.
+            </p>
+            <button
+              className="link-btn"
+              type="button"
+              onClick={() => {
+                if (!saveChoice(key, null)) {
+                  setMessage(
+                    "Changes could not be saved because your database profile is unavailable.",
+                  );
+                  return;
+                }
+                pendingSave.current = false;
+                priceEdited.current = false;
+                setProduct(item.benchmark?.product_id ?? "");
+                setQuantity("");
+                setAssumed(false);
+                setQuantityUnit(initialPriceUnit(item));
+                setPricingMode(defaultMode());
+                setMessage("Using the suggested reference.");
+              }}
+            >
+              Reset to suggested reference
+            </button>
+          </section>
+        </ItemEditorPanel>
+        <ItemEditorPanel tab="category">
+          <section className="item-editor__section" aria-label="Edit category">
+            <h3>
+              Category <span>Shared</span>
+            </h3>
+            <p className="fineprint">
+              Category corrections apply to this flyer listing for everyone.
+            </p>
+            <CategoryEditor item={item} />
+          </section>
+        </ItemEditorPanel>
         <div className="item-editor__feedback" aria-live="polite">
-          {" "}
           {message ? (
             <p className="fineprint" role="status">
               {message}
@@ -707,46 +736,72 @@ export default function BenchmarkLookup({
       </ItemEditor>
       <header className="reference-header">
         <div>
-          <h2 id="reference-heading">Flyer price & market reference</h2>
+          <h2 id="reference-heading">How this price compares</h2>
         </div>
       </header>
       {item.price_basis === "manual" && (
         <p className="fineprint">Uses the manually corrected flyer price.</p>
       )}
-      <div className="reference-series">
-        <div>
-          <span className="muted">Reference series</span>
-          <h3>
-            {selected?.display_name ??
-              (loading
-                ? "Loading reference…"
-                : "No published comparison selected")}
-          </h3>
-          {selected ? (
-            <p>
-              {selected.original_label} ·{" "}
-              {kind === "approximate"
-                ? "Approximate product comparison"
-                : "Product comparison"}{" "}
-              ·{" "}
-              {product === item.benchmark?.product_id
-                ? `${item.benchmark?.confidence ?? "low"} confidence`
-                : "Personal reference · not independently verified"}
-            </p>
-          ) : (
-            <p>
-              Many flyer products have no suitable monthly average. You can
-              choose one if it applies.
-            </p>
-          )}
+      {selected || loading ? (
+        <div className="reference-series">
+          <div>
+            <h3>
+              {selected?.display_name ??
+                (loading
+                  ? "Loading reference…"
+                  : "No published comparison selected")}
+            </h3>
+            {selected ? (
+              <p>
+                {kind === "approximate"
+                  ? "Approximate product comparison"
+                  : "Product comparison"}{" "}
+                ·{" "}
+                {product === item.benchmark?.product_id
+                  ? `${item.benchmark?.confidence ?? "low"} confidence`
+                  : "Personal reference · not independently verified"}
+                {observation
+                  ? ` · ${observation.geography} · ${referenceMonth(observation.ref_month)}`
+                  : ""}
+              </p>
+            ) : (
+              <p>Loading monthly average…</p>
+            )}
+          </div>
         </div>
-      </div>
+      ) : null}
       {loading ? (
         <div className="reference-loading" role="status">
           Updating reference prices…
         </div>
       ) : basis && selected ? (
         <>
+          {pct != null && difference != null ? (
+            <p
+              className={`reference-difference${pct > 3 ? " is-above" : Math.abs(pct) <= 3 ? " is-near" : ""}`}
+            >
+              <small>
+                {isAssumed
+                  ? "Estimated price difference"
+                  : "Compared with the monthly average"}
+              </small>
+              <strong>
+                {Math.abs(pct).toFixed(1)}%{" "}
+                {pct < 0 ? "below" : pct > 0 ? "above" : "equal to"} average
+              </strong>
+              <span>
+                {displayedPrice(Math.abs(difference), basis)}{" "}
+                {pct < 0 ? "less" : pct > 0 ? "more" : "difference"}{" "}
+                (calculated)
+              </span>
+            </p>
+          ) : (
+            <p className="notice">
+              {lookup?.reason ??
+                "A comparable flyer unit price is unavailable."}{" "}
+              You can still explore the reference trend.
+            </p>
+          )}
           {selected.canonical_unit === "per_100g" ? (
             <div className="mass-display-controls">
               <span>Compare weight prices in</span>
@@ -809,25 +864,6 @@ export default function BenchmarkLookup({
               </small>
             </div>
           </div>
-          {pct != null && difference != null ? (
-            <p className={`reference-difference${pct > 0 ? " is-above" : ""}`}>
-              <strong>
-                {Math.abs(pct).toFixed(1)}%{" "}
-                {pct < 0 ? "below" : pct > 0 ? "above" : "equal to"} the
-                reference average
-              </strong>
-              <span>
-                {displayedPrice(Math.abs(difference), basis)} difference
-                (calculated)
-              </span>
-            </p>
-          ) : (
-            <p className="notice">
-              {lookup?.reason ??
-                "A comparable flyer unit price is unavailable."}{" "}
-              You can still explore the reference trend.
-            </p>
-          )}
           {observation && observation.province_code !== lookup?.scope ? (
             <p className="fineprint">
               A provincial observation is unavailable for this month. Showing
@@ -855,31 +891,28 @@ export default function BenchmarkLookup({
             StatCan averages include sales and promotions. This historical
             comparison is not guaranteed savings.
           </p>
-          <details
-            className="quiet-details trend-details"
-            onToggle={(e) => setTrendOpen(e.currentTarget.open)}
-          >
-            <summary>View monthly price history</summary>
-            {trendOpen ? (
-              <ReferenceTrend
-                history={lookup?.history ?? []}
-                basis={basis}
-                flyerPrice={canonical}
-              />
-            ) : null}
-          </details>
+          <ReferenceTrend
+            history={lookup?.history ?? []}
+            basis={basis}
+            flyerPrice={canonical}
+          />
         </>
       ) : !error ? (
         <div className="trend-empty">
+          <h3>No comparable reference selected</h3>
           <p>
-            No comparable reference selected. Choose a reference in Edit item to
-            explore its monthly price trend.
+            Choose a matching product to compare prices and see its monthly
+            history.
           </p>
+          <ItemEditLink tab="reference">Choose comparison</ItemEditLink>
         </div>
       ) : null}
 
       <details className="quiet-details">
-        <summary>About this reference & calculation</summary>
+        <summary className="disclosure-trigger">
+          <DisclosureTitle>About this reference & calculation</DisclosureTitle>
+        </summary>
+        {selected ? <p>Source series: {selected.original_label}.</p> : null}
         {canonical != null && selected?.canonical_unit === "per_100g" ? (
           <p className="weight-conversion">
             1 lb = 0.45359237 kg. For this flyer: ${(canonical * 10).toFixed(4)}
@@ -932,6 +965,16 @@ export default function BenchmarkLookup({
         </a>
         .
       </p>
+      <Link
+        className="link-btn"
+        href={
+          selected
+            ? `/trends?${new URLSearchParams({ product: selected.product_id, ...(observation ? { geography: observation.geography_id } : {}) })}`
+            : "/trends"
+        }
+      >
+        Explore Statistics Canada price trends →
+      </Link>
     </section>
   );
 }

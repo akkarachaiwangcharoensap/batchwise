@@ -1,4 +1,5 @@
 "use client";
+import DisclosureTitle from "@/components/DisclosureTitle";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -263,7 +264,9 @@ export default function FlyerRefresh({
               key={job.id}
               className="flyer-fetch-activity quiet-details"
             >
-              <summary>View refresh activity</summary>
+              <summary className="disclosure-trigger">
+                <DisclosureTitle>View refresh activity</DisclosureTitle>
+              </summary>
               <ol
                 ref={activity}
                 role="log"

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import SiteNavigation, { NavigationBar } from "@/components/SiteNavigation";
 import "@fontsource-variable/inter";
 import "./globals.css";
+import UserDataProvider from "@/components/UserDataProvider";
 
 export const metadata: Metadata = {
   title: {
@@ -25,10 +26,12 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <Suspense fallback={<NavigationBar />}>
-          <SiteNavigation />
-        </Suspense>
-        {children}
+        <UserDataProvider>
+          <Suspense fallback={<NavigationBar />}>
+            <SiteNavigation />
+          </Suspense>
+          {children}
+        </UserDataProvider>
       </body>
     </html>
   );

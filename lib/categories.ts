@@ -105,6 +105,7 @@ export const UNIT_OPTIONS: { key: string; label: string }[] = [
 ];
 
 export const SORT_OPTIONS: { key: string; label: string }[] = [
+  { key: "recent", label: "Flyer date (newest)" },
   { key: "name", label: "Name" },
   { key: "store", label: "Store" },
   { key: "price", label: "Flyer price, low to high" },

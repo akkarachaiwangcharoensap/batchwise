@@ -1,3 +1,4 @@
+import DisclosureTitle from "@/components/DisclosureTitle";
 import { benchmarkExtras, STATUS_LABELS } from "@/lib/benchmark";
 import {
   benchmarkBasis,
@@ -130,7 +131,9 @@ export default function BenchmarkDetail({
       ) : null}
       {extras.geographies.length ? (
         <details>
-          <summary>Other available geographies</summary>
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>Other available geographies</DisclosureTitle>
+          </summary>
           <ul>
             {extras.geographies.map((g) => (
               <li key={g.name}>

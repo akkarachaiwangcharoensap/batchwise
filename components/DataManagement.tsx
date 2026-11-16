@@ -1,4 +1,6 @@
 "use client";
+import DisclosureTitle from "@/components/DisclosureTitle";
+
 import DataPanel from "./DataPanel";
 import FlyerRefresh from "./FlyerRefresh";
 import { useDatasetRefresh } from "./useDatasetRefresh";
@@ -10,17 +12,19 @@ export default function DataManagement({
 }) {
   const control = useDatasetRefresh();
   return (
-    <main className="settings-page">
+    <main className="settings-page data-management">
       <section className="hero">
         <h1>Manage data</h1>
         <p>
-          Manage all three datasets, recovery backups and source downloads.
-          Changes apply to everyone using this server. Browser watchlists and
-          curated seed files stay separate.
+          Manage fetched data in groups. Deleting a group removes its retained
+          records and dependent comparisons together, then reclaims database
+          space. Browser watchlists and curated corrections stay saved.
         </p>
       </section>
       <details className="settings-section">
-        <summary>Update flyer data</summary>
+        <summary className="disclosure-trigger">
+          <DisclosureTitle>Update flyer data</DisclosureTitle>
+        </summary>
         <FlyerRefresh
           control={control}
           browseFrom={browseFrom}

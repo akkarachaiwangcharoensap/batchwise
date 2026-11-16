@@ -1,4 +1,5 @@
 "use client";
+import DisclosureTitle from "@/components/DisclosureTitle";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -248,11 +249,13 @@ export default function WatchlistItem({
         <div className="watch-row-actions">
           {pricing && (
             <details className="watch-breakdown">
-              <summary>Price breakdown</summary>
+              <summary className="disclosure-trigger">
+                <DisclosureTitle>Price breakdown</DisclosureTitle>
+              </summary>
               <div>
                 <p>
                   {pricing.basis}
-                  {pricing.personal ? " · saved on this device" : ""}
+                  {pricing.personal ? " · saved in your profile" : ""}
                 </p>
                 {pricing.normalization && (
                   <p>{pricing.normalization} (calculated)</p>
@@ -274,8 +277,10 @@ export default function WatchlistItem({
           )}
         </div>
         <details className="watch-alternatives">
-          <summary>
-            {item ? "Compare other offers" : "Find a flyer offer"}
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>
+              {item ? "Compare other offers" : "Find a flyer offer"}
+            </DisclosureTitle>
           </summary>
           <p className="watch-help">
             Check the brand, size and conditions before switching.

@@ -40,8 +40,9 @@ platform's build tools, and run `npm install` again.
 
 ## Start here
 
-Open **How it works** at `/welcome` for a four-step guide to location, browsing,
-watchlists and checking prices. The Flyers logo opens this page. Browse remains
+Open **How it works** at `/welcome` for three getting-started steps and six feature
+summaries: current offers, weekly history, price comparisons, Watchlist, item
+corrections and data updates. The Flyers logo opens this page. Browse remains
 at `/`, preserving existing links and filters. See [release preparation](docs/RELEASE.md)
 for deployment requirements, checks and rollback.
 
@@ -55,6 +56,23 @@ for deployment requirements, checks and rollback.
   Run with `npm run dev:local` / `start:local` for local access and configure
   `FLYER_REFRESH_ENABLED=1` plus `FLYER_LOCATIONS`; remote access retains token protection.
 - **Settings** in the header contains location updates and a link to **Manage data**. Product search stays in the sticky navigation on every page. Press Enter or Search to apply a product search on any page, with your browsing filters retained. Typing shows flyer suggestions; Browse results only change after submission. Press `/` to focus search.
+- **Current flyers** on Browse groups offers whose effective dates overlap the
+  current Thursday–Wednesday shopping week in Eastern time. Ended offers are
+  labelled **Past price · Ended**; future offers show **Starts**, and active offers
+  show their end date. Item-specific dates override flyer dates. A store appears
+  only if retained offers overlap that week; refresh flyers to fetch missing new
+  offers. This does not extend a sale or change active-only search/watchlist checks.
+- **Previous flyers** on Browse includes a **Browse by week** list. Each date range
+  shows its retained offer, flyer and store counts. Open **View week**, jump with **Flyer week**,
+  or use **Newer week / Older week**. Weeks run Thursday–Wednesday in Eastern time; an offer
+  appears in each week its dates overlap. Counts follow your product/store filters.
+  **Other date options** keeps the expiry-month filter available. The archive starts with a week list; choosing a week replaces it with a compact
+  week picker and newer/older controls. **All weeks** returns to the list. Selecting a week clears the
+  month, and selecting a month clears the week. Past prices show end dates; item-page Back
+  restores your week, filters and loaded items. The active week appears under
+  **Current flyers**, rather than in the previous-week index.
+  This uses retained expired records, not snapshots of each ingestion; overwritten or deleted
+  data cannot be reconstructed. Week links are bookmarkable and choices are remembered.
 - **Categories** run across the top. Pick one or several; counts follow your other filters.
 - **Filters** (sidebar on desktop, a bottom sheet on phones): freshness, store, location (when you
   ingest more than one postal code) and three switches:
@@ -70,17 +88,70 @@ for deployment requirements, checks and rollback.
 
 ## What the app remembers
 
-Your choices are saved in your browser, so the page opens the way you left it:
+Your watchlists, shopping lists, filters, reference area and personal comparison
+choices are saved in a separate SQLite database on the app server. Existing
+localStorage data is imported once, without replacing server records; the old
+browser values remain untouched as an import backup. New changes do not write to
+localStorage. A shared URL still takes precedence over remembered filters.
 
-- Filters and sort order are kept in `localStorage` (between visits).
-- The search text is kept in `sessionStorage` only, so an old search never silently reappears days later.
-- Recent results are cached in `sessionStorage`, so going back from an item page is instant and keeps
-  your scroll position and how many items you had loaded.
-- Everything also lives in the URL, so a filtered view can be bookmarked or shared. A shared link
-  always wins over what's saved.
+A random HttpOnly, SameSite cookie identifies each browser’s separate profile.
+Keep this site’s cookies to retain access. Clearing localStorage or temporary
+caches does not remove database records. Clearing the cookie loses access to that
+profile; it does not delete its records. There is no sign-in or automatic
+cross-device synchronization. Use **Settings → Your saved data → Export personal
+data**, and **Restore personal data from an export** to transfer or recover data.
+Import explicitly replaces matching personal records in the current profile.
 
-Use **Reset filters** to return to the defaults; that is remembered too. Nothing is sent
-anywhere; this is all stored locally in your browser.
+Changes save in the background. The app shows pending saves and failures, retains
+unsaved edits in the current tab for retry/export, and detects conflicting changes
+rather than overwriting another tab’s saved data. Wait for saving to finish before
+closing. Unsaved edits are not durable after a forced tab close. On a conflict,
+export the tab’s data or choose to discard its unsaved edits and load the saved
+version. Lists synchronize across tabs and revalidate on focus and every minute.
+If a legacy import is malformed, nothing is imported or overwritten; export it for
+repair, or choose **Use database data without importing old browser data**.
+
+Search text, recent result caches, loaded counts and back-navigation context remain
+in sessionStorage/memory. These disposable caches preserve fast navigation and
+scroll restoration; they are not the source of flyer or personal records.
+**Reset filters** saves the defaults too.
+
+### Personal database configuration and backup
+
+`USER_DB` defaults to `data/user.db` inside this app, independent of `FLYER_DB`.
+Set it to a persistent writable path on the Node host. The personal-data API is
+the only writer; flyer ingest and source-cleanup jobs do not touch it. All flyer,
+StatCan and benchmark connections remain read-only in Node. `USER_DB` must be a
+separate file, including from source backups, sidecars, symlinks and hard links.
+No source schemas, ingestion invocations or external schedules change.
+
+Include `USER_DB` in SQLite-aware server backups. For example, with the server
+path substituted explicitly:
+
+```bash
+python3 - <<'PYBACKUP'
+import sqlite3
+with sqlite3.connect("/absolute/path/to/user.db") as source:
+    with sqlite3.connect("/absolute/path/to/user-backup.db") as destination:
+        source.backup(destination)
+PYBACKUP
+```
+
+Do not copy only a live WAL database file. Server backups include profile hashes
+and records, but do not recover a lost browser cookie. Keep a personal export for
+that purpose. Use HTTPS for remote hosting. Persistent writable disk is required;
+stateless serverless deployments need a separately designed hosted data store.
+
+`GET /api/user-data` establishes/loads the cookie profile and returns
+`{records:[{key,value,version}],migrated}` with private, no-store caching.
+`POST /api/user-data` imports legacy records once; `PATCH /api/user-data` saves
+`{changes:[{key,value,version}]}` transactionally. Values retain their existing
+serialized formats. A null value is a deletion tombstone, not a missing revision.
+No profile ID is accepted in request bodies. Wrong-origin requests are rejected;
+writes require the cookie and JSON. Conflicts return 409; malformed data returns
+400; missing sessions return 401. Limits are 1,000 records, 10 MB per profile,
+8 MB per request, and the existing 3-million-character plan limit. Source APIs
+and their parameters remain unchanged.
 
 ## Reading the labels
 
@@ -101,7 +172,32 @@ download or store them. If an image is missing or fails to load, a tinted placeh
 
 `GET /api/items` returns `{ items, total, facets, meta }`. Parameters: `category`, `storage`,
 `merchant` (comma-separated), `q`, `food=0`, `confident=1`, `strict=1`, `postal`,
-`sort` (`name|store|price|unit`), `unit` (`per_100g|per_100ml|per_each`), `limit` (max 200), `offset`.
+`sort` (`name|store|price|unit|recent`), `unit` (`per_100g|per_100ml|per_each`), `limit` (max 200), `offset`.
+
+Add `period=past` for retained expired offers (current offers remain the default). Use
+`week=YYYY-MM-DD`, a Thursday date, for offers overlapping that Thursday–Wednesday shopping
+week in America/Toronto. Item dates take precedence over flyer dates; an unknown start uses
+the known end date. Invalid weeks are ignored. A valid week takes precedence over the legacy
+`month=YYYY-MM` stored-UTC-expiry filter; week/month are ignored for current browsing.
+`sort=recent` orders by flyer start date, newest first, and defaults for previous flyers.
+
+Browse additionally requests `group=week`. For current browsing this selects offers
+whose effective dates overlap this Eastern shopping week, including ended and
+upcoming offers. For previous browsing it keeps retained expired offers overlapping
+earlier weeks and excludes the active week from the index. A selected current/future
+archive week returns no items. Existing API requests without `group=week` retain
+their exact active/expired timestamp semantics; search suggestions and watchlist
+checks use those defaults. Items add `offer_status` (`active|ended|upcoming|unknown`);
+weekly metadata adds `grouping: "week"` and `currentWeek`. `totalCurrentItems`
+still counts offers valid right now, independently of this weekly grouping.
+
+Metadata adds `period`, `totalPeriodItems`, and, for past views, `pastMonths`
+(`{month, items}` across retained data before filters), `selectedWeek`, and `pastWeeks`
+(`{start, end, items, flyers, stores}`). Week summaries follow search/store/category/location
+and comparison filters, independently of the selected week/month. Multiweek offers appear in
+several summaries, so week counts must not be summed as unique offers. `totalCurrentItems`
+always counts current items, including in a past view. Existing facets and pagination apply
+to the selected date range. No new source tables or ingestion snapshots are created.
 
 ## Project layout
 
@@ -111,7 +207,9 @@ app/item/[id]/page.tsx       item page (server-rendered)
 app/api/items/route.ts       JSON endpoint
 lib/db.ts                    read-only SQLite connection
 lib/query.ts                 filters, facets, sorting, item lookup, similar products
-lib/prefs.ts, lib/cache.ts   remembered filters and cached results (browser)
+lib/prefs.ts                 database-backed remembered filters
+lib/user-data/              profile contracts, SQLite API storage and client state
+lib/cache.ts                disposable browsing caches (browser)
 lib/categories.ts            category labels and vocabulary
 components/FlyerBrowser.tsx  filters, state in the URL, loading and restore logic
 components/FiltersPanel.tsx  sidebar / bottom sheet
@@ -212,13 +310,59 @@ Tests build isolated temporary SQLite fixtures; they never ingest live flyer dat
 
 Adapted from Statistics Canada, *Monthly average retail prices for selected products*, reference month shown with each comparison. This does not constitute an endorsement by Statistics Canada of this product. [Source table 18-10-0245-01](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810024501), [Statistics Canada Open Licence](https://www.statcan.gc.ca/en/terms-conditions/open-licence). Prices are normalized calculations; source values and flags remain in the source database. Flyer images remain third-party content loaded directly from the source's servers.
 
+## Search Statistics Canada prices
+
+Open **Price trends** in the navigation, or follow **Explore Statistics Canada
+price trends** from an item comparison. Search the imported monthly retail-price
+products by name or package size, press Enter or **Search**, then choose a series.
+This searches the existing StatCan price table; it does not search every StatCan
+dataset or download new data.
+
+Choose a **Geography** and **Trend year**, inspect months with the chart or keyboard,
+and expand **View all monthly values** for the table. Published package sizes are
+kept distinct; compatible mass series also support per kg/per lb display. The
+latest available average keeps its own reference month when you inspect an older
+year. Missing or unusable observations stay gaps, with source values and flags
+available in the monthly table. No other region is substituted. Whitehorse and
+Yellowknife are labelled city series, not territorial averages.
+
+Search, product, geography, year and result page are bookmarkable. **Clear search**
+keeps the selected product. Without an explicit geography, the saved reference
+province supplies the default when available, otherwise Canada. Explorer choices
+do not change flyer filters or personal comparison mappings. The source explorer
+can read `statscan.db` without a flyer or benchmark database. Missing source data
+links to Manage data; visiting this page never starts a refresh.
+
+Monthly averages include promotions and reflect changes in the mix of products
+sold. The chart gives historical context and is not an inflation index. Source
+quality flags are separate from flyer-match confidence. Release date, reference
+month, import time, source links and licence attribution remain available.
+
+New read-only, uncached endpoints:
+
+- `GET /api/statscan/products?q=apples&limit=25&offset=0`: product page, total,
+  retained geographies and source metadata. Search is limited to 100 characters;
+  the default page size is 25, maximum 100. Offset is bounded to one billion.
+- `GET /api/statscan/products/:id?geography=6`: selected product, exact geography,
+  complete retained history, latest usable observation and source metadata.
+  Omitting geography selects Canada. IDs are source member IDs, not province codes.
+  History preserves raw/canonical prices, reference month, flags, comparability
+  reasons, vector and coordinate. Invalid input returns 400, unknown members 404,
+  unavailable sources 503; an empty loaded source returns an empty catalog.
+
+Supporting panels throughout the app use the same **Show / Hide** treatment, with
+native keyboard disclosure behavior. Navigation links, selected filter controls,
+primary/secondary actions and destructive actions retain distinct roles. Existing
+automatic option saves, explicit price/name saves, confirmation previews and
+Watchlist Undo continue to work as before.
+
 ## Benchmark units and personal mappings
 
 Normalized prices now use the matched StatCan series' published basis: per kg for meat, or the actual reference package such as 454 g butter, 2 L milk, or a dozen eggs. Unlinked mass/volume prices display per kg/per L. Original flyer-stated prices and existing per-100 g/per-100 mL API fields remain unchanged; only display values are converted. Both the flyer and benchmark use the same basis, including dollar and percentage differences.
 
-On an item page, **Flyer price & market reference** puts the flyer price beside the dated Statistics Canada average and its monthly trend. Use **Change reference** to search the available series. A broader category match, such as split chicken breast to Chicken breasts, is approximate. If quantity is missing or ambiguous, enter the quantity covered by the stated offer price; mass, volume and counts cannot be mixed. The lookup shows conversion, reference month, geography, fallback, quality flags and freshness. Missing observations or incompatible quantities show “No comparable benchmark”.
+On an item page, **How this price compares** highlights the calculated dollar/percentage difference, with the flyer price beside the dated Statistics Canada average and visible monthly history. Use **Edit item → Comparison → Change reference** to search the available series. A broader category match, such as split chicken breast to Chicken breasts, is approximate. If quantity is missing or ambiguous, enter the quantity covered by the stated offer price; mass, volume and counts cannot be mixed. The lookup shows conversion, reference month, geography, fallback, quality flags and freshness. Missing observations or incompatible quantities show “No comparable benchmark”.
 
-Personal mappings are stored in localStorage in this browser and appear on item tiles when the source generation and geography are current. Choose “No comparable reference for this item” to remove the reference, or “Reset to suggested reference” in Edit item to clear your personal choice. They do not modify shared curated seeds, source databases, server filters or savings sorting. Changed item evidence invalidates a choice; after a new StatCan release, reopen the item and confirm against the refreshed prices. Browser storage must be available to save choices.
+Personal mappings are stored in your server database profile and appear on item tiles when the source generation and geography are current. Choose “No comparable reference for this item” to remove the reference, or “Reset to suggested reference” in Edit item to clear your personal choice. They do not modify shared curated seeds, source databases, server filters or savings sorting. Changed item evidence invalidates a choice; after a new StatCan release, reopen the item and confirm against the refreshed prices. The personal database and profile cookie must be available to save choices.
 
 `GET /api/items/:id/benchmark?product=<StatCan member ID>&postal=<postal code>` is a read-only lookup returning products, the selected series and an applicable provincial/national observation. `product=none` explicitly selects no benchmark. It remains available when automatic matching has no result; an unloaded StatCan dataset returns 503.
 
@@ -242,7 +386,7 @@ For weight-based series, **per kg / per lb** controls change the comparison card
 
 Weight and price conversions run in opposite directions. One pound is exactly 0.45359237 kg, so **$/kg = $/lb ÷ 0.45359237** and **$/lb = $/kg × 0.45359237**. Thus **$4.98/lb ≈ $10.98/kg**, and $10.98/kg rounds back to $4.98/lb. The number 2.20462 is the pounds-per-kilogram factor; it must be multiplied by the original per-pound price. Web calculations retain full precision until display. The ingest's legacy 453.592 g/lb factor is preserved for compatibility; its sub-part-per-million difference does not explain a $2.20/kg result.
 
-Under **Edit item → Quantity & pricing basis**, choose **Per lb, kg, or another unit** and set **Priced per** to **Pound (lb)** for a flyer quoting $4.98/lb. This uses a quantity of **1 lb**. When a reliable quantity is already stored, **Use the flyer’s size or rate** keeps it in both the editor and the comparison. Choose **For the whole package** when correcting the total weight or count covered by the stated price. Explicit package/per-unit choices are now saved, including a package quantity of 1. Entering 4.98 as the quantity in lb means $4.98 for 4.98 lb, which yields $2.20/kg. The flyer comparison card now shows the entered price and quantity alongside the calculated result. Save the corrected basis to update the device’s existing preference.
+Under **Edit item → Price & size**, choose **Per lb, kg, or another unit** and set **Priced per** to **Pound (lb)** for a flyer quoting $4.98/lb. This uses a quantity of **1 lb**. When a reliable quantity is already stored, **Use the flyer’s size or rate** keeps it in both the editor and the comparison. Choose **For the whole package** when correcting the total weight or count covered by the stated price. Explicit package/per-unit choices are now saved, including a package quantity of 1. Entering 4.98 as the quantity in lb means $4.98 for 4.98 lb, which yields $2.20/kg. The flyer comparison card now shows the entered price and quantity alongside the calculated result. Save the corrected basis to update the device’s existing preference.
 
 ## Deal watchlist
 
@@ -269,7 +413,7 @@ normalize to the benchmark unit.
 
 ## Everyday shopping improvements
 
-The browse header is compact, and monthly-average settings, comparison filters, price history,
+The browse header is compact, and monthly-average settings, comparison filters,
 conversion evidence and update administration are expandable. Product details have a labelled
 **Add to watchlist** button; cards retain the compact cart toggle with visible feedback. Assumed
 pricing units are explicitly marked as estimates and remain labelled after saving/reloading.
@@ -291,10 +435,18 @@ hidden until refreshed; browsing and administration still observe external data 
 ## Backend data flow and weekly history
 
 See [Backend pipeline, retrieval and weekly history](docs/DATA_PIPELINE.md) for
-storage ownership, ingestion transactions, API reads, browser cart persistence,
+storage ownership, ingestion transactions, API reads, database-backed personal persistence,
 and an additive weekly history proposal. Flyer storage currently retains old
 flyers by default but overwrites revisions; it is not a complete price history.
 The proposed history tables and cart identity migration are not implemented.
+
+Flipp sometimes republishes an edition with new flyer and item IDs. Browse,
+search suggestions and offer comparisons show one copy when the store, edition,
+dates, locations, product facts, page position and all offer terms agree. Changed
+terms or incomplete evidence stay separate. A shared correction takes priority
+when the effective values agree; conflicting corrections remain separate. Both
+source records and their item links stay available for saved watchlist entries.
+Manage data continues to count retained source records.
 
 Browse, Watchlist and Settings share one main navigation bar across all pages.
 The cart explicitly marks expired offers from older flyers, upcoming offers,
@@ -303,7 +455,7 @@ not contribute to estimated totals. A still-valid multiweek offer remains active
 
 ### Correct an item’s category and price options
 
-On an item page, open **Edit item** and choose a category.
+On an item page, open **Edit item → Category** and choose a category.
 Changes save automatically and apply to everyone; a confirmation appears after saving.
 Choose **Automatic** to restore the ingest suggestion. Manual labels appear in browsing,
 filters and the cart. Corrections are specific to the source item and flyer dates.
@@ -313,16 +465,16 @@ Shared editing uses the existing protected refresh access: run `npm run dev:loca
 for a remote server. In token mode, enter the editing token and press Enter or leave
 the token field to finish saving. Tokens are not persisted in browser storage.
 
-Under **Edit item → Quantity & pricing basis**, price mode, quantity and unit changes save automatically
+Under **Edit item → Price & size**, price mode, quantity and unit changes save automatically
 after a short pause. Reference relationship changes also autosave. These comparison
-preferences remain personal to this browser. Incomplete quantities are not saved;
+preferences remain personal to this browser’s database profile. Incomplete quantities are not saved;
 notifications distinguish saved changes from validation or storage errors.
 
 ## Deal watchlist and location workflow (November 2026)
 
-**Watchlist** replaces the cart interface at `/plan`. The same browser storage key
-and schema are retained: existing groups, quantities, completed items and generic
-needs reappear without migration. Old price-watch rules remain stored. Save or
+**Watchlist** replaces the cart interface at `/plan`. The existing data format and
+key are retained in the personal database: existing browser groups, quantities,
+completed items and generic needs are imported automatically once. Old price-watch rules remain stored. Save or
 unsave a flyer with its bookmark button; new saves go into the selected group.
 Create groups under **New group**, rename or reorder them under **Group settings**, and move items
 with the group selector on each row. Deleting a group moves its items into the first
@@ -438,19 +590,36 @@ applicable correction. Price-seed revisions participate in cache invalidation.
 
 ### One place to edit an item
 
-Use **Edit item** beside the watchlist action to open the single editing panel.
-It contains **Flyer price**, **Category**, **Quantity & pricing basis**, and
-**Market reference** (including province and product relationship). Shared price
-and category fields are clearly marked; quantity and comparison preferences are
-marked **On this device**. Price changes use **Save price**; category and personal
-comparison changes keep their existing automatic saving behavior and feedback.
-Source details, monthly price history and other-store offers remain read-only
-inspection sections. Open a watchlist product by its name to access the same editor.
+Use **Edit item** beside the watchlist action to edit inline. Three tabs keep each
+job focused: **Price & size**, **Comparison** (province, reference product and
+relationship), and **Category**. Shared corrections apply to this flyer listing
+for everyone; quantity and reference choices stay **On this device**. Price changes
+use **Save price**; other options save automatically with visible feedback.
+**Close** or Escape closes the panel and returns focus to its trigger.
+Arrow keys navigate the tabs. Editing preserves the Browse back destination.
+
+The calculated dollar/percentage difference leads the comparison. Monthly price
+history stays visible whenever a reference is available. Methodology, source
+evidence, original flyer links, descriptions and other-store offers remain expandable. Items
+without a reference show **Choose comparison**, which opens the relevant editor
+tab directly. Open a watchlist product by its name to access the same editor.
 
 ### Data overview and group settings
 
-**Settings → Manage data** shows saved item counts, database storage, comparison
-coverage and recent flyer, monthly-average and matching updates. Storage includes database files and write
+**Settings → Manage data** separates **Fetched data**, **Stored files**, and
+**Tools & source information**. Use
+the visible **Flyer fetch groups** and **Monthly-average import groups** to
+review individual or selected groups, or clear a source directly. A single confirmation covers the
+source records and their dependent comparisons. Each group uses the fetch/import
+ID recorded at ingestion and the comparisons' retained source provenance, even
+when matching finishes later. Group rows show retained records and dependent
+comparison counts; the confirmation includes archived copies. **Delete group →
+Delete entire group** removes the group together. Optional sections use explicit
+**Show / Hide** labels, with compact spacing and newest fetches first.
+**Calculated comparisons · advanced**
+keeps independent cache deletion available. Storage and comparison coverage have
+their own disclosure below the source sections. The overview shows saved item
+counts, database storage and recent updates. Storage includes database files and write
 journals, excluding images, raw downloads and logs. Update bars show offers
 processed per run, including repeated offers; they are not a price history or a
 storage growth chart. Source details and protected reference refresh actions are
@@ -469,14 +638,14 @@ the remaining offers and empty flyers that still belong to it, then choose
 preview shows what is actually left to remove. Offers saved by a newer update
 stay. A history-only update removes just its entry.
 
-**Saved comparison updates** shows product links, regional comparison records
+**Calculated comparisons · advanced → Saved comparison updates** shows product links, regional comparison records
 and archived products for each matching update, with the same Delete workflow.
 **Results by region** expands the comparison-status breakdown. Removing
-comparisons keeps source flyer prices, monthly averages and browser watchlists.
+comparisons keeps source flyer prices, monthly averages and personal watchlists.
 Use **Re-run matching** to rebuild deleted comparisons when needed.
 
 Dataset deletions require protected editing access and save a full database backup
-before removal. Removed flyer items may lose their product pages and verified
+before removal, including a matcher backup when a cascade changes it. Removed flyer items may lose their product pages and verified
 availability, but saved watchlist entries remain. Backups are retained under
 `PIPELINE_STATE_DIR/cleanup-backups` and use additional disk space. After deletion, database files are compacted and the flyer write journal is truncated so the displayed storage reflects reclaimed space.
 Each dataset also has **Clear all** with a preview covering records beyond the recent-update list.
@@ -493,11 +662,14 @@ deletion no longer shares the five-request refresh limit or counts preview and
 confirmation against the same small bucket.
 
 
-Use **Reclaim space** beside any of the three datasets in the storage breakdown
-to shrink files left by earlier deletions. This preserves all remaining records.
-Empty database files retain schema overhead. Recovery backups are stored separately
-and can be removed separately. If an open reader delays reclamation, Manage data
-reports it and you can retry after that reader finishes.
+Database space is reclaimed automatically after each successful deletion. There
+are no manual Reclaim space buttons. If an open reader delays flyer WAL cleanup,
+a detached worker retries automatically and Manage data displays the pending
+cleanup state. Cleanup status/attempts are recorded in
+`PIPELINE_STATE_DIR/storage-cleanup.json`; it does not change ingestion schedules.
+Empty database files retain schema overhead. Recovery backups remain separately
+listed and take additional space; deleting source data does not permanently
+remove its recovery copies.
 
 
 ### Monthly averages, backups and downloads
@@ -505,8 +677,10 @@ reports it and you can retry after that reader finishes.
 **Monthly averages** shows the observations still owned by each import and their
 month range. Historical processed counts can be larger because newer imports may
 have replaced observations. Delete one import, select several, or clear the full
-dataset. Newer observations survive selected-import deletion. Comparison caches
-become stale when their reference data changes. A later source refresh can restore
+dataset. Newer observations survive selected-import deletion. Dependent product links, regional comparison records, archived copies and empty
+comparison-update entries are removed automatically. Comparisons using newer
+retained observations stay stored; source-generation checks still suppress stale
+calculations until matching runs again. A later source refresh can restore
 removed observations, and **Re-run matching** rebuilds comparisons.
 
 **Recovery backups** and **Source downloads** show file counts, sizes and dates.
@@ -514,7 +688,7 @@ Each supports individual, selected and full removal with a preview and confirmat
 Deleting a dataset creates a recovery backup; deleting a backup or download is
 permanent and does not create another backup. Downloads can be removed without
 removing imported observations. Only recognized app-owned files are listed;
-curated seeds, logs and browser watchlists are separate. Empty database schemas
+curated seeds, logs and personal watchlists are separate. Empty database schemas
 still occupy some space, and retained backups have their own storage total.
 
 
@@ -526,3 +700,38 @@ queued/running updates, **Update applied**, updates with errors and failures.
 The main **Browse** navigation retains the saved location and filters; the extra
 **Browse this location** link is removed. Unavailable controls show the server's
 setup reason. Restart the development server after updating the launcher script.
+
+
+### Cascading source deletion
+
+The protected cleanup worker includes both source and comparison evidence in one
+preview fingerprint. It acquires the source writer lock before the matcher lock,
+rejects stale previews, and preserves offers/observations owned by newer updates.
+Flyer dependencies use stable source flyer/item identities and match keys rather
+than treating a reused SQLite row ID as the same offer. Monthly dependencies use
+product, geography and reference month; removing the last observation for a product
+also removes its links. An affected item's entire cached comparison set is removed,
+including its regional copies. Empty affected build entries are hidden with removal
+markers so earlier calculations cannot become current accidentally.
+
+Each dataset retains its existing writer. Derived deletions publish before source
+removal; this is ordered publication across separate databases, not a distributed
+transaction. If source removal then fails, source facts remain and some rebuildable
+comparisons may already be gone. Review again and use Re-run matching if needed.
+No source deletion can leave newly dangling live comparisons. Browser watchlists,
+personal choices, curated seeds, downloaded archives and recovery copies remain
+independently managed.
+
+
+### Paged data history
+
+Manage data displays three entries per page in flyer groups, monthly imports,
+comparison updates, backups and downloads. Previous/Next controls show the item
+range and page count. Complete retained update history is available, including
+groups older than the eight-entry summary. Selection applies to the visible page
+and clears when changing pages; Clear all still covers the entire source. Deleting
+the final entry on a page returns to the last available page. File lists start
+collapsed under Browse files, with file counts and Delete all still visible.
+The status API adds `overview.history` (`flyers`, `statscan`, `matcher`) while
+keeping the legacy update arrays limited to eight entries. Pagination renders
+these metadata arrays locally; source/database records remain server-owned.

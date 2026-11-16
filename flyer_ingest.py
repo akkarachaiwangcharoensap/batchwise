@@ -1019,7 +1019,7 @@ def cleanup_data(
             conn.rollback()
             conn.close()
 
-def remove_updates(db_path: str, backup_dir: Path, run_ids: list[int], expected: str | None = None) -> dict:
+def remove_updates(db_path: str, backup_dir: Path, run_ids: list[int], expected: str | None = None, *, cascade=None) -> dict:
     """Remove remaining source data belonging to one fetch run, preserving newer upserts."""
     from grocery_pipeline.common.db import cleanup_backup, digest, compact_live, database_bytes
 
@@ -1077,12 +1077,17 @@ def remove_updates(db_path: str, backup_dir: Path, run_ids: list[int], expected:
             }
             if len(run_ids) == 1:
                 result["target"] = result["targets"][0]
+            if cascade:
+                result = cascade(conn, result)
+                fingerprint = result["fingerprint"]
             if expected is None:
                 return result
             if expected != fingerprint:
                 raise ValueError("Data changed since the preview. Review this update again.")
             before = database_bytes(Path(db_path).resolve())
             cleanup_backup(Path(db_path).resolve(), backup_dir, "flyers")
+            if cascade:
+                cascade(conn, result, apply=True)
             affected = {row["flyer_id"] for row in items}
             conn.execute(f"DELETE FROM items WHERE last_seen_run_id IN ({marks})", run_ids)
             for flyer in flyers:
@@ -1123,7 +1128,7 @@ def compact_flyer_storage(db_path: str) -> dict:
             conn.close()
 
 
-def clear_flyer_data(db_path: str, backup_dir: Path, expected: str | None = None) -> dict:
+def clear_flyer_data(db_path: str, backup_dir: Path, expected: str | None = None, *, cascade=None) -> dict:
     """Clear imported flyer data while retaining the schema and curated seeds."""
     from grocery_pipeline.common.db import cleanup_backup, compact_live, database_bytes, dataset_fingerprint
 
@@ -1158,12 +1163,17 @@ def clear_flyer_data(db_path: str, backup_dir: Path, expected: str | None = None
                 "archived": 0,
                 "historyOnly": not counts["items"] and not counts["flyers"],
             }
+            if cascade:
+                result = cascade(conn, result)
+                fingerprint = result["fingerprint"]
             if expected is None:
                 return result
             if fingerprint != expected:
                 raise ValueError("Flyer data changed. Review again.")
             before = database_bytes(Path(db_path).resolve())
             cleanup_backup(Path(db_path).resolve(), backup_dir, "flyers")
+            if cascade:
+                cascade(conn, result, apply=True)
             for table in tables:
                 conn.execute(f"DELETE FROM {table}")
             conn.commit()

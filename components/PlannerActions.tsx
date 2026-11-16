@@ -76,7 +76,7 @@ export default function PlannerActions({
               ? added
                 ? "Removed from watchlist."
                 : `Saved to ${state.lists.find((l) => l.id === state.activeList)!.name}.`
-              : "Could not save your watchlist. Check browser storage.",
+              : "Could not save your watchlist. Check the saved-data status.",
           );
         }}
       >
@@ -103,7 +103,7 @@ export default function PlannerActions({
             setMessage(
               ok
                 ? `Saved to ${group.name}.`
-                : "Could not save. Check browser storage or group capacity.",
+                : "Could not save. Check the saved-data status or group capacity.",
             );
           }}
         >

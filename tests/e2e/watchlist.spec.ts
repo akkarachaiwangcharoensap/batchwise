@@ -1,3 +1,4 @@
+import { savedPlan, editSavedPlan } from "./personal-data";
 import { openItemEditor } from "./item-editor";
 import { test, expect } from "@playwright/test";
 for (const width of [390, 1280]) {
@@ -111,22 +112,17 @@ test("new flyer match keeps original snapshot; ambiguous products need manual se
   await page
     .getByRole("button", { name: "Add Apples 1 kg to watchlist", exact: true })
     .click();
-  await page.evaluate(() => {
-    const key = "flyer:shopping-plan:v1",
-      p = JSON.parse(localStorage.getItem(key)!);
-    Object.assign(p.lists[0].entries[0].deal, {
+  await editSavedPlan(page, (p) => {
+    Object.assign(p.lists[0].entries[0].deal!, {
       brand: "Orchard",
       storage: "fresh",
       calc_basis: "package size '1 kg'",
       valid_to: "2020-01-01",
     });
-    localStorage.setItem(key, JSON.stringify(p));
   });
   let ambiguous = false;
   await page.route("**/api/planner", async (r) => {
-    const p = await page.evaluate(() =>
-      JSON.parse(localStorage.getItem("flyer:shopping-plan:v1")!),
-    );
+    const p = await savedPlan(page);
     const e = p.lists[0].entries[0];
     const candidate = {
       ...e.deal,
@@ -148,25 +144,13 @@ test("new flyer match keeps original snapshot; ambiguous products need manual se
   await expect(page.locator(".watch-status")).toContainText(
     "Matching product · new flyer",
   );
-  expect(
-    await page.evaluate(
-      () =>
-        JSON.parse(localStorage.getItem("flyer:shopping-plan:v1")!).lists[0]
-          .entries[0].deal.item_id,
-    ),
-  ).toBe(2);
+  expect((await savedPlan(page)).lists[0].entries[0].deal!.item_id).toBe(2);
   ambiguous = true;
   await page.getByRole("button", { name: "Check prices", exact: true }).click();
   await expect(page.locator(".watch-status")).toContainText("Expired deal");
   await page.getByText("Compare other offers", { exact: true }).click();
   await page.getByRole("button", { name: "Use this deal" }).click();
-  expect(
-    await page.evaluate(
-      () =>
-        JSON.parse(localStorage.getItem("flyer:shopping-plan:v1")!).lists[0]
-          .entries[0].deal.item_id,
-    ),
-  ).toBe(999);
+  expect((await savedPlan(page)).lists[0].entries[0].deal!.item_id).toBe(999);
 });
 
 test("Browse saves directly into a chosen group and confirms the destination", async ({
@@ -208,7 +192,7 @@ test("watchlist uses current edited flyer facts and saved price details, includi
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
   await expect(
-    panel.getByText("Reference saved on this device.", { exact: true }),
+    panel.getByText("Reference updated.", { exact: true }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Add Apples 1 kg to watchlist", exact: true })

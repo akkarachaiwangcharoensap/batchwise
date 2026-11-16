@@ -7,12 +7,24 @@ for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/welcome");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Plan your next grocery shop.",
+      "Find offers. Plan your grocery shop.",
     );
-    await expect(page.locator(".welcome-steps > li")).toHaveCount(4);
+    await expect(page.locator(".welcome-steps > li")).toHaveCount(3);
+    await expect(page.locator(".welcome-features > li")).toHaveCount(6);
+    for (const title of [
+      "Find current offers",
+      "Revisit past weeks",
+      "Compare prices",
+      "Keep a grocery watchlist",
+      "Adjust item details",
+      "Keep your data up to date",
+    ])
+      await expect(
+        page.getByRole("heading", { name: title, exact: true }),
+      ).toBeVisible();
     await page.getByText("Where is my list saved?", { exact: true }).click();
     await expect(page.locator(".welcome-notes")).toContainText(
-      "They do not sync between devices",
+      "Profiles do not sync between devices",
     );
     expect(
       await page.evaluate(
@@ -26,16 +38,32 @@ for (const width of [320, 390, 1280]) {
     });
     await page
       .getByRole("main")
-      .getByRole("link", { name: "Browse flyers", exact: true })
+      .getByRole("link", { name: "Browse current flyers", exact: true })
       .first()
       .click();
-    await expect(page).toHaveURL(/\/(\?.*)?$/);
+    await expect(page).toHaveURL(/period=current/);
     await expect(page.locator(".tile").first()).toBeVisible();
     await page.getByRole("link", { name: "Flyers home", exact: true }).click();
     await expect(page).toHaveURL(/\/welcome$/);
     await page
       .getByRole("main")
-      .getByRole("link", { name: "Open watchlist", exact: true })
+      .getByRole("link", { name: "View previous flyers", exact: true })
+      .click();
+    await expect(page).toHaveURL(/period=past/);
+    await expect(
+      page.getByRole("heading", {
+        name: "Flyer history",
+        exact: true,
+        level: 1,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Browse by week", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Flyers home", exact: true }).click();
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: /Open watchlist/ })
       .first()
       .click();
     await expect(page).toHaveURL(/\/plan$/);

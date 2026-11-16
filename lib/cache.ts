@@ -3,7 +3,7 @@ import type { ItemsResponse } from "./types";
 // Small stale-while-revalidate cache for API responses. Going back from an item page shows
 // the list instantly (and restores your scroll position) while fresh data loads behind it.
 
-const PREFIX = "flyer:resp:v2:";
+const PREFIX = "flyer:resp:v3:";
 const INDEX = "flyer:resp:index";
 const MAX_ENTRIES = 8;
 const MAX_AGE_MS = 30 * 60_000;

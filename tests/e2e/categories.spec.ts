@@ -15,7 +15,7 @@ test("shared category changes persist, filter correctly and reach an independent
   fixture.prepare("UPDATE items SET category='uncategorized' WHERE id=2").run();
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto("/item/2");
-  await openItemEditor(page);
+  await openItemEditor(page, "Category");
   await expect(page.locator(".detail__info .tags")).toContainText(
     "Uncategorized",
   );
@@ -49,7 +49,7 @@ test("shared category changes persist, filter correctly and reach an independent
     await expect(other.locator(".detail__info .tags")).toContainText(
       "Bakery (manual)",
     );
-    await openItemEditor(other);
+    await openItemEditor(other, "Category");
     await expect(
       other
         .locator(".category-editor__form")
@@ -69,7 +69,7 @@ test("shared category changes persist, filter correctly and reach an independent
       "Bakery (manual)",
     );
     await page.reload();
-    await openItemEditor(page);
+    await openItemEditor(page, "Category");
     await expect(page.locator(".detail__info .tags")).toContainText(
       "Bakery (manual)",
     );
@@ -157,7 +157,7 @@ test("remote category editor requests a temporary token and retains failed edits
     }
   });
   await page.goto("/item/2");
-  await openItemEditor(page);
+  await openItemEditor(page, "Category");
   const form = page.locator(".category-editor__form");
   await form.getByLabel("Category", { exact: true }).selectOption("bakery");
   await form
@@ -178,7 +178,7 @@ test("remote category editor requests a temporary token and retains failed edits
   );
   expect(stored).not.toContain("edit-fixture-token");
   await page.reload();
-  await openItemEditor(page);
+  await openItemEditor(page, "Category");
   await expect(form.getByLabel("Editing token", { exact: true })).toHaveValue(
     "",
   );

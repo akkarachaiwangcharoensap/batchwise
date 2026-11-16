@@ -6,6 +6,19 @@ test("all core data and app-owned artifacts can be cleared through protected pre
   request,
 }) => {
   const root = "/tmp/flyer-web-e2e";
+  await request.get("/api/user-data");
+  expect(
+    (
+      await request.patch("/api/user-data", {
+        data: {
+          changes: [
+            { key: "flyer:filters:v1", value: "category=produce", version: 0 },
+          ],
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  const personal = await (await request.get("/api/user-data")).json();
   const post = async (selection: object) => {
     const response = await request.post("/api/datasets/cleanup", {
       data: { ...selection, fingerprint: null },
@@ -62,4 +75,5 @@ test("all core data and app-owned artifacts can be cleared through protected pre
   expect(status.overview.flyerItems).toBe(0);
   expect(status.overview.monthlyRecords).toBe(0);
   expect((await request.get("/api/items?limit=1")).status()).toBe(200);
+  expect(await (await request.get("/api/user-data")).json()).toEqual(personal);
 });

@@ -1,0 +1,49 @@
+import { parsePlan } from "../planner";
+import { referenceArea } from "../reference-geography";
+import { isUserKey, PLAN_KEY, FILTERS_KEY, PROVINCE_KEY } from "./contract";
+
+export function validateUserValue(
+  key: string,
+  value: unknown,
+): asserts value is string | null {
+  if (!isUserKey(key)) throw new Error("Unsupported personal data key.");
+  if (value === null) return;
+  if (typeof value !== "string" || value.length > 3_000_000)
+    throw new Error("Invalid personal data value.");
+  if (key === PLAN_KEY) {
+    parsePlan(value);
+  } else if (key === FILTERS_KEY) {
+    if (value.length > 16000) throw new Error("Saved filters are too large.");
+  } else if (key === PROVINCE_KEY) {
+    if (value !== "" && !referenceArea(value))
+      throw new Error("Invalid reference area.");
+  } else {
+    if (value.length > 250000)
+      throw new Error("Saved comparison is too large.");
+    const choice = JSON.parse(value);
+    if (
+      !choice ||
+      typeof choice !== "object" ||
+      typeof choice.productId !== "string" ||
+      choice.productId.length > 100 ||
+      !["exact", "approximate"].includes(choice.kind) ||
+      typeof choice.quantity !== "string" ||
+      choice.quantity.length > 100 ||
+      typeof choice.quantityUnit !== "string" ||
+      choice.quantityUnit.length > 100 ||
+      typeof choice.generation !== "string" ||
+      choice.generation.length > 1000 ||
+      (choice.pricingMode !== undefined &&
+        !["stored", "rate", "package"].includes(choice.pricingMode)) ||
+      (choice.assumed !== undefined && typeof choice.assumed !== "boolean") ||
+      !(
+        choice.benchmark === undefined ||
+        choice.benchmark === null ||
+        (choice.benchmark &&
+          typeof choice.benchmark === "object" &&
+          !Array.isArray(choice.benchmark))
+      )
+    )
+      throw new Error("Invalid saved comparison.");
+  }
+}

@@ -18,6 +18,12 @@ type Preview = {
   products?: number;
   geographies?: number;
   metadataRecords?: number;
+  dependencies?: {
+    items: number;
+    comparisons: number;
+    archived: number;
+    entries: number;
+  };
 };
 export default function DataRemoval({
   target,
@@ -70,7 +76,11 @@ export default function DataRemoval({
         (preview.archived ?? 0) +
         (preview.products ?? 0) +
         (preview.geographies ?? 0) +
-        (preview.metadataRecords ?? 0)
+        (preview.metadataRecords ?? 0) +
+        Object.values(preview.dependencies ?? {}).reduce(
+          (sum, count) => sum + count,
+          0,
+        )
     : 0;
   const needsToken = status?.refresh.mode === "token";
   async function request(remove: boolean) {
@@ -114,7 +124,7 @@ export default function DataRemoval({
         onRemoved(
           files
             ? `${body.removedFiles} files permanently deleted. Reclaimed ${storageSize(body.reclaimedBytes ?? 0)}.${body.fileWarning ? ` ${body.fileWarning}` : ""}`
-            : `${label} deleted. A backup was saved on the server.${storage}`,
+            : `${label} deleted${body.dependencies && Object.values(body.dependencies as Record<string, number>).some((n) => n > 0) ? " with dependent comparisons" : ""}. Recovery backups were saved.${storage}`,
         );
         window.dispatchEvent(new Event(DATA_CHANGED));
         await update();
@@ -132,7 +142,7 @@ export default function DataRemoval({
     <div className={`data-removal${open ? " is-open" : ""}`}>
       <button
         type="button"
-        className="link-btn data-delete"
+        className="link-btn action-danger data-delete"
         aria-label={`Delete ${label}`}
         aria-expanded={open}
         disabled={
@@ -154,8 +164,8 @@ export default function DataRemoval({
               : clearDataset
                 ? "Clear this entire dataset?"
                 : multiple
-                  ? "Delete selected updates?"
-                  : "Delete this update?"}
+                  ? "Delete selected groups?"
+                  : "Delete this data group?"}
           </h4>
           {needsToken && (
             <label className="cleanup-option">
@@ -226,6 +236,24 @@ export default function DataRemoval({
                   </>
                 )}
               </dl>
+              {preview.dependencies &&
+                Object.values(preview.dependencies).some((n) => n > 0) && (
+                  <div className="data-cascade-preview">
+                    <h4>Also deleted automatically</h4>
+                    <dl>
+                      <dt>Dependent product links</dt>
+                      <dd>{preview.dependencies.items.toLocaleString()}</dd>
+                      <dt>Regional comparison records</dt>
+                      <dd>
+                        {preview.dependencies.comparisons.toLocaleString()}
+                      </dd>
+                      <dt>Archived products</dt>
+                      <dd>{preview.dependencies.archived.toLocaleString()}</dd>
+                      <dt>Comparison update entries</dt>
+                      <dd>{preview.dependencies.entries.toLocaleString()}</dd>
+                    </dl>
+                  </div>
+                )}
               {files ? (
                 <p>
                   These files are permanently removed. There is no backup of
@@ -252,9 +280,9 @@ export default function DataRemoval({
                   ) : (
                     <p>
                       {dataset === "statscan"
-                        ? "Observations supplied by newer imports stay. Existing comparisons become stale and need rebuilding. A later source refresh may restore deleted observations."
+                        ? "Observations supplied by newer imports stay. Dependent comparisons and their empty update entries are removed in the same action. A later source refresh may restore deleted observations."
                         : dataset === "flyers"
-                          ? "Offers saved by newer updates stay. Your watchlist stays saved, but removed offers may lose their product page and verified availability."
+                          ? "Offers saved by newer updates stay. Dependent comparisons and their empty update entries are removed automatically. Your watchlist stays saved, but removed offers may lose their product page and verified availability."
                           : "Flyer prices, monthly averages and your watchlist stay. Deleted comparisons can be rebuilt with Re-run matching."}
                     </p>
                   )}
@@ -267,15 +295,15 @@ export default function DataRemoval({
                   )}
                   <p className="fineprint">
                     A backup is saved before deletion. Database files are
-                    compacted afterward. Recovery backups can be managed
-                    separately below.
+                    compacted automatically afterward. Recovery backups take
+                    additional space and can be managed separately below.
                   </p>
                 </>
               )}
               {remaining > 0 ? (
                 <button
                   type="button"
-                  className="btn cleanup-remove"
+                  className="btn btn--danger cleanup-remove"
                   disabled={busy || running}
                   onClick={() => void request(true)}
                 >
@@ -284,8 +312,8 @@ export default function DataRemoval({
                     : clearDataset
                       ? "Clear all data in this dataset"
                       : multiple
-                        ? "Delete selected updates and data"
-                        : "Delete update and data"}
+                        ? "Delete selected groups"
+                        : "Delete entire group"}
                 </button>
               ) : (
                 <p>Nothing remains to delete.</p>

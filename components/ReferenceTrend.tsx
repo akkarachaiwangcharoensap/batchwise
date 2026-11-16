@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import DisclosureTitle from "@/components/DisclosureTitle";
+
+import { useId, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -23,30 +25,48 @@ export default function ReferenceTrend({
   history,
   basis,
   flyerPrice,
+  year: controlledYear,
+  onYearChange,
+  publishedThrough,
 }: {
   history: TrendObservation[];
   basis: PriceBasis;
   flyerPrice: number | null;
+  year?: number | null;
+  onYearChange?: (year: number) => void;
+  publishedThrough?: string | null;
 }) {
+  const helpId = useId();
   const years = trendYears(history);
   const [chosenYear, setYear] = useState<number | null>(null);
+  const requestedYear = controlledYear ?? chosenYear;
   const year =
-    chosenYear != null && years.includes(chosenYear) ? chosenYear : years[0];
+    requestedYear != null && years.includes(requestedYear)
+      ? requestedYear
+      : years[0];
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   if (year == null)
     return (
       <div className="trend-empty">
-        <h3>Monthly price trend</h3>
+        <h3>Monthly price history</h3>
         <p>
           No monthly reference data is available for this series and region.
         </p>
       </div>
     );
-  const points = calendarYear(history, year);
+  const points = calendarYear(history, year, publishedThrough);
+  const hasSourceValues = history.some((p) => "sourceValue" in p);
   const values = points.flatMap((p) => (p.value == null ? [] : [p.value]));
+  const lastObservedIndex = points.reduce(
+    (last, point, index) =>
+      history.some((observation) => observation.month === point.month)
+        ? index
+        : last,
+    0,
+  );
   const latestIndex = points.reduce(
     (last, p, index) => (p.value != null ? index : last),
-    0,
+    lastObservedIndex,
   );
   const active = selectedMonth ?? latestIndex;
   const current = points[active];
@@ -82,7 +102,7 @@ export default function ReferenceTrend({
     <div className="reference-trend">
       <div className="trend-heading">
         <div>
-          <h3>Monthly price trend</h3>
+          <h3>Monthly price history</h3>
           <p>
             January–December {year} · {values.length} published month
             {values.length === 1 ? "" : "s"}
@@ -96,6 +116,7 @@ export default function ReferenceTrend({
             value={year}
             onChange={(e) => {
               setYear(Number(e.target.value));
+              onYearChange?.(Number(e.target.value));
               setSelectedMonth(null);
             }}
           >
@@ -105,7 +126,7 @@ export default function ReferenceTrend({
           </select>
         </label>
       </div>
-      <p id="trend-help" className="fineprint">
+      <p id={helpId} className="fineprint">
         Hover or tap the chart to see a price. Use ← →, Home or End when the
         chart is focused. Gaps mean data is unavailable.
       </p>
@@ -113,7 +134,7 @@ export default function ReferenceTrend({
         className="interactive-trend"
         role="group"
         aria-label="Interactive monthly price chart"
-        aria-describedby="trend-help"
+        aria-describedby={helpId}
         tabIndex={0}
         onKeyDown={(e) => {
           let next: number;
@@ -133,7 +154,7 @@ export default function ReferenceTrend({
               margin={{ top: 16, right: 16, bottom: 8, left: 0 }}
               accessibilityLayer={false}
               role="img"
-              aria-label={`Statistics Canada monthly average trend for ${year}; this flyer's price is a dashed reference line.`}
+              aria-label={`Statistics Canada monthly average trend for ${year}${flyerPrice == null ? "." : "; this flyer's price is a dashed reference line."}`}
               onMouseMove={inspect}
               onClick={inspect}
               onTouchStart={inspect}
@@ -279,13 +300,16 @@ export default function ReferenceTrend({
         <span>{basis.label}</span>
       </p>
       <details className="quiet-details">
-        <summary>View all monthly values for {year}</summary>
+        <summary className="disclosure-trigger">
+          <DisclosureTitle>View all monthly values for {year}</DisclosureTitle>
+        </summary>
         <table>
           <thead>
             <tr>
               <th>Reference month</th>
               <th>StatCan average</th>
               <th>Quality flag</th>
+              {hasSourceValues && <th>Source value (published basis)</th>}
             </tr>
           </thead>
           <tbody>
@@ -298,6 +322,13 @@ export default function ReferenceTrend({
                     : displayedPrice(p.value, basis)}
                 </td>
                 <td>{p.flags || "None"}</td>
+                {hasSourceValues && (
+                  <td>
+                    {p.sourceValue == null
+                      ? "Not published"
+                      : `$${p.sourceValue.toFixed(2)}`}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

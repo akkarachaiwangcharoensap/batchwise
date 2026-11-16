@@ -59,6 +59,12 @@ export function NavigationBar({
           </Link>
           <PlannerLink active={pathname === "/plan"} />
           <Link
+            href="/trends"
+            aria-current={pathname === "/trends" ? "page" : undefined}
+          >
+            Price trends
+          </Link>
+          <Link
             href={`/settings?from=${encodeURIComponent(browseTo)}`}
             aria-current={
               ["/settings", "/data"].includes(pathname) ? "page" : undefined
@@ -79,6 +85,19 @@ export default function SiteNavigation() {
   const query = params.toString();
   const from = params.get("from");
   const [savedBrowse, setSavedBrowse] = useState("/");
+  useEffect(() => {
+    const nav = document.querySelector(".site-nav");
+    if (!nav) return;
+    const updateHeight = () =>
+      document.documentElement.style.setProperty(
+        "--site-nav-height",
+        `${nav.getBoundingClientRect().height}px`,
+      );
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, []);
   const browseTo =
     pathname === "/"
       ? query

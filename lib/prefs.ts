@@ -1,13 +1,14 @@
-// Remembers the filters a person chose, so the page opens the way they left it.
-//  - Filters live in localStorage (kept between visits).
-//  - The search text lives in sessionStorage only: it follows you around this browsing
-//    session but isn't resurrected days later, when it would look like a mystery filter.
-// The URL stays the source of truth; this only restores it when the page opens bare.
+// URL values win. Durable preferences use the hydrated database profile.
+// Search text and navigation caches remain scoped to this browser session.
+import { readUserValue, writeUserValue } from "./user-data/client";
+import { FILTERS_KEY } from "./user-data/contract";
 
-const FILTERS_KEY = "flyer:filters:v1";
 const QUERY_KEY = "flyer:q:v1";
 
 export const FILTER_PARAMS = [
+  "period",
+  "month",
+  "week",
   "category",
   "storage",
   "merchant",
@@ -33,17 +34,17 @@ function safe<T>(fn: () => T, fallback: T): T {
 
 /** The saved query string, or null if nothing was ever saved (an empty string means "defaults"). */
 export function loadPrefs(): string | null {
-  const saved = safe(() => localStorage.getItem(FILTERS_KEY), null);
+  const saved = safe(() => readUserValue(FILTERS_KEY), null);
   if (saved === null) {
     const province = safe(
-      () => localStorage.getItem("flyer:reference-province:v1"),
+      () => readUserValue("flyer:reference-province:v1"),
       null,
     );
     return province ? new URLSearchParams({ province }).toString() : null;
   }
   const params = new URLSearchParams(saved);
   const referenceProvince = safe(
-    () => localStorage.getItem("flyer:reference-province:v1"),
+    () => readUserValue("flyer:reference-province:v1"),
     null,
   );
   if (referenceProvince && !params.has("province"))
@@ -61,7 +62,7 @@ export function savePrefs(queryString: string): void {
   params.delete("q");
   params.delete("limit");
   params.delete("offset");
-  safe(() => localStorage.setItem(FILTERS_KEY, params.toString()), undefined);
+  safe(() => writeUserValue(FILTERS_KEY, params.toString()), undefined);
   safe(
     () =>
       q
@@ -73,5 +74,5 @@ export function savePrefs(queryString: string): void {
 
 export function clearPrefs(): void {
   savePrefs("");
-  safe(() => localStorage.removeItem("flyer:reference-province:v1"), undefined);
+  safe(() => writeUserValue("flyer:reference-province:v1", null), undefined);
 }

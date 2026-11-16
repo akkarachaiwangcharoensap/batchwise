@@ -1,6 +1,8 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import { flyerDay } from "./flyer-history";
+import { offerPayload } from "./offer-duplicates";
 import {
   refreshPriceSeeds,
   manualPrice,
@@ -38,6 +40,7 @@ function identity(file: string): string {
   }
 }
 const g = globalThis as unknown as {
+  __statscanDb?: { identity: string; db: Database.Database };
   __sourceDb?: {
     identity: string;
     db: Database.Database;
@@ -45,14 +48,54 @@ const g = globalThis as unknown as {
   };
 };
 
+/** Source exploration does not require flyers or a matcher snapshot. */
+export function getStatscanDb(): Database.Database {
+  const file = datasetPath("statscan");
+  const key = identity(file);
+  if (g.__statscanDb?.identity === key) return g.__statscanDb.db;
+  g.__statscanDb?.db.close();
+  g.__statscanDb = undefined;
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(/*turbopackIgnore: true*/ file, {
+      readonly: true,
+      fileMustExist: true,
+    });
+    db.pragma("busy_timeout = 5000");
+    db.pragma("query_only = ON");
+    // Validate the contract without initializing or migrating a source database.
+    db.prepare(
+      "SELECT product_id,display_name,original_label,canonical_unit,unit_quantity,source_unit,category,member_notes FROM products LIMIT 0",
+    ).all();
+    db.prepare(
+      "SELECT geography_id,original_label,kind,province_code FROM geographies LIMIT 0",
+    ).all();
+    db.prepare(
+      "SELECT product_id,geography_id,ref_month,value,canonical_price,status,symbol,terminated,comparable,reason,vector,coordinate FROM prices LIMIT 0",
+    ).all();
+    db.prepare(
+      "SELECT generation_id,release_date,finished_at FROM ingest_runs LIMIT 0",
+    ).all();
+    g.__statscanDb = { identity: key, db };
+    return db;
+  } catch {
+    db?.close();
+    throw new DbUnavailable(
+      "Statistics Canada data is unavailable.",
+      "Open Manage data to load or update the monthly averages.",
+    );
+  }
+}
+
 /** All sources are read-only. Reopen attachments together when any file is replaced. */
 export function getDb(): Database.Database {
   refreshCategorySeeds();
   refreshPriceSeeds();
   const file = dbPath();
-  const key = [file, datasetPath("statscan"), datasetPath("benchmark")]
-    .map(identity)
-    .join("|");
+  const key =
+    [file, datasetPath("statscan"), datasetPath("benchmark")]
+      .map(identity)
+      .join("|") + "|weekly-calendar-v2|offer-copies-v1";
   if (g.__sourceDb?.identity === key) return g.__sourceDb.db;
   g.__sourceDb?.db.close();
   g.__sourceDb = undefined;
@@ -66,6 +109,8 @@ export function getDb(): Database.Database {
     fileMustExist: true,
   });
   db.pragma("busy_timeout = 5000");
+  db.function("flyer_day", { deterministic: true }, flyerDay);
+  db.function("offer_payload", { deterministic: true }, offerPayload);
   db.function("manual_category", manualCategory);
   db.function("manual_price", manualPrice);
   db.function("corrected_benchmark", correctedBenchmark);

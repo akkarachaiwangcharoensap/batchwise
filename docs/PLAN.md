@@ -1,5 +1,11 @@
 # Statistics Canada benchmark: findings and implementation plan
 
+**Current follow-up, November 14, 2026:** standalone Statistics Canada search,
+price history and consistent user actions are authorized and implemented locally in
+[section 20](#20-statistics-canada-search-price-history-and-consistent-actions--november-14-2026).
+Delivery, measured checks and limits appear at the end of that section. The
+implementation described immediately below is the earlier benchmark feature.
+
 Investigated and implemented 2026-11-06 (America/Toronto). The user authorized implementation after the Phases 1–2 checkpoint. The feature is implemented locally and verified; original findings and proposed design below remain as the historical baseline. Final results and explicit design adjustments appear in section 5. The supplied instructions are preserved in [BENCHMARK_GUIDELINES.md](BENCHMARK_GUIDELINES.md).
 
 ## 1. Findings
@@ -1023,3 +1029,821 @@ server-disabled feedback, mobile navigation and retained Browse state. Browser
 server needed sandbox escalation for loopback binding. No live ingest or source
 data changes were performed. This is a focused flyer/settings correction, not a
 new benchmark implementation phase.
+
+
+### Item detail simplification — November 12, 2026 (authorized)
+
+Checkpoint: the benchmark pipeline and Phases 1–2 are already delivered. This
+request authorizes a local presentation/editor revision. Inspection found the
+monthly chart collapsed and the Edit item anchor revealing all correction fields
+ahead of the comparison. Keep calculations, protected correction endpoints,
+reference preferences and source ownership intact. Lead with the calculated
+dollar/percentage difference, retain basis/month/geography/confidence and cautions,
+show monthly history directly, and collapse source/methodology details. Use an
+inline task-based editor (Price & size, Comparison, Category) with keyboard
+navigation, explicit close/focus return, existing price-save behavior and visible
+autosave feedback. Verify editing persistence, chart interactions, responsive
+layout, navigation, types and production compilation using isolated fixtures.
+
+Delivered the local detail revision: a prominent calculated dollar/percentage
+difference, quieter same-unit price cards, always-visible monthly history, and
+collapsed methodology/source evidence. Smaller mobile imagery, validity beside
+the price and expandable original-flyer links shorten the product overview. The
+inline editor has three keyboard-operable tabs, contextual shared/device scope,
+explicit price saving, automatic option feedback, Close/Escape and focus return.
+Opening/closing it replaces the URL fragment rather than adding a history entry,
+so Browse remains the Back destination. Unlinked items offer Choose comparison
+directly; no numeric comparison is fabricated. Existing calculations, endpoints,
+source DBs, preferences and ingestion remain unchanged.
+
+Verification: **42/42 Node tests and 35/35 focused browser tests passed**. After
+the final presentation-only spacing/source-link pass, all seven detail/price
+browser checks passed again. Coverage includes shared price/category edits,
+quantity/reference persistence, invalid input/storage failure, chart
+hover/touch/keyboard/year/units, browse/back state, contextual editor opening,
+focus return and transient tokens. Type checking, changed-file formatting,
+whitespace checks and isolated production webpack build pass. The initial browser
+run found obsolete heading assertions, an ambiguous category selector and a test
+that interacted before an item navigation completed; these checks were corrected
+before the passing suite. Reviewed fixture savings/history layouts at 390/1280 px
+and actual item 98840 at 320/390/1280 px, with no page/tab overflow or browser
+exceptions. That carrots-or-onions offer has no automatic reference in a fresh
+browser; user-selected device references remain supported. No live correction,
+source write, ingestion, schedule change, commit or deployment was performed.
+
+### Previous flyer browsing — November 12, 2026 (authorized)
+
+Checkpoint: read-only inspection found 6,341 expired items among 14,147 retained
+items, all ending in November 2026 in this checkout. Browse currently applies a
+current-validity predicate before all filters/facets; item pages already read
+expired rows and show an inactive-price notice. This is an additive browsing
+revision, not a new benchmark pipeline phase. Add Current flyers / Previous
+flyers controls, an expiry-month selector and newest-flyer sorting. Reuse search,
+store/category/location filters, pagination, cache, URL preferences and detail
+back navigation. Mark past prices and their dates explicitly. Add bounded,
+validated period/month parameters; preserve totalCurrentItems semantics and
+existing defaults. Read retained source rows without snapshots, migrations,
+ingestion or source writes. Verify date boundaries, facets, pagination, default
+current behavior, persistence and mobile/desktop archive→detail→back flows with
+isolated fixtures. Existing uncommitted UI changes and the user's price seed are
+preserved.
+
+Delivered Previous flyers next to Current flyers on Browse, with a saved-expiry
+month selector, newest-flyer default order, existing search/store/category/location
+filters, persistent shareable choices and pagination. Cards and search suggestions
+mark past prices and include an expiry date/year. Empty states distinguish missing
+retained history from restrictive filters. Reset filters keeps the selected
+period; switching to current clears the archive month. During period changes,
+old results are replaced by skeletons until correctly scoped data arrives, so
+current offers cannot be temporarily labelled expired. Detail pages retain their
+inactive-price notice and Back restores the archive URL and loaded count.
+
+API additions: period=past, month=YYYY-MM (stored UTC expiry month), sort=recent,
+and additive meta.period, totalPeriodItems and pastMonths. Existing
+meta.totalCurrentItems keeps its original meaning. Source writes, ingest,
+retention, schemas, schedules and user price corrections were not changed. This
+is access to retained rows, not a new historical snapshot store.
+
+Validation: **46/46 Node tests pass**, including separate temporary fixtures for
+archive dates, item-over-flyer precedence, upcoming/unknown-date exclusion rules,
+month validation, filtered facets, pagination beyond 200, retained current counts,
+read-only access and preference migration. The first focused browser run passed
+26/27; its new mobile archive test expected an exact Filters name despite the
+existing active-filter badge. Corrected that selector and both new 390/1280 px
+archive flows pass. All 27 distinct browser flows have therefore passed across
+the two runs. Existing search, chart and browse/back checks passed in the first
+run. Typecheck, changed-file Prettier, whitespace checks and isolated production
+webpack build pass. One typecheck attempted while Next recreated generated test
+types failed on missing temporary files; rerunning after initialization passed.
+Live read-only inspection at 390/1280 px found 5,750 past grocery offers (6,341
+before grocery filtering), a November 2026 selector, working detail/back, no
+horizontal overflow and no browser exceptions. Reviewed both screenshots. No
+live ingestion, data deletion, source correction, commit or deployment was run.
+
+### Weekly archive navigation — November 12, 2026 (authorized)
+
+Checkpoint: most retained expired flyer rows belong to Thursday-starting flyers
+(23 flyers from November 5), with Wednesday/Friday starts and multiweek flyers
+also present. Fetch runs repeat within one week and are not historical snapshots.
+Use Thursday–Wednesday shopping weeks, in America/Toronto (Eastern time), based
+on effective item validity with flyer-date fallback. Include retained expired
+offers in every week they overlap; do not assign a four-week flyer only to its
+start week or call repeated fetches separate weekly datasets. Unknown start dates
+use the known end date for grouping. Expose week ranges, distinct flyer/store
+counts and offer counts, with a directly linked weekly index, week selector and
+newer/older navigation. Keep the index bounded visually and preserve filtered
+search, pagination, preferences and item/back navigation. Preserve the existing
+month contract as a secondary option; choosing a week clears month and vice
+versa. Date grouping needs explicit Eastern-time conversion because source UTC
+end timestamps fall on the following UTC day. Add only read-only query helpers
+and additive week metadata/parameters. No source migration, snapshot retention,
+ingestion or schedule changes. Verify overlap, DST/year boundaries, counts,
+filtering and mobile/desktop weekly navigation with offline fixtures.
+
+Delivered a Saved flyer weeks index with date ranges and filtered offer, distinct
+flyer and distinct store counts. Week rows are real shareable links. A week
+selector and Newer/Older controls skip weeks without matching retained data;
+selecting a week collapses the index, while View all saved weeks reopens it.
+The index initially lists eight rows with Show more, and its visible height is
+bounded. Month filtering remains under Other date options. Week and month
+selections clear each other, while filter reset keeps the selected week. URLs,
+preferences, cache keys, incremental pagination and item/back behavior are
+preserved. Current browsing does not compute weekly summaries.
+
+Effective UTC timestamps convert to Eastern calendar dates using a deterministic
+read-only SQLite helper; the same date fields drive both overlap filtering and
+weekly summaries. Grouped date windows share the materialized source query with
+facets and pagination, avoiding per-offer requests or source writes. Internal
+calendar columns are excluded from API items. Connection identity includes the
+new helper revision so the existing development server safely reopens an older
+cached read-only connection without requiring a manual restart.
+
+Verification: **49/49 Node tests pass**, including DST, Wednesday-night UTC expiry,
+Thursday keys, invalid dates, year boundaries, unknown starts, overlap, distinct
+counts, filtered summaries, month precedence, pagination and saved week URLs.
+The first browser run passed 27/29 and exposed an exact week-label selector issue;
+added an explicit accessible label and reran all four archive flows successfully.
+Visual inspection then found mobile controls squeezing the date selector; stacked
+mobile controls and added geometry assertions. All four archive flows passed
+again, including weekly links, adjacent weeks, reload, month compatibility,
+search/store filters and detail/back at 390/1280 px. Thus all 29 distinct focused
+browser checks have passed across the runs. Production webpack build/TypeScript,
+changed-file formatting and whitespace checks pass. Live read-only checks at
+320/390/1280 px show no overflow or browser exceptions; reviewed phone/desktop
+screenshots. The local grocery archive lists four weeks; November 5–11 has 5,750
+retained offers across 30 flyers and 25 stores. These are filtered retained rows,
+not a claim of complete historical retailer coverage. Existing ingestion,
+retention, source schemas, user corrections and external schedules are unchanged.
+No live data operation, commit or deployment was performed.
+
+### Landing guide and history simplification — November 12, 2026 (authorized)
+
+Checkpoint: verified the welcome page, Browse, watchlist, item editing, Settings
+and weekly archive against current implementations. Welcome still gives an older
+four-step workflow and omits weekly history and the now-visible monthly chart.
+History repeats the selected week in its header/picker/status and presents both
+a week list and a dropdown before selection. This is a local content/workflow
+revision. Replace welcome with three short starting steps, six plain feature
+summaries and collapsed practical notes. Link directly to current browsing,
+history, Watchlist and Settings, without claims of complete history, guaranteed
+savings or cross-device storage. Simplify history to a visible week list before
+selection and a compact picker/adjacent navigation afterward; put month controls
+and grouping explanations under Other date options. Preserve date semantics,
+weekly counts, APIs, preferences, link context and item/back behavior. Check
+landing links, selected/all-week transitions and mobile/desktop layout using
+isolated browser fixtures; source data and pipelines remain untouched.
+
+Delivered a shorter welcome page with a three-step start and six verified feature
+summaries: finding offers, past weeks, unit/StatCan comparisons and monthly chart,
+Watchlist groups/quantities/checklist, item corrections, and flyer/data updates.
+Current/history actions are explicit; detailed storage, comparison, history and
+editing-scope explanations are collapsed. No historical-low, guaranteed-saving,
+complete-archive or cross-device claims were introduced.
+
+History now starts with the week list rather than repeating it in a dropdown.
+After selecting a week, only the picker, adjacent-week buttons and All weeks
+return link remain. Removed the duplicate selected-date banner and nested index
+disclosure. Grouping explanations and legacy month filtering stay under Other
+date options. Week overlaps, counts, filters, saved preferences, API contracts and
+item/back behavior are unchanged. The measured selected-week panel is 273.5 px
+tall at 390 px and 225.5 px at 1280 px; these are current measurements, not a
+claimed before/after benchmark. The mobile product-filter field is visible below
+that panel.
+
+Validation: **25/25 focused Playwright checks pass**, including welcome content
+and current/history/watchlist entry links at 320/390/1280 px, weekly and monthly
+history, filters, reload, item/back, adjacent weeks, picker geometry and existing
+browse/chart flows. Production webpack build/TypeScript, changed-file Prettier
+and whitespace checks pass. Reviewed live landing and both history states at
+320/390/1280 px with no horizontal overflow or browser exceptions; a separate
+clean-browser console check reported no warnings/errors. Source/benchmark logic
+was not modified, so unchanged data suites were not repeated. No live data write,
+ingestion, schedule change, commit or deployment was performed.
+
+### Flyer grouping and dependent data management — November 13, 2026 (authorized)
+
+Phases 1–2 checkpoint: inspected current query/week helpers, ingest date storage,
+source-owned deletion workers, matcher provenance, storage compaction, management
+components and offline fixtures. Flyer and item validity dates exist; item dates
+currently override flyer dates. Current browsing tests exact UTC validity, whereas
+Previous flyers summarizes overlapping Thursday–Wednesday Eastern weeks from
+expired rows, allowing the active week into the archive. Live read-only inspection
+found Farmer's Pick ended November 11 and Green Fresh Supermarket November 12;
+these stores have no currently valid retained offers. Grouping must preserve
+honest expired/upcoming labels rather than extend a recorded sale. Asked the user
+which current-week scope they prefer; independent data-management work proceeds.
+
+Deleting flyer updates currently removes source items/flyers but leaves matcher
+records. Deleting monthly imports invalidates comparisons without removing their
+stored copies. Plan: source-owned deletion includes a fingerprinted matcher
+cascade, protected by existing writer locks, with dependent records published
+before source removal so failure cannot leave dangling live comparisons. Preserve
+newer source rows, unrelated matches, browser watchlists and versioned seeds.
+Preview includes cascade counts; source cards lead the UI, with calculated-data
+maintenance subordinate and expandable. Keep dataset storage compaction automatic,
+remove manual Reclaim space controls, and automatically retry delayed flyer WAL
+cleanup. Keep recovery backups/downloads independently manageable and explain
+retained backup storage. Existing uncommitted changes and source databases are
+preserved. Verify isolated fixture deletion, stale previews, lock/failure paths,
+physical space reclamation, date boundaries and mobile/desktop navigation.
+
+User selected **This week, with date labels**. Delivered additive `group=week`
+queries for Browse; API callers without that option still use exact active/expired
+UTC semantics. The current group includes effective offer dates overlapping the
+current Thursday–Wednesday Eastern week, with ended, starts, valid-until and
+unknown-date labels. Item dates override flyer dates. Previous-week summaries
+exclude the active week; current/future archive-week selections return no rows.
+Existing month URLs, preferences, filters, loaded counts, detail pages and Back
+remain supported. Search suggestions and watchlist deal checks stay active-only.
+Browse revalidates each minute and on focus so week changes do not require new
+ingestion. Read-only connection helper identity advances for development reloads.
+
+Delivered one source-deletion preview/confirmation covering its dependent matcher
+records. Source adapters retain writer ownership and optional matcher callbacks;
+no source schema or ingestion CLI changes. Dependencies use stable source identities
+and match keys for flyers, and product/geography/month observations for averages.
+Removing an affected item removes its regional cached set and relevant archives;
+newer retained offers/observations and unrelated comparisons remain. Empty affected
+build entries get existing removal markers. Preview evidence includes dependencies,
+writer locks protect revalidation, and matcher publication is staged and compacted.
+Regional payloads stream through fingerprints rather than retaining every payload
+in worker memory. Full source and affected matcher backups precede changes.
+
+Publication limitation: this is ordered publication across separate databases,
+not a distributed transaction. Matcher deletion publishes first; if the later
+source deletion/publication fails, source facts remain and some rebuildable
+comparisons may already be removed. Failure tests verify that source data survives
+and no newly dangling live comparisons appear. The UI asks the user to review the
+current data after a failed operation. Source-generation checks still suppress
+remaining stale comparisons until matching runs again.
+
+Manage data now leads with flyer and monthly-average sources, collapsed per-update
+lists, bulk selection and source-wide deletion. Comparison-only maintenance and
+storage/coverage are subordinate disclosures. Confirmation lists dependent counts;
+completion reports automatic compaction and reclaimed live-database bytes. Removed
+manual Reclaim space component/buttons; existing maintenance API remains compatible.
+A separate protected-context worker retries delayed flyer compaction, with durable
+pending/attempt timestamps and a public pending flag; it does not change external
+jobs or schedules. Recovery copies and downloaded archives remain separately
+manageable. Recovery backups still consume disk space, clearly explained in the
+UI and README; reclaimed database bytes are not a claim of net filesystem savings.
+
+Validation: full Python suite **125/125 passed**; after streaming/identity and
+cleanup refinements, **26/26 targeted cascade/cleanup tests passed**. Node suite
+**50/50 passed**. **53 distinct focused Playwright flows passed** across runs,
+including current-week ended/upcoming labels, archive filtering and pagination,
+mobile/desktop detail→Back, data selection/confirmation, automatic space updates,
+protected endpoint validation, search suggestions and watchlists. Final focused
+management/archive/current-week rerun **21/21 passed** at 390/1280 px. Reviewed
+phone/desktop current-week and management screenshots; viewport checks found no
+horizontal overflow. Typecheck, ESLint, Prettier, Ruff lint/format and whitespace
+checks pass. Production `npm run build -- --webpack` passes. Default Turbopack
+build fails in this environment when its CSS worker tries to bind a port, including
+an escalated retry; webpack is the verified fallback, not a change to package.json.
+
+Live read-only comparison with default grocery filtering: active-only API has
+6,758 offers across 29 stores; weekly Browse has 7,251 offers across 30 stores,
+including 360 Green Fresh offers with expired labels. Farmer's Pick remains in
+history because its last retained end date precedes the current November 12–18
+week. Previous-week index now contains November 5, October 29, October 22 and
+October 15, excluding November 12. Counts describe retained data at verification,
+not complete retailer coverage. No live deletion, ingest, source correction,
+external schedule change, commit or deployment was performed. Existing user
+changes, browser preferences/watchlists and curated correction seeds are preserved.
+
+### Compact grouped data management — November 13, 2026 (authorized)
+
+Checkpoint: current source fetch/import IDs and matcher provenance already identify
+source-owned deletion groups; the prior cascade worker deletes their dependencies
+under one confirmation. The UI still separates comparison history, hides primary
+updates, and inherits spacious settings cards with ambiguous triangle indicators.
+Use fetch/import groups as the primary visible rows, show dependent comparison
+counts alongside retained source counts, retain the protected cascading deletion,
+and separate fetched data, stored files and maintenance. Tighten scoped spacing
+and replace disclosure triangles with explicit Show/Hide text. Preserve sources,
+preferences, ingestion invocation, backups and automatic storage cleanup.
+
+Delivered compact Manage data styling scoped to this page, a three-column summary
+on phones, visible newest-first fetch/import group rows, and clear Fetched data,
+Stored files, and Tools & source information sections. Removed primary update
+list disclosures. Optional sections replace triangle markers with explicit
+Show/Hide labels. Source groups show retained records and dependent comparison
+counts, using ingestion-owned run IDs and matcher source provenance; no synthetic
+new grouping schema or source write was necessary. Matching completed after a
+fetch is included through those identities. Monthly counts include full regional
+sets affected by removed observations and products whose observations belong to
+one import. Confirmation remains authoritative for archives and changing records.
+Delete group / Delete entire group uses the existing protected cascade, with
+newer source versions retained and automatic compaction unchanged. Hidden activity
+bars no longer dominate the management view. Selection hides redundant zero counts.
+
+Validation: 50/50 Node tests, ESLint, Prettier, typecheck, whitespace checks and
+production webpack build pass. All 15 focused management/deletion browser flows
+passed; final layout/selection/deletion rerun passed 9/9 at 390/1280 px. Added
+checks for explicit disclosure labels, section headings and group row height.
+The first geometry assertion found a 141 px mobile fixture row against a <140 px
+target; tightened paragraph margins and row padding, and both layouts now pass.
+Reviewed phone/desktop screenshots. Existing cascade behavior is exercised by the
+protected fixture endpoints; unchanged Python implementation was not retested.
+No live data deletion, ingestion, source migration, schedule change or deployment.
+
+### Bounded data-manager history — November 13, 2026 (authorized)
+
+Checkpoint: update sections render every returned row, file sections render every
+file, and the status API only returns the latest eight updates. Add shared
+three-entry pagination to each list, expose complete retained group history through
+an additive overview field while preserving the original eight-entry API fields,
+and keep selection confined to the visible page. Clamp pages after deletion and
+retain source-wide Clear all actions independently of pagination. No source writes
+or ingestion/schema changes are needed.
+
+Delivered three-entry pagination shared by flyer groups, monthly import groups,
+comparison updates, backup files and downloads. Controls show the visible range,
+page count and Previous/Next actions; each list pages independently. Page changes
+clear its selection, bulk selection covers visible entries only, and deletion
+clamps both displayed and stored page state to the last available page. Source-wide
+Clear all and file-wide Delete all remain independent of the selected page.
+Backup/download lists start collapsed under Browse files, retaining totals and
+Delete all outside. Optional advanced comparison maintenance remains collapsed.
+
+The API adds overview.history arrays containing complete retained update metadata;
+legacy update arrays still return at most eight entries. UI pagination operates on
+those metadata arrays, rather than silently hiding older groups. Source ownership,
+confirmation fingerprints, cascading deletion and automatic compaction are unchanged.
+This bounds rendered rows/page height, not the total metadata payload; server-side
+history pagination could be added if retained history becomes large enough to
+justify it. No ingestion, source schema, preferences or live data changes.
+
+Validation: 50/50 Node tests, 18/18 focused browser checks, lint, format, typecheck,
+whitespace and production webpack build pass. After adding collapsed file lists,
+the initial browser test attempted to navigate a closed disclosure; updated the
+test to open Browse files, and all five final pagination/management checks pass at
+390/1280 px. Checks cover older-than-eight groups through the real fixture API,
+three-row bounds, independent pagers, page-scoped selection, last-page deletion,
+remaining source/file-wide actions and horizontal overflow. Python code unchanged.
+
+### Database-backed personal data — November 13, 2026 (authorized)
+
+Investigation / design checkpoint: flyer facts already persist in `flyers.db`,
+monthly source observations in `statscan.db`, and rebuildable comparisons in
+`benchmark.db`; the browser is not their source of truth. Personal shopping
+plans/watchlists, filters, reference geography and evidence-keyed comparison
+choices currently exist only in localStorage. Session result caches, query text,
+loaded counts and back-navigation flags are disposable UI state.
+
+The user explicitly requested investigation and implementation. Implement an
+additive, separate `user.db` owned by the personal-data API; all source connections
+remain read-only and existing worker/ingest contracts stay intact. Use an opaque,
+random HttpOnly cookie to isolate anonymous browser profiles (only its hash is
+stored). No shared default user. Import legacy local data once, without replacing
+existing server values, and preserve the originals until acknowledged. Hydrate
+before preference restoration to avoid saving defaults over existing records.
+Validate bounded payloads, use transactions and per-record revision checks, retain
+delete tombstones, and report failed/conflicting saves with retry/export recovery.
+Revalidate across tabs and on focus. Keep URL precedence and disposable navigation
+caches. Expose storage/save status and export in Settings. Persistent disk and
+SQLite-aware backups are required; cookie loss does not delete server records but
+loses access unless a recovery mechanism is added. Cross-device access is being
+clarified; anonymous browser profiles are the initial implementation assumption.
+
+Flyer review: preserve the existing explicit `FLYER_DB` and historical default,
+source ownership, worker updates, generation checks and retained-offer semantics.
+Do not introduce browser copies as durable flyer storage or claim immutable
+history. Add a guard against configuring personal storage to overwrite/initialize
+any source database. No source migrations, live deletion or schedule changes.
+
+Delivered: independent `USER_DB` (default `data/user.db`), application/schema
+identity checks, 0600 creation permissions, WAL transactions and indexed profile/key
+records. Opaque 256-bit profile cookies are HttpOnly, SameSite strict and Secure
+over HTTPS; only credential hashes persist. Same-origin JSON API requests are
+bounded and validated. Source paths, sidecars, backups, symlinks/hard links and
+unrelated existing databases are protected from personal schema initialization.
+All durable UI paths now use hydrated in-memory views of server records, with
+per-key revision checks, deletion tombstones, atomic batches and idempotent
+retries after lost responses. Initialization precedes URL preference restoration;
+an initial-load retry remounts consumers before defaults can overwrite saved data.
+Legacy imports run once without replacing existing records; damaged imports fail
+atomically and can be exported or explicitly skipped, preserving their originals.
+
+Settings shows save status, personal-data export and explicit restore. Failed
+saves remain pending/exportable in the current tab, warn before ordinary unload,
+and expose retry/discard recovery. Tab signals carry only a reload notification;
+focus and one-minute revalidation retrieve saved records. Personal quantity and
+benchmark choices also react to database updates. Only search, result previews,
+loaded counts and navigation context remain in sessionStorage. Legacy durable
+localStorage keys remain untouched as import backups; there are no new durable
+browser writes. Flyer source APIs, retained history, refresh workers and read-only
+source connections are unchanged; the full source Clear all test now asserts that
+personal database records survive source and artifact cleanup.
+
+Validation: **57/57 Node unit/API tests pass**. Real SQLite checks cover isolation,
+reopen durability, hashed credentials, atomic migration, idempotency, stale revision
+rejection, rollback, payload validation, profile quotas, schema/path protection and
+integrity. EXPLAIN confirms hot profile reads use the profile/key index. Browser
+verification covers **92 distinct scenarios across runs**: the full 90-test run
+passed 87 and exposed three assertions still expecting browser-storage behavior;
+these were revised to assert personal labels, successful saving with localStorage
+blocked, and visible API-save failures. All **14 final targeted checks pass**,
+including those three, the ten persistence/recovery/mobile scenarios and source
+cleanup preserving user records. Reviewed Settings screenshots at 320/1280 px;
+expanded restore controls have no horizontal overflow. ESLint, Prettier,
+typecheck, whitespace checks and the production webpack build pass. Python and
+source schema code were not changed for this task. Tests used isolated temporary
+databases; no live ingest, deletion, external schedule change, commit or deployment.
+
+Limits/deviations: no account system or automatic device synchronization was added;
+profiles use the browser cookie, with explicit export/import for recovery or
+manual transfer. Cookie loss loses access rather than deleting server records.
+Unacknowledged edits exist only in the current tab and can be lost on forced
+closure. Limits are 1,000 records including tombstones, 10 MB/profile, 8 MB/request
+and existing plan limits; no automatic personal-data pruning is introduced.
+Persistent disk and SQLite-aware backups must include `USER_DB`. The historical
+Node/Python default flyer-path difference remains documented: configure the same
+explicit `FLYER_DB` for both, avoiding a silent source switch. Temporary browsing
+caches remain client-side to preserve back navigation. No new dependencies.
+
+### Personal database marker compatibility fix — November 13, 2026
+
+Reported 503 reproduced by read-only inspection: the live personal database has
+schema version 1 and the expected two tables, one profile and seven records, but
+application_id is zero. The initialization guard treated this unmarked personal
+schema as unrelated. Added a narrowly scoped compatibility upgrade: compare the
+complete non-internal schema against a freshly constructed v1 reference (including
+constraints and any additional schema objects) before assigning its marker in the
+initialization transaction. Unrelated and lookalike databases remain rejected.
+No records or profile credentials are rewritten. Created a SQLite online backup
+in /tmp before opening the live database through the corrected path; verified all
+profile/record values identical before/after, with one profile and seven records
+retained and the application marker set. This is an additive metadata repair.
+
+Validation: 59/59 Node tests, typecheck and ESLint pass. New regression tests cover
+unmarked v1 upgrade, credential/record preservation across reopen, and rejection
+of lookalike tables missing the expected constraints.
+
+### Startup loading appearance — November 13, 2026
+
+Replaced the plain saved-preferences message with a centered Flyers logo, a slim
+teal loading indicator and “Getting things ready…” copy on the existing canvas.
+The status remains accessible and animation is disabled for reduced-motion users.
+Personal-data hydration and error recovery behavior are unchanged. Typecheck,
+ESLint and whitespace checks pass; no database changes or new dependencies.
+
+## 20. Statistics Canada search, price history and consistent actions — November 14, 2026
+
+### Phases 1–2 checkpoint and scope
+
+The user requests searching existing Statistics Canada data and its price trends,
+plus a review and revision of buttons, selection and show/hide interactions.
+Interpret existing data as the already imported retail-price table, rather than
+introducing a search across all StatCan datasets. Implement locally in this
+checkout after authorization. `AGENTS.md` explicitly requires presenting this
+checkpoint before implementation. Historical authorizations above refer to their
+own delivered work; they do not mark this follow-up implemented or approved.
+
+Read the README, benchmark guideline, implementation history, current source
+schema, lookup/connection code, chart and conversion helpers, navigation,
+preferences/personal storage, relevant browsing/editing/management components,
+shared styles and offline tests. Consulted the installed Next.js server/client,
+route-handler and custom-build-directory guides. The working tree contains
+substantial existing work, including personal database persistence, weekly
+history, data management and curated corrections. Preserve that work and append
+this plan without replacing previous findings or results.
+
+### Phase 1: verified findings
+
+- `statscan.db`, inspected with SQLite `mode=ro` and `query_only`, currently holds
+  **110 products, 13 geographies and 142,740 observations**, spanning **January
+  2017–September 2026**. There are **37 missing values**, all flagged `..` and
+  non-comparable. These are measured local contents, not guaranteed future counts.
+  The latest import is successful, with source release November 4, 2026 and import
+  completion November 11, 2026. Release, reference month and import time are
+  distinct fields.
+- Geography rows are Canada, ten provinces, **Whitehorse, Yukon**, and
+  **Yellowknife, Northwest Territories**. The last two are city series, not
+  territory-wide averages. The existing `ProvinceSelect` intentionally only
+  supports Canada/provinces; a general explorer must use actual geography rows.
+- Products retain their source labels and published quantity basis. Display names
+  alone are insufficient to distinguish package variants. `unit_quantity` is a
+  multiplier in canonical units, not necessarily the original package quantity;
+  reuse `seriesBasis` rather than displaying it directly as grams/litres.
+- Product/geography/month keys and the geography/product/month index already
+  support bounded history reads. Product FTS exists, but a parameterized,
+  order-independent token search over the small catalog avoids a new dependency
+  on FTS syntax/build support. Search original labels as well as display names so
+  sizes and qualifiers remain discoverable.
+- There is **no standalone StatCan search page or API**. The existing
+  `/api/items/:id/benchmark` lists products for an existing flyer item and limits
+  history to that flyer's applicable date. It serves personal matching and must
+  retain those semantics. It is unsuitable as the explorer's data contract.
+- `getDb()` requires a flyer DB with an `items` table before attaching StatCan.
+  Reusing it directly would make source exploration fail when flyers are absent.
+  The explorer needs an independent read-only StatCan connection, with the same
+  configured path and atomic-replacement detection.
+- `ReferenceTrend` already supports nullable flyer prices, year/month selection,
+  keyboard and touch inspection, gaps and a monthly table. Its chart accessible
+  label still mentions a dashed flyer line when `flyerPrice` is null, and year is
+  currently internal state. Reuse it additively, correcting the label and allowing
+  optional URL-controlled year without changing existing consumers.
+- UI findings are from source inspection: Manage data alone replaces native
+  disclosure markers with Show/Hide; other pages use several triangle/chevron
+  treatments. Shared buttons have 44 px minimum height, shared selects 40 px, and
+  text actions can be smaller. Destructive triggers and confirmations use mixed
+  styles. Header offer search and Browse filtering have distinct existing jobs;
+  the new StatCan search needs its own explicit label. Native editor deep links,
+  autosave versus explicit price saving, filter selections and confirmation
+  workflows already encode meaningful differences and must be preserved.
+
+Source verification: the official [table 18-10-0245-01](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810024501)
+still identifies monthly retail averages and the November 4, 2026 release.
+Direct opening initially timed out; official search results supplied the table
+metadata. The [methodological supplement](https://www150.statcan.gc.ca/n1/pub/62f0014m/62f0014m2022007-eng.htm)
+explains that transaction prices include promotions. Its interpretation guidance
+and the [official visualization](https://www150.statcan.gc.ca/n1/pub/71-607-x/71-607-x2024005-eng.htm)
+caution that changing product composition affects historical and regional
+comparisons. Present descriptive monthly averages with that caveat, without
+labelling them an inflation index or regular-only prices. Continue source and
+adaptation attribution under the [Open Licence](https://www.statcan.gc.ca/en/terms-conditions/open-licence).
+No source download or live refresh is needed to expose the stored observations.
+
+### Phase 2: explorer design
+
+1. Add **Price trends** at `/trends`, reachable from the shared navigation and
+   welcome/price-comparison guidance. Its heading and search label explicitly
+   identify Statistics Canada. Keep the header's flyer search behavior intact.
+   Adapt navigation spacing/wrapping for the additional destination and verify
+   sticky-header offsets, active states and touch targets at narrow widths.
+2. Provide a labelled search form: drafting does not change results; **Search** or
+   Enter submits, **Clear search** removes only the query. Results list source
+   product names including package sizes. Choose a product through a real link,
+   with an explicit selected state. Paginate the catalog; keep selection separate
+   from the current search, so a query cannot silently select another series.
+3. Use bookmarkable `/trends?q=…&product=…&geography=…&year=…` state. Explicit URL
+   choices take precedence. Without a geography URL, an available existing saved
+   reference province may supply the initial default; otherwise use Canada.
+   Explorer changes do not overwrite flyer filters, personal product mappings or
+   the shared reference preference. Browser Back/Forward restores the submitted
+   search and selection. Preserve the existing Browse destination independently.
+4. Show the selected series' published basis, exact selected geography and type,
+   latest available usable observation with its own month, dataset coverage,
+   release/import context and source flags. If that price predates the dataset's
+   latest month, say so. No automatic geographic fallback: missing Ontario data
+   stays missing rather than joining a Canadian value into the Ontario line.
+   Geography choices come from retained source rows and label cities explicitly.
+5. Show the shared annual chart and monthly table for the selected series and
+   geography through the latest imported reference month, independently of flyer
+   dates or matcher availability. Start at the latest available year. Keep gaps,
+   missing/flagged explanations and future-month labels. Default to published
+   package units; reuse established kg/lb conversion for compatible mass series.
+   Unknown numeric bases remain inspectable as source values with their original
+   label, without inventing a canonical conversion. No flyer line appears unless
+   a flyer price was explicitly supplied by an existing chart consumer.
+6. Keep methodological context, full original labels, source table/licence links
+   and attribution accessible. For raw observations show source attribution;
+   identify conversions as calculated. Source quality flags are not matcher
+   confidence scores. Any existing flyer comparison continues to display its
+   actual match confidence, basis, region and reference month. Do not add an
+   invented high-confidence badge to an unmatched source series.
+7. Include loading, empty catalog/search, missing series/geography, unavailable
+   source and retry states. Keep errors beside the affected task. A missing or
+   emptied StatCan dataset links to existing Manage data; opening the explorer
+   never starts a refresh. Cancel superseded requests, clear stale series output
+   during selection changes, and revalidate on focus/source-change notifications.
+
+### Additive access and API design
+
+Add a source-only read-only connection helper in `lib/db.ts`, used by a new
+`lib/statscan.ts` query module. It resolves `STATSCAN_DB` using existing path rules,
+sets a busy timeout/query-only mode, validates required source tables and reopens
+when the configured file or inode changes. Node never initializes or migrates a
+source. Existing flyer/benchmark connections and per-item APIs stay supported.
+
+Proposed new Node-runtime GET routes, with explicit no-store responses:
+
+| Route | Request | Response responsibilities |
+| --- | --- | --- |
+| `/api/statscan/products` | `q` up to 100 characters; `limit` default 25/max 100; nonnegative bounded `offset` | Stable ordered product page, total, retained geographies and source generation/reference coverage |
+| `/api/statscan/products/[id]` | Validated table-scoped product ID and existing `geography` ID | Source product/basis, exact geography, complete selected-series history, latest usable value, per-observation flags/reasons and source metadata |
+
+Use typed response contracts shared with the UI, bound SQL values and escaped
+literal LIKE searches. Return 400 for malformed identifiers/parameters, 404 for
+unknown source members, and 503 for an unavailable/incompatible source. A valid
+empty dataset is an empty state, not fabricated prices. Return both raw source
+values and nullable canonical prices, preserving status, symbol, termination,
+comparable/reason, vector/coordinate and reference month. Unusable observations
+stay in the values table but cannot become plotted numeric prices. Cautionary
+estimates retain their warning. Read response rows and provenance in one source
+transaction; use generation metadata to prevent mixing catalog/detail releases.
+
+No source schema, pipeline, matcher or external schedule changes are necessary.
+No new dependency or personal preference key is planned. Catalog search is
+bounded server-side; history is fetched only for the selected product/geography.
+
+### Consistent user-action design
+
+Review Browse, item detail/editor, Watchlist, Settings, Manage data and the new
+explorer against this shared pattern; revise affected controls in one focused
+pass while preserving established behavior:
+
+| Intent | Consistent presentation and behavior |
+| --- | --- |
+| Navigate | Real labelled links with current-page indication; retain item-editor hash destinations and Browse context |
+| Perform/submit | Shared button styles, explicit verbs, correct button types; primary teal for the main task, neutral secondary actions |
+| Show/hide supporting content | Native `details`/`summary`, stable descriptive title and visible Show/Hide state; one focusable trigger, no nested buttons |
+| Select/filter | Native selects, checkboxes or existing pressed buttons as appropriate; visible selected state plus semantic state, independent of color |
+| Save automatically | Existing discrete/debounced saves with Saving/Saved/error feedback; no new redundant Save action |
+| Save explicitly | Preserve Save price/Save name and their validation; no automatic conversion into autosave |
+| Remove/delete | Shared danger styling for destructive actions, preserved preview/confirmation and Cancel; keep Watchlist Undo |
+| Load more/page | Show more/Previous/Next remain pagination actions, rather than show/hide disclosures |
+
+Extract a small reusable disclosure-title treatment or shared style so visible
+Show/Hide is available beyond Manage data. Native expanded state remains
+accessible; decorative state text must not duplicate announcements. Keep info
+tips and group-creation/editor workflows distinct where their content calls for
+specific labels. Give affected controls consistent focus, hover, disabled/busy
+and approximately 44 px touch targets, including selects and compact text actions.
+Do not turn entire cards into competing click targets or rely on hover alone.
+
+### Ordered implementation and acceptance gates
+
+| Next phase | Work | Acceptance |
+| --- | --- | --- |
+| 3 | Independent StatCan DAL, typed contracts and GET routes | Works with no flyer or matcher DB; read-only behavior, input bounds, literal search, package variants, exact geography, empty/missing/flagged observations, and atomic replacement verified offline |
+| 4 | Price trends page and shared chart additions | Search → choose series → region/year/month/table works by keyboard/touch; URL reload and Back/Forward restore state; superseded requests cannot display old data; source unit and provenance remain clear |
+| 5 | Shared controls, disclosure and navigation revision | Consistent action patterns on all affected pages; native semantics and focus return; preserved editing saves, filter toggles, Watchlist, deletion confirmations and browsing context |
+| 6 | Documentation and final verification | Update README and this log; relevant Node/browser tests, types, lint, format and isolated production build pass; record measured results and unresolved limits |
+
+Use temporary SQLite fixtures with missing months, cautionary/unusable flags,
+package variants, city geography and absent flyer/matcher sources. Add focused
+Node/API tests and end-to-end explorer flows, including zero results, unavailable
+source/retry, generation replacement, direct URLs and focus/state transitions.
+Run existing affected search/chart/editor/watchlist/data-management/navigation
+browser coverage. Check 320/390/768/1280 px for overflow, labelled touch targets,
+sticky navigation, readable tables, keyboard operation and screenshot review.
+Measure selected-series query plans and response timings after implementation;
+responsive reads without per-product queries are an acceptance target, not a
+measured new endpoint result today. Existing flyer tests protect additive behavior.
+
+### Checkpoint verification and limits
+
+- `npm test`: **59/59 pass**, using isolated fixture databases.
+- `npm run typecheck`: **pass**.
+- Real source inspection was read-only; no live ingest, database deletion,
+  correction, schedule change, publication or dependency installation occurred.
+- Browser rendering and control geometry have **not** been reverified for this
+  checkpoint. UI findings above are code findings; responsive/browser checks and
+  the new endpoint's performance remain implementation acceptance work.
+- This checkpoint changes documentation only. The proposed routes/components,
+  independent connection and interaction revisions do **not** exist yet.
+  Resume at Phase 3 after user authorization, as required by `AGENTS.md`.
+
+### Authorized delivery and verification
+
+The user authorized implementation after the checkpoint. Delivered locally:
+
+- **Phase 3:** independent read-only StatCan connection, schema-contract checks,
+  replacement reconnection, parameterized catalog search and selected-series GET
+  endpoints. Transactions bind each response's observations and provenance to
+  one source snapshot. No flyer/matcher file is required. Unknown/missing source
+  members, malformed parameters, empty sources and unavailable files have
+  separate responses. Both success and failure responses explicitly use no-store.
+- **Phase 4:** `/trends`, navigation/welcome/item-comparison entry points, submitted
+  product/package search, paged results, selected state, exact geography including
+  city labels, URL search/product/geography/year/page state and saved-province
+  default without preference writes. Selected series show their own latest
+  available date, published basis, source flags, annual chart and monthly table.
+  Source values are retained even where flags prevent numeric plotting. Shared
+  charts accept an optional controlled year and release boundary; null flyer
+  prices have no dashed flyer line or misleading accessible description. A
+  series with no usable values now initially inspects its latest recorded month
+  rather than January. Unit choices stay with the selected product/geography.
+  Source generation mismatches and superseded responses cannot display stale
+  series values. Focus, dataset notifications and minute polling revalidate data.
+- **Phase 5:** reusable `DisclosureTitle` supplies visible Show/Hide hints while
+  native summaries own keyboard/expanded state. Applied to supporting panels
+  across Browse, details, Watchlist, Settings, welcome and Manage data. Dedicated
+  info tips, group creation and the deep-linked editor keep their established
+  behavior. Shared selects, text actions, monthly controls and data-delete
+  actions have 44 px minimum targets. Destructive confirmations/group deletion
+  share a danger style. Existing explicit/automatic saves, previews, cancellation
+  and Undo are retained. Navigation accommodates Price trends on narrow screens;
+  measured header height drives sticky/scroll offsets.
+- **Phase 6:** README documents the explorer, source semantics, navigation and
+  additive API. No dependencies, migrations, source writes, ingestion invocations,
+  external schedules, shared price seeds or personal preference formats changed.
+
+Validation:
+
+- **63/63 Node tests pass**, including four new source/API scenarios covering
+  independent source access, bounded/literal/multiword/package search, stable
+  pagination, source evidence and quality flags, exact geography, missing data,
+  no-store errors, read-only enforcement, atomic replacement and empty sources.
+- **71 distinct affected browser scenarios passed across runs.** The broad run
+  passed 70/71 and exposed the all-withheld-month default described above; after
+  that correction and final touch-target refinements, **29/29 final focused
+  browser checks pass**, including all eight new explorer scenarios. Coverage
+  includes 320/390/768/1280 px, keyboard/month/year/unit controls, source values,
+  city labels, paging, retries, stale-generation/superseded requests, URL reload
+  and Back, saved-province defaults and unchanged flyer context. Existing flyer
+  search, chart conversion, editor/autosave, Watchlist, refresh, onboarding and
+  data-manager flows passed. Initial new-test selectors also needed scoping to
+  main because Next supplies its own alert announcer; an expectation was corrected
+  to explicitly save the province rather than assume a URL rewrites preferences.
+- TypeScript, ESLint, repository Prettier and whitespace checks pass. Production
+  `NEXT_DIST_DIR=.next-build/statscan-verified npm run build -- --webpack` passes,
+  including TypeScript and both new routes. Used the repository's previously
+  verified webpack fallback rather than revisiting its documented Turbopack
+  sandbox restriction. Build-added temporary tsconfig include paths were removed.
+- Read-only production browser smoke checks used the real **110-product,
+  142,740-observation** source, a temporary personal DB, and isolated loopback
+  preview. At **320/390/1280 px**, Ontario Apples showed the actual **$4.54/kg,
+  September 2026** source value, with no horizontal overflow or page exceptions.
+  Explicit Whitehorse selection displayed a city series. Reviewed phone/desktop
+  fixture and real-data screenshots; owned previews were stopped afterward.
+
+Performance: actual source, one warm-up discarded and 20 sequential in-process
+GET handler calls per route, including queries and JSON/body consumption. This
+**excludes HTTP/network and browser rendering**, and is not a production-host SLA:
+
+| New handler | Median / nearest-rank p95 |
+| --- | --- |
+| Catalog, default page | 8.80 / 9.53 ms |
+| Catalog, apples search | 8.62 / 9.06 ms |
+| Selected product/geography history | 8.79 / 9.27 ms |
+
+EXPLAIN selects `prices_geo_product_month (geography_id=? AND product_id=?)` for
+history. Catalog and history each execute a bounded group of SQL statements;
+there are no per-result requests or queries. Existing flyer endpoint timings and
+matching coverage/precision were not remeasured because their logic is unchanged.
+
+Limits/deviations: this explorer covers imported table 18-10-0245-01, not a general
+StatCan search engine. Descriptive price history is not an inflation calculation;
+no cross-region substitution or new match confidence is invented. Searches match
+literal English source words and sizes, without inferred translations/synonyms.
+Unit display choices are temporary UI state; query/selection/year/page are in the
+URL. Browser tests use temporary fixtures, including destructive management checks;
+no live source refresh, deletion, correction, commit or deployment was performed.
+The user's pre-existing working-tree changes remain intact.
+
+## 21. Duplicate offers from republished flyers — November 16, 2026
+
+The user requested investigation and a fix for carrot items **98366** and
+**87815**. This is a flyer browsing correction, separate from benchmark matching.
+Read-only inspection found Green Fresh Supermarket's November 6–12 edition
+published under source flyer IDs **8221595** and **8224633**, with source item IDs
+**1052703657** and **1053396858**. Both have the same name, $2.97 price, dates,
+page coordinates and offer payload apart from publication IDs and the image URL.
+The November 12 Eastern expiry is stored as November 13 04:59:59 UTC. Existing
+ingestion correctly retains each source identity; the read layer previously
+displayed both. This was not caused by repeating an unchanged ingest.
+
+Implemented a common read-only visible-offer relation before list filtering,
+facets, pagination, archive month/week counts, similar-offer queries and planner
+search limits. Candidate publications must share merchant, flyer name/type,
+flyer dates and their complete location set. Offers must also have identical
+stored product/price/quantity facts, effective dates and source payload, including
+page placement and unknown offer conditions. Only source IDs and image delivery
+fields are ignored. Missing placement, invalid payloads and incomplete dates
+keep separate records. A corrected row takes precedence when its effective
+price/category agrees; conflicting corrections stay separate. Item 87815 has an
+existing $2.97 shared correction, so it remains the visible representative.
+
+Individual item, saved planner and cart lookups still resolve both original IDs.
+No source rows, schemas, ingestion commands, jobs, benchmarks, personal records
+or correction seeds were changed. Manage data still reports retained source
+counts. The disposable response-cache prefix advances to prevent old duplicate
+results being restored after loading the new code. Source connection identity
+also advances so a running development server registers the new SQL function.
+
+Measured checks:
+
+- `npm test`: **69/69 pass**, including six new duplicate regression tests.
+  Covered current/weekly/archived browsing, totals/facets, pagination, planner
+  results, saved IDs, read-only enforcement, correction priority/conflicts,
+  differing quantity/price/terms/position/date/store/edition/location, malformed
+  evidence and JSON key order.
+- `npm run typecheck`, targeted ESLint and Prettier checks: **pass**.
+- Running local app's read-only `/api/items` request for the supplied postal code,
+  Ontario and the expired carrots: **one result**, item **87815**, **$2.97**;
+  category/store/storage/comparison facets each count one. Both supplied item
+  pages return **HTTP 200**.
+- Current database has **14,417** retained source items. The visible relation has
+  **14,291** rows; the 126 suppressed copies remain stored and directly addressable.
+
+Performance investigation: an initial approach ranked all offers and measured
+roughly 330 ms for current browsing and 666 ms for archives. Restricting detailed
+payload comparison to editions with multiple publications reduced that work to
+817 candidate source items across four edition groups. The final measurement
+below uses synchronous DAL calls, one warm-up and 20 sequential samples per mode,
+on the same database/host. Baseline bypasses only duplicate suppression in SQL;
+these are not HTTP or production build measurements.
+
+| Query | Baseline median / p95 | Fixed median / p95 |
+| --- | --- | --- |
+| Current, limit 48 | 173 / 186 ms | 187 / 191 ms |
+| Archived exact carrot search, K1N7K8 / ON | 202 / 221 ms | 244 / 249 ms |
+| Archived, limit 48 | 211 / 219 ms | 251 / 255 ms |
+
+The old <100 ms target is not met by either baseline or final measurements on
+this dataset/revision. Measured added median cost is 14 ms for ordinary browsing
+and 40–42 ms for archives, which run additional unfiltered metadata queries.
+No ingestion or matcher refresh, live deletion, commit or deployment was run.

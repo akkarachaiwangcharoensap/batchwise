@@ -1,0 +1,23 @@
+export const FILTERS_KEY = "flyer:filters:v1";
+export const PROVINCE_KEY = "flyer:reference-province:v1";
+export const PLAN_KEY = "flyer:shopping-plan:v1";
+export const CHOICE_PREFIX = "flyer:benchmark-choice:v1:";
+export const USER_DATA_EVENT = "flyer:user-data-changed";
+
+export function isUserKey(key: string): boolean {
+  return (
+    key.length <= 16000 &&
+    ([FILTERS_KEY, PROVINCE_KEY, PLAN_KEY].includes(key) ||
+      key.startsWith(CHOICE_PREFIX))
+  );
+}
+export interface UserRecord {
+  key: string;
+  value: string | null;
+  version: number;
+}
+export interface UserSnapshot {
+  records: UserRecord[];
+  migrated: boolean;
+}
+export type UserChange = UserRecord;

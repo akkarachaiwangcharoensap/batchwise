@@ -1,3 +1,4 @@
+import DisclosureTitle from "@/components/DisclosureTitle";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -153,11 +154,6 @@ export default async function ItemPage({ params, searchParams }: Params) {
               </p>
             ) : null}
 
-            <div className="item-primary-actions">
-              <PlannerActions item={item} showLabel />
-              <ItemEditLink />
-            </div>
-
             <p className="detail__valid">
               {item.valid_from || item.valid_to ? (
                 <>
@@ -170,45 +166,45 @@ export default async function ItemPage({ params, searchParams }: Params) {
               )}
             </p>
 
-            <div className="actions">
-              {item.item_url ? (
-                <a
-                  className="btn btn--primary"
-                  href={item.item_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  View on Flipp
-                </a>
-              ) : null}
-              {item.flyer_url ? (
-                <a
-                  className="btn"
-                  href={item.flyer_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open the whole flyer
-                </a>
-              ) : null}
+            <div className="item-primary-actions">
+              <PlannerActions item={item} showLabel />
+              <ItemEditLink />
             </div>
-            {item.link_source === "constructed" ? (
-              <p className="fineprint">
-                Links open on Flipp; availability may vary.
-              </p>
-            ) : null}
+
+            <details className="detail__source quiet-details">
+              <summary className="disclosure-trigger">
+                <DisclosureTitle>View original flyer</DisclosureTitle>
+              </summary>
+              <div className="actions">
+                {item.item_url ? (
+                  <a
+                    className="btn btn--primary"
+                    href={item.item_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View on Flipp
+                  </a>
+                ) : null}
+                {item.flyer_url ? (
+                  <a
+                    className="btn"
+                    href={item.flyer_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open the whole flyer
+                  </a>
+                ) : null}
+              </div>
+              {item.link_source === "constructed" ? (
+                <p className="fineprint">
+                  Links open on Flipp; availability may vary.
+                </p>
+              ) : null}
+            </details>
           </div>
         </div>
-
-        {item.description ? (
-          <details className="panel quiet-details">
-            <summary>Flyer description</summary>
-            <p className="prose">{item.description}</p>
-            {item.sale_story ? (
-              <p className="prose">{item.sale_story}</p>
-            ) : null}
-          </details>
-        ) : null}
 
         <BenchmarkLookup
           key={item.item_id}
@@ -217,8 +213,22 @@ export default async function ItemPage({ params, searchParams }: Params) {
           referenceProvince={province ?? ""}
         />
 
+        {item.description ? (
+          <details className="panel quiet-details">
+            <summary className="disclosure-trigger">
+              <DisclosureTitle>Flyer description</DisclosureTitle>
+            </summary>
+            <p className="prose">{item.description}</p>
+            {item.sale_story ? (
+              <p className="prose">{item.sale_story}</p>
+            ) : null}
+          </details>
+        ) : null}
+
         <details className="panel quiet-details">
-          <summary>Product labels & source details</summary>
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>Product labels & source details</DisclosureTitle>
+          </summary>
           <dl className="facts">
             <dt>Category in the flyer data</dt>
             <dd>{item.source_category ?? "None supplied"}</dd>
@@ -273,8 +283,10 @@ export default async function ItemPage({ params, searchParams }: Params) {
         </details>
 
         <details className="panel quiet-details">
-          <summary>
-            Other flyer prices{similar.length ? ` (${similar.length})` : ""}
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>
+              Other flyer prices{similar.length ? ` (${similar.length})` : ""}
+            </DisclosureTitle>
           </summary>
           {similar.length === 0 ? (
             <p className="muted">

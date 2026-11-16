@@ -1,6 +1,6 @@
 # Benchmark architecture
 
-The existing flyer pipeline owns `flyers.db`. StatCan owns `statscan.db`. The matcher owns `benchmark.db`. Independent files isolate writer locks, refresh schedules and failures; a combined database would couple them. Node opens all sources read-only through `lib/db.ts`. It detects inode replacement and reconnects the connection and attachments together.
+The existing flyer pipeline owns `flyers.db`. StatCan owns `statscan.db`. The matcher owns `benchmark.db`. Independent files isolate writer locks, refresh schedules and failures; a combined database would couple them. Node opens all sources read-only through `lib/db.ts`. Personal records have a separate writable `user.db`, never attached to those connections. It detects inode replacement and reconnects the connection and attachments together.
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ StatCan publishes a staged copy using forward migrations, a transaction, integri
 
 The flyer DB remains in its existing WAL mode and uses existing upserts. Source reads are pinned to transactions; the matcher checks source identity again before publication. A source change invalidates old benchmark generations. There is no claim of multi-file atomicity across SQLite attachments: source generation checks and per-row content/date/unit/category/storage joins prevent stale comparisons. A concurrent source change aborts a matcher build with an actionable rerun error. SQLite attach limits are not a concern for these two optional attachments.
 
-The client cache uses a new response namespace and withholds cached benchmark values until freshness is checked. Status polling, focus revalidation and successful jobs expose generation changes; in-memory and session caches are invalidated while loaded counts/preferences remain. Existing filters/sort/search and scroll restoration remain URL/browser based. Requests beyond 200 loaded items are split into offset pages without increasing the API cap.
+The client cache uses a new response namespace and withholds cached benchmark values until freshness is checked. Status polling, focus revalidation and successful jobs expose generation changes; in-memory and session caches are invalidated while loaded counts/preferences remain. Filters and sort restore from the hydrated personal database with URL precedence; search and scroll restoration remain session/browser based. Requests beyond 200 loaded items are split into offset pages without increasing the API cap.
 
 The public dataset registry in `lib/datasets/registry.ts` declares names, sources, refresh actions and suggested check intervals; status derives last-success/next-check timestamps from provenance. Dataset jobs use atomic JSON records and OS `flock`, shared between CLI and UI processes. Enqueue returns immediately, identical concurrent active requests attach to one job, and workers survive Node restarts. Process death releases locks; orphan jobs are detected and retryable. Logs and completed job records are retained for seven days. There is no network requirement for matching. Refresh endpoints accept only fixed dataset names and a boolean force, and spawn Python without a shell or user paths.
 
@@ -46,3 +46,17 @@ For the complete flyer pipeline, current source-table semantics, cart persistenc
 retrieval paths and the proposed weekly history model, see
 [Backend pipeline, retrieval and weekly history](DATA_PIPELINE.md). Retained
 flyers and archived matches do not constitute immutable flyer price revisions.
+
+## Personal records
+
+The cookie-scoped `/api/user-data` API owns a separate `USER_DB` (default
+`data/user.db`). It stores profile hashes and versioned personal records;
+source workers and source-removal jobs never write it. Client state hydrates before
+preferences restore, and legacy localStorage imports once atomically. Plans,
+watchlists, reference geography and personal comparison choices use the same
+validated serialized formats. Optimistic memory state is acknowledged by WAL
+transactions with per-key revision checks, tombstones and idempotent retries.
+Conflicts require an explicit reload; unsaved values remain exportable.
+Cross-tab signals/focus polling reload records without uploading browsing caches.
+See the README for cookie identity limits, manual export/import recovery, API
+limits and SQLite-aware backup instructions.

@@ -1,3 +1,4 @@
+import { savedPlan } from "./personal-data";
 import { test, expect } from "@playwright/test";
 
 for (const width of [390, 1280]) {
@@ -37,19 +38,11 @@ for (const width of [390, 1280]) {
     await expect(input).toHaveValue("");
     await expect(page.locator(".watch-row")).toHaveCount(1);
     expect(
-      await page.evaluate(
-        () =>
-          JSON.parse(localStorage.getItem("flyer:shopping-plan:v1")!).lists[0]
-            .entries[0].deal.item_id,
-      ),
+      (await savedPlan(page)).lists[0].entries[0].deal!.item_id,
     ).toBeGreaterThan(0);
-    expect(
-      await page.evaluate(
-        () =>
-          JSON.parse(localStorage.getItem("flyer:shopping-plan:v1")!).lists[0]
-            .entries[0].deal.price,
-      ),
-    ).toBe(Number(previewPrice.replace("$", "")));
+    expect((await savedPlan(page)).lists[0].entries[0].deal!.price).toBe(
+      Number(previewPrice.replace("$", "")),
+    );
     await input.fill("Apples");
     await expect(list.getByRole("option").first()).toContainText(
       "Already in this group",
@@ -138,13 +131,7 @@ test("suggestions recover from source failures and reject superseded query resul
   await expect(list.getByRole("option")).toHaveCount(0);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await expect(page.locator(".watch-row")).toHaveCount(1);
-  expect(
-    await page.evaluate(
-      () =>
-        JSON.parse(localStorage.getItem("flyer:shopping-plan:v1")!).lists[0]
-          .entries[0].deal,
-    ),
-  ).toBe(null);
+  expect((await savedPlan(page)).lists[0].entries[0].deal).toBe(null);
 });
 
 test("open suggestions refresh on dataset changes, focus and the shared five-minute timer", async ({

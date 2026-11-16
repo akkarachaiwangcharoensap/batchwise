@@ -168,10 +168,10 @@ def compact_live(conn: sqlite3.Connection, path: Path, before: int | None = None
     try:
         compacted = compact_connection(conn)
         if not compacted:
-            warning = "Storage cleanup is waiting for an open database reader. Use Reclaim space to retry."
+            warning = "Storage cleanup is waiting for an open database reader."
     except sqlite3.Error:
         compacted = False
-        warning = "Storage cleanup could not finish. Use Reclaim space to retry."
+        warning = "Storage cleanup could not finish."
     after = database_bytes(path)
     return {
         "compacted": compacted,

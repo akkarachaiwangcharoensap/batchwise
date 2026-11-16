@@ -1,3 +1,4 @@
+import DisclosureTitle from "@/components/DisclosureTitle";
 import type { DatasetStatus } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
 import { referenceMonth } from "@/lib/reference-geography";
@@ -8,7 +9,9 @@ export default function SourceDetails({ status }: { status: DatasetStatus }) {
   const matcher = status.datasets.matcher;
   return (
     <details className="quiet-details source-details">
-      <summary>About the data</summary>
+      <summary className="disclosure-trigger">
+        <DisclosureTitle>About the data</DisclosureTitle>
+      </summary>
       <div className="source-cards">
         <section>
           <h3>Flyer offers</h3>

@@ -12,8 +12,17 @@ import {
   province,
 } from "./benchmark";
 import { CATEGORY_KEY_SQL, MANUAL_CATEGORY_SQL } from "./category-overrides";
+import {
+  archiveMonth,
+  archiveWeek,
+  summarizeWeeks,
+  weekEnd,
+  currentFlyerWeek,
+  type ArchiveWindow,
+} from "./flyer-history";
 import { referenceArea } from "./reference-geography";
 import { getDb } from "./db";
+import { VISIBLE_OFFERS_CTES } from "./offer-duplicates";
 import {
   NON_FOOD,
   categoryOrder,
@@ -26,6 +35,10 @@ import browseExclusions from "../data/curated/browse-exclusions.json";
 import type { Facet, FlyerItem, ItemDetail, ItemsResponse } from "./types";
 
 export interface Filters {
+  period: "current" | "past";
+  weekly: boolean;
+  month: string;
+  week: string;
   benchmarkOnly: boolean;
   comparisons: string[];
   benchmarkHigh: boolean;
@@ -55,10 +68,16 @@ export function parseFilters(sp: URLSearchParams): Filters {
   const sortKeys = SORT_OPTIONS.map((s) => s.key);
   const storageKeys = STORAGE_OPTIONS.map((s) => s.key);
   const unitKeys = UNIT_OPTIONS.map((s) => s.key);
-  const sort = sp.get("sort") ?? "name";
+  const period = sp.get("period") === "past" ? "past" : "current";
+  const week = period === "past" ? archiveWeek(sp.get("week")) : "";
+  const sort = sp.get("sort") ?? (period === "past" ? "recent" : "name");
   const unit = sp.get("unit") ?? "per_100g";
   const postal = (sp.get("postal") ?? "").replace(/\s/g, "").toUpperCase();
   return {
+    period,
+    weekly: sp.get("group") === "week",
+    month: period === "past" && !week ? archiveMonth(sp.get("month")) : "",
+    week,
     province: referenceArea(sp.get("province") ?? ""),
     benchmarkOnly: sp.get("benchmark") === "1",
     comparisons: csv(sp.get("comparison")).filter((v) =>
@@ -96,20 +115,40 @@ const COLS = `i.id AS item_id, m.name AS merchant, f.id AS flyer_id, f.name AS f
   i.category_rule, i.category_confidence, i.category_note,
   i.category AS suggested_category, ${CATEGORY_KEY_SQL} AS category_key, i.storage, i.storage_basis, ${EFFECTIVE_UNIT_PRICE_SQL} AS calc_unit_price, i.calc_unit,
   i.calc_basis, i.image_url, i.cutout_image_url, i.item_url, i.link_source,
-  COALESCE(i.valid_from, f.valid_from) AS valid_from, COALESCE(i.valid_to, f.valid_to) AS valid_to`;
+  COALESCE(i.valid_from, f.valid_from) AS valid_from, COALESCE(i.valid_to, f.valid_to) AS valid_to,
+  CASE WHEN COALESCE(i.valid_to,f.valid_to) < datetime('now') THEN 'ended'
+    WHEN COALESCE(i.valid_from,f.valid_from) > datetime('now') THEN 'upcoming'
+    WHEN COALESCE(i.valid_from,f.valid_from) IS NULL AND COALESCE(i.valid_to,f.valid_to) IS NULL THEN 'unknown'
+    ELSE 'active' END AS offer_status`;
 const FROM = `FROM items i JOIN flyers f ON f.id = i.flyer_id JOIN merchants m ON m.id = f.merchant_id`;
 const IS_CURRENT = `(COALESCE(i.valid_from, f.valid_from) IS NULL OR COALESCE(i.valid_from, f.valid_from) <= datetime('now'))
   AND (COALESCE(i.valid_to, f.valid_to) IS NULL OR COALESCE(i.valid_to, f.valid_to) >= datetime('now'))`;
-function currentCte(postal = "", referenceProvince = ""): string {
+function currentCte(
+  postal = "",
+  referenceProvince = "",
+  period: "current" | "past" = "current",
+  weekly = false,
+): string {
   const b = comparisonSql(postal, referenceProvince);
   // Curated, version-controlled patterns; quote SQL literals and evaluate once per materialized row.
   const excluded = browseExclusions
     .map((rule) => `lower(i.name) GLOB '${rule.pattern.replaceAll("'", "''")}'`)
     .join(" OR ");
-  return `WITH cur AS (SELECT ${COLS}, CASE WHEN ${MANUAL_CATEGORY_SQL} IS NOT NULL THEN 0 WHEN ${excluded} THEN 1 ELSE 0 END AS browse_non_food, ${b.cols} ${FROM} ${b.join} WHERE ${IS_CURRENT})`;
+  const from = "flyer_day(COALESCE(i.valid_from,f.valid_from))";
+  const to = "flyer_day(COALESCE(i.valid_to,f.valid_to))";
+  const start = currentFlyerWeek();
+  const validity =
+    period === "past"
+      ? `COALESCE(i.valid_to, f.valid_to) < datetime('now')${weekly ? ` AND COALESCE(${from},${to}) < '${start}'` : ""}`
+      : weekly
+        ? `(${from} IS NULL OR ${from} <= '${weekEnd(start)}') AND (${to} IS NULL OR ${to} >= '${start}') AND (${from} IS NULL OR ${to} IS NULL OR ${from} <= ${to})`
+        : IS_CURRENT;
+  const archiveDates =
+    period === "past" ? `, ${from} AS archive_from, ${to} AS archive_to` : "";
+  return `WITH ${VISIBLE_OFFERS_CTES}, cur AS (SELECT ${COLS}${archiveDates}, CASE WHEN ${MANUAL_CATEGORY_SQL} IS NOT NULL THEN 0 WHEN ${excluded} THEN 1 ELSE 0 END AS browse_non_food, ${b.cols} ${FROM} ${b.join} WHERE i.id IN (SELECT id FROM visible_offers) AND (${validity}))`;
 }
 
-type Part = "categories" | "storage" | "merchants" | "comparison";
+type Part = "categories" | "storage" | "merchants" | "comparison" | "history";
 
 /** WHERE clause for the filters; `omit` leaves one facet's own filter out so its counts stay useful. */
 function buildWhere(
@@ -122,6 +161,15 @@ function buildWhere(
     clauses.push(`${col} IN (${vals.map(() => "?").join(",")})`);
     params.push(...vals);
   };
+  if (omit !== "history" && f.period === "past" && f.week) {
+    if (f.weekly && f.week >= currentFlyerWeek()) clauses.push("0");
+    clauses.push("COALESCE(archive_from, archive_to) <= ? AND archive_to >= ?");
+    params.push(weekEnd(f.week), f.week);
+  }
+  if (omit !== "history" && f.period === "past" && f.month) {
+    clauses.push("substr(valid_to, 1, 7) = ?");
+    params.push(f.month);
+  }
   if (omit !== "categories" && f.categories.length)
     inList("category", f.categories);
   if (omit !== "storage" && f.storage.length) inList("storage", f.storage);
@@ -179,6 +227,8 @@ function buildWhere(
 }
 
 const ORDER: Record<string, string> = {
+  recent:
+    "valid_from IS NULL, valid_from DESC, valid_to DESC, name COLLATE NOCASE ASC",
   benchmark: "benchmark_difference ASC, name COLLATE NOCASE ASC",
   name: "CASE WHEN trim(name) = '' THEN 2 WHEN price IS NULL THEN 1 ELSE 0 END, name COLLATE NOCASE ASC, merchant COLLATE NOCASE ASC",
   store: "merchant COLLATE NOCASE ASC, name COLLATE NOCASE ASC",
@@ -190,14 +240,17 @@ const toIso = (s: string | null) => (s ? `${s.replace(" ", "T")}Z` : null);
 
 function queryInTransaction(f: Filters): ItemsResponse {
   const db = getDb();
-  const CURRENT_CTE = currentCte(f.postal, f.province);
+  const CURRENT_CTE = currentCte(f.postal, f.province, f.period, f.weekly);
 
   const main = buildWhere(f);
   const columns = db
     .prepare(`${CURRENT_CTE} SELECT * FROM cur LIMIT 0`)
     .columns()
     .map((c) => c.name)
-    .filter((name) => name !== "browse_non_food");
+    .filter(
+      (name) =>
+        !["browse_non_food", "archive_from", "archive_to"].includes(name),
+    );
   const object = columns.map((name) => `'${name}', "${name}"`).join(",");
   const facets: [string, Part][] = [
     ["category", "categories"],
@@ -214,13 +267,19 @@ function queryInTransaction(f: Filters): ItemsResponse {
   });
   // Share the validated source join across counts and all four facets. Repeating that join
   // separately scans the large comparison snapshot once per facet and dominates list latency.
+  const history = f.period === "past" ? buildWhere(f, "history") : null;
+  const historySql = history
+    ? `,
+    (SELECT json_group_array(json_object('flyer',flyer_id,'store',merchant,'from',archive_from,'to',archive_to,'items',n))
+      FROM (SELECT flyer_id,merchant,archive_from,archive_to,COUNT(*) AS n FROM cur ${history.sql} GROUP BY flyer_id,merchant,archive_from,archive_to)) AS history`
+    : "";
   const sql = `${CURRENT_CTE.replace("cur AS (", "cur AS MATERIALIZED (")},
     filtered AS (SELECT * FROM cur ${main.sql}),
     paged AS (SELECT * FROM filtered ORDER BY ${ORDER[f.sort]}, item_id ASC LIMIT ? OFFSET ?)
     SELECT (SELECT COUNT(*) FROM filtered) AS total,
       (SELECT COUNT(*) FROM cur) AS total_current,
       (SELECT json_group_array(json_object(${object})) FROM paged) AS items,
-      ${facetQueries.map((q) => q.sql).join(",")}`;
+      ${facetQueries.map((q) => q.sql).join(",")}${historySql}`;
   const result = db
     .prepare(sql)
     .get(
@@ -228,6 +287,7 @@ function queryInTransaction(f: Filters): ItemsResponse {
       f.limit,
       f.offset,
       ...facetQueries.flatMap((q) => q.params),
+      ...(history?.params ?? []),
     ) as {
     total: number;
     total_current: number;
@@ -236,6 +296,7 @@ function queryInTransaction(f: Filters): ItemsResponse {
     merchants: string;
     storage: string;
     comparison: string;
+    history?: string;
   };
   const total = result.total;
   const items = (JSON.parse(result.items) as FlyerItem[]).map((r) =>
@@ -253,7 +314,26 @@ function queryInTransaction(f: Filters): ItemsResponse {
   );
   const storage = JSON.parse(result.storage) as Facet[];
   const comparison = JSON.parse(result.comparison) as Facet[];
-  const totalCurrentItems = result.total_current;
+  const totalCurrentItems =
+    f.period === "current" && !f.weekly
+      ? result.total_current
+      : (
+          db
+            .prepare(
+              `WITH ${VISIBLE_OFFERS_CTES} SELECT COUNT(*) AS n ${FROM} WHERE i.id IN (SELECT id FROM visible_offers) AND (${IS_CURRENT})`,
+            )
+            .get() as { n: number }
+        ).n;
+  const pastMonths =
+    f.period === "past"
+      ? (db
+          .prepare(
+            `WITH ${VISIBLE_OFFERS_CTES} SELECT substr(COALESCE(i.valid_to, f.valid_to),1,7) AS month,COUNT(*) AS items ${FROM}
+     WHERE i.id IN (SELECT id FROM visible_offers) AND COALESCE(i.valid_to, f.valid_to) < datetime('now')
+     GROUP BY month ORDER BY month DESC`,
+          )
+          .all() as { month: string; items: number }[])
+      : undefined;
   const locations = db
     .prepare(
       "SELECT postal_code, region_slug FROM locations ORDER BY postal_code",
@@ -284,6 +364,21 @@ function queryInTransaction(f: Filters): ItemsResponse {
     meta: {
       datasets: datasetMeta(),
       totalCurrentItems,
+      period: f.period,
+      totalPeriodItems: result.total_current,
+      ...(f.weekly
+        ? { currentWeek: currentFlyerWeek(), grouping: "week" as const }
+        : {}),
+      ...(pastMonths ? { pastMonths } : {}),
+      ...(result.history
+        ? {
+            pastWeeks: summarizeWeeks(
+              JSON.parse(result.history) as ArchiveWindow[],
+              f.weekly ? currentFlyerWeek() : undefined,
+            ),
+            selectedWeek: f.week || null,
+          }
+        : {}),
       locations,
       lastRun: run
         ? { ...run, finished_at: toIso(run.finished_at) as string }
@@ -391,6 +486,7 @@ export function plannerOffers(
   return db.transaction(() => {
     for (const r of requests) {
       const clauses = [
+        "i.id IN (SELECT id FROM visible_offers)",
         "COALESCE(i.valid_to,f.valid_to,'9999-12-31') >= datetime('now','-1 day')",
         "COALESCE(i.valid_from,f.valid_from,'0001-01-01') <= datetime('now','+8 days')",
       ];
@@ -423,7 +519,7 @@ export function plannerOffers(
       }
       const rows = db
         .prepare(
-          `SELECT ${COLS} ${FROM} WHERE ${clauses.join(" AND ")} ORDER BY ${EFFECTIVE_UNIT_PRICE_SQL} IS NULL,${EFFECTIVE_UNIT_PRICE_SQL},${EFFECTIVE_PRICE_SQL},i.id LIMIT 501`,
+          `WITH ${VISIBLE_OFFERS_CTES} SELECT ${COLS} ${FROM} WHERE ${clauses.join(" AND ")} ORDER BY ${EFFECTIVE_UNIT_PRICE_SQL} IS NULL,${EFFECTIVE_UNIT_PRICE_SQL},${EFFECTIVE_PRICE_SQL},i.id LIMIT 501`,
         )
         .all(...args);
       results[r.key] = {

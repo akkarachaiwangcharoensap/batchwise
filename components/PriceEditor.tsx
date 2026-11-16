@@ -120,8 +120,7 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
         }}
       >
         <p className="fineprint">
-          Enter the price for the same package, quantity or rate shown in the
-          flyer. Use Save price to apply it.
+          Enter the price printed in the flyer, then select Save price.
         </p>
         <p className="fineprint">
           Source flyer price:{" "}
@@ -184,19 +183,16 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
               >
                 {saving ? "Saving price…" : "Save price"}
               </button>
-              <button
-                className="link-btn"
-                type="button"
-                disabled={
-                  saving ||
-                  current.price_basis !== "manual" ||
-                  !mode ||
-                  mode === "disabled"
-                }
-                onClick={() => void save(null)}
-              >
-                Restore source price
-              </button>
+              {current.price_basis === "manual" ? (
+                <button
+                  className="link-btn"
+                  type="button"
+                  disabled={saving || !mode || mode === "disabled"}
+                  onClick={() => void save(null)}
+                >
+                  Restore source price
+                </button>
+              ) : null}
             </div>
           </>
         )}

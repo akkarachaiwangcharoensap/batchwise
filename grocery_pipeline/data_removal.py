@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import sys
 
-from flyer_ingest import AlreadyRunning, clear_flyer_data, compact_flyer_storage, remove_updates
+from flyer_ingest import AlreadyRunning, compact_flyer_storage
 from grocery_pipeline.common.config import Config
 from grocery_pipeline.files import remove_files
-from grocery_pipeline.statscan.remove import compact_monthly_storage, remove_imports
+from grocery_pipeline.statscan.remove import compact_monthly_storage
+from grocery_pipeline.matcher.cascade import remove_source
 from grocery_pipeline.matcher.remove import clear_comparisons, compact_comparison_storage, remove_builds
 
 
@@ -56,12 +57,8 @@ def main() -> int:
                 and (not isinstance(request["fingerprint"], str) or len(request["fingerprint"]) != 64)
             ):
                 raise ValueError("Invalid clear-dataset request.")
-            if request["clear"] == "flyers":
-                result = clear_flyer_data(
-                    str(config.flyer), config.state / "cleanup-backups", request["fingerprint"]
-                )
-            elif request["clear"] == "statscan":
-                result = remove_imports(config, None, request["fingerprint"])
+            if request["clear"] in ("flyers", "statscan"):
+                result = remove_source(config, request["clear"], None, request["fingerprint"])
             else:
                 result = clear_comparisons(config, request["fingerprint"])
         else:
@@ -90,10 +87,8 @@ def main() -> int:
             ):
                 raise ValueError("Select up to 100 unique updates from one dataset.")
             ids = [target["id"] for target in targets]
-            if targets[0]["dataset"] == "flyers":
-                result = remove_updates(str(config.flyer), config.state / "cleanup-backups", ids, fingerprint)
-            elif targets[0]["dataset"] == "statscan":
-                result = remove_imports(config, ids, fingerprint)
+            if targets[0]["dataset"] in ("flyers", "statscan"):
+                result = remove_source(config, targets[0]["dataset"], ids, fingerprint)
             else:
                 result = remove_builds(config, ids, fingerprint)
     except (AlreadyRunning, BlockingIOError):
@@ -103,7 +98,7 @@ def main() -> int:
     except Exception:
         result = {
             "status": 503,
-            "error": "Storage cleanup could not finish. Try Reclaim space again."
+            "error": "Automatic storage cleanup could not finish. Data remains available."
             if compacting
             else "Removal could not finish. Review the update again to check its current data.",
         }

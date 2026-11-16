@@ -6,6 +6,7 @@ import { itemName, money, thumbSrc } from "@/lib/format";
 import { choiceKey, loadChoice } from "@/lib/benchmark-display";
 import { watchPricing } from "@/lib/watchlist-pricing";
 import { useFlyerResults } from "./useFlyerResults";
+import LocalDate from "./LocalDate";
 import Thumb from "./Thumb";
 
 /** Shared suggestions; selecting an offer and submitting a text search are separate actions. */
@@ -169,7 +170,9 @@ export default function FlyerItemSearch({
               </p>
             ) : !items.length ? (
               <p role="status" className="flyer-suggestions__message">
-                No current flyer items found.
+                {params.get("period") === "past"
+                  ? "No previous flyer items found."
+                  : "No current flyer items found."}
               </p>
             ) : null}
             <ul
@@ -218,6 +221,12 @@ export default function FlyerItemSearch({
                           {pricing.personal ? ", your price details" : ""})
                         </small>
                       )}
+                      {params.get("period") === "past" ? (
+                        <small>
+                          Past price · Ended{" "}
+                          <LocalDate iso={item.valid_to} year />
+                        </small>
+                      ) : null}
                       {item.price_basis === "manual" && (
                         <small>Edited price</small>
                       )}

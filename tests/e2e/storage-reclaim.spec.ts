@@ -1,69 +1,81 @@
 import { test, expect } from "@playwright/test";
 
 for (const width of [390, 1280]) {
-  test(`storage can be reclaimed after all updates are deleted at ${width}px`, async ({
+  test(`source deletion automatically reclaims storage at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    const compacted = new Set<string>();
+    let removed = false;
     await page.route("**/api/datasets", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
-      body.overview.flyerItems = 0;
-      body.overview.flyerUpdates = [];
+      if (body.overview) delete body.overview.history;
+      body.overview.flyerItems = removed ? 0 : 3;
+      body.overview.flyerUpdates = removed
+        ? []
+        : [
+            {
+              id: 1,
+              started_at: "2026-11-10T12:00:00Z",
+              status: "ok",
+              items_written: 3,
+              remaining_items: 3,
+              error_count: 0,
+            },
+          ];
       body.overview.comparisonUpdates = [];
-      body.overview.comparisonResults = [];
-      body.datasets.matcher = null;
-      body.flyers = null;
       body.overview.storage = [
-        {
-          id: "flyers",
-          label: "Flyers",
-          bytes: compacted.has("flyers") ? 65536 : 2097152,
-        },
-        {
-          id: "benchmark",
-          label: "Price comparisons",
-          bytes: compacted.has("matcher") ? 65536 : 8388608,
-        },
+        { id: "flyers", label: "Flyers", bytes: removed ? 65536 : 2097152 },
       ];
       await route.fulfill({ response, json: body });
     });
     await page.route("**/api/datasets/cleanup", async (route) => {
       const body = route.request().postDataJSON();
-      expect(Object.keys(body)).toEqual(["compact"]);
-      compacted.add(body.compact);
+      expect(body.compact).toBeUndefined();
+      if (body.fingerprint) removed = true;
       await route.fulfill({
-        json: { compacted: true, reclaimedBytes: 1048576, storageAfter: 65536 },
+        json: {
+          fingerprint: "a".repeat(64),
+          items: 3,
+          flyers: 1,
+          entries: 1,
+          dependencies: { items: 3, comparisons: 33, archived: 0, entries: 1 },
+          removed,
+          compacted: removed,
+          reclaimedBytes: removed ? 2031616 : 0,
+        },
       });
     });
     await page.goto("/data");
+    await page
+      .getByText("Storage breakdown & comparison coverage", { exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: /Reclaim space/ }),
+    ).toHaveCount(0);
+    await expect(page.locator(".storage-legend strong")).toHaveText("2.0 MB");
+    await page
+      .getByRole("button", { name: "Delete all flyer data", exact: true })
+      .click();
+    await expect(page.locator(".data-cascade-preview")).toContainText("33");
+    await page
+      .getByRole("button", {
+        name: "Clear all data in this dataset",
+        exact: true,
+      })
+      .click();
+    await expect(page.locator(".storage-legend strong")).toHaveText("64.0 KB");
+    await expect(page.locator(".data-removal-feedback")).toContainText(
+      "reclaimed",
+    );
+    await expect(page.locator(".data-removal-feedback")).toContainText(
+      "with dependent comparisons",
+    );
     await expect(
       page.locator(".data-stat").first().locator("strong"),
     ).toHaveText("0");
-    await expect(
-      page.getByText("No flyer updates have been recorded yet.", {
-        exact: true,
-      }),
-    ).toBeVisible();
-    for (const label of ["Flyers", "Price comparisons"]) {
-      await page
-        .getByRole("button", {
-          name: `Reclaim space for ${label}`,
-          exact: true,
-        })
-        .click();
-      const row = page
-        .locator(".storage-legend li")
-        .filter({ has: page.getByText(label, { exact: true }) });
-      await expect(row.locator("strong")).toHaveText("64.0 KB");
-    }
-    await expect(page.locator(".data-removal-feedback")).toContainText(
-      "reclaimed 1.0 MB",
-    );
-    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
-      path: `test-results/storage-reclaimed-${width}.png`,
+      path: `test-results/automatic-storage-cleanup-${width}.png`,
       fullPage: true,
     });
     expect(

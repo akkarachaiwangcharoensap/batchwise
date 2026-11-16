@@ -1,4 +1,7 @@
 "use client";
+import DisclosureTitle from "@/components/DisclosureTitle";
+
+import { writeUserValue } from "@/lib/user-data/client";
 
 import Link from "next/link";
 
@@ -13,6 +16,12 @@ import {
   categoryLabel,
   COMPARISON_LABELS,
 } from "@/lib/categories";
+import {
+  archiveMonth,
+  archiveWeek,
+  archiveWeekLabel,
+  currentFlyerWeek,
+} from "@/lib/flyer-history";
 import { getLimit, setLimit } from "@/lib/cache";
 import { useFlyerResults } from "./useFlyerResults";
 import { daysSince, formatDateTime } from "@/lib/format";
@@ -20,6 +29,7 @@ import { clearPrefs, loadPrefs, savePrefs } from "@/lib/prefs";
 import { useDatasetRefresh } from "./useDatasetRefresh";
 import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
+import FlyerArchive from "./FlyerArchive";
 
 import ProvinceSelect from "./ProvinceSelect";
 import {
@@ -69,8 +79,11 @@ export default function FlyerBrowser() {
     strict: searchParams.get("strict") === "1",
   };
   const province = referenceArea(searchParams.get("province") ?? "");
+  const past = searchParams.get("period") === "past";
+  const week = past ? archiveWeek(searchParams.get("week")) : "";
+  const month = past && !week ? archiveMonth(searchParams.get("month")) : "";
   const q = searchParams.get("q") ?? "";
-  const sort = searchParams.get("sort") ?? "name";
+  const sort = searchParams.get("sort") ?? (past ? "recent" : "name");
   const unit = searchParams.get("unit") ?? "per_100g";
 
   const setParams = useCallback(
@@ -130,8 +143,10 @@ export default function FlyerBrowser() {
     more.key === filterKey
       ? more.limit
       : ((typeof window !== "undefined" ? getLimit(filterKey) : null) ?? PAGE);
+  const browseParams = new URLSearchParams(filterKey);
+  browseParams.set("group", "week");
   const { data, error, refreshFailed, loading, dimmed, retry } =
-    useFlyerResults(filterKey, limit, restoring);
+    useFlyerResults(browseParams.toString(), limit, restoring, 60_000);
 
   // ---- phone filter sheet
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -195,7 +210,7 @@ export default function FlyerBrowser() {
             remove: () => {
               setParams({ province: null });
               try {
-                localStorage.removeItem(PROVINCE_PREF);
+                writeUserValue(PROVINCE_PREF, null);
               } catch {
                 /* Storage may be unavailable. */
               }
@@ -288,10 +303,16 @@ export default function FlyerBrowser() {
   const secondaryCount = activeChips.filter(
     (c) => !c.id.startsWith("c-") && c.id !== "q",
   ).length;
-  const hasFilters = activeChips.length > 0 || sort !== "name";
+  const hasFilters =
+    activeChips.length > 0 || sort !== (past ? "recent" : "name") || !!month;
   const resetAll = () => {
     clearPrefs();
-    router.replace(pathname, { scroll: false });
+    router.replace(
+      past ? `${pathname}?period=past${week ? `&week=${week}` : ""}` : pathname,
+      {
+        scroll: false,
+      },
+    );
   };
 
   return (
@@ -304,7 +325,7 @@ export default function FlyerBrowser() {
         <section className="hero">
           <div className="hero-heading">
             <div className="hero-copy">
-              <h1>This week’s flyer prices</h1>
+              <h1>{past ? "Flyer history" : "This week’s flyer prices"}</h1>
               <p>
                 {data?.meta.locations.length === 1
                   ? `Flyers for ${data.meta.locations[0].postal_code} · `
@@ -325,7 +346,7 @@ export default function FlyerBrowser() {
               </Link>
             </div>
           </div>
-          {stale || problem ? (
+          {!past && (stale || problem) ? (
             <p className="notice" role="status">
               {stale
                 ? `This data is ${daysSince(run!.finished_at)} days old, so some deals may have ended.`
@@ -333,6 +354,73 @@ export default function FlyerBrowser() {
             </p>
           ) : null}
         </section>
+
+        <div className="flyer-period-bar">
+          <div className="seg" role="group" aria-label="Flyer period">
+            <button
+              type="button"
+              aria-pressed={!past}
+              onClick={() =>
+                setParams({
+                  period: null,
+                  month: null,
+                  week: null,
+                  limit: null,
+                  offset: null,
+                })
+              }
+            >
+              Current flyers
+            </button>
+            <button
+              type="button"
+              aria-pressed={past}
+              onClick={() =>
+                setParams({ period: "past", limit: null, offset: null })
+              }
+            >
+              Previous flyers
+            </button>
+          </div>
+        </div>
+        {past ? (
+          <p className="archive-notice">
+            These offers have ended. Prices are shown for reference.
+          </p>
+        ) : (
+          <p className="archive-notice">
+            {archiveWeekLabel(data?.meta.currentWeek ?? currentFlyerWeek())} ·
+            Eastern time. Offers overlapping this week; check each offer’s
+            dates. Missing a new flyer? Refresh flyers in Settings.
+          </p>
+        )}
+
+        {past ? (
+          <FlyerArchive
+            weeks={data?.meta.pastWeeks ?? []}
+            week={week}
+            month={month}
+            months={data?.meta.pastMonths ?? []}
+            query={filterKey}
+            loading={loading}
+            onWeek={(value) =>
+              setParams({
+                week: value || null,
+                month: null,
+                offset: null,
+                limit: null,
+              })
+            }
+            onMonth={(value) =>
+              setParams({
+                month: value || null,
+                week: null,
+                offset: null,
+                limit: null,
+              })
+            }
+          />
+        ) : null}
 
         <form
           className="browse-product-filter"
@@ -376,10 +464,12 @@ export default function FlyerBrowser() {
         </form>
 
         <details className="browse-reference quiet-details">
-          <summary>
-            Average prices for{" "}
-            {REFERENCE_AREAS.find((a) => a.code === province)?.name ??
-              "the flyer’s region"}
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>
+              Average prices for{" "}
+              {REFERENCE_AREAS.find((a) => a.code === province)?.name ??
+                "the flyer’s region"}
+            </DisclosureTitle>
           </summary>
           <div>
             <ProvinceSelect
@@ -387,8 +477,8 @@ export default function FlyerBrowser() {
               onChange={(value) => {
                 setParams({ province: value || null });
                 try {
-                  if (value) localStorage.setItem(PROVINCE_PREF, value);
-                  else localStorage.removeItem(PROVINCE_PREF);
+                  if (value) writeUserValue(PROVINCE_PREF, value);
+                  else writeUserValue(PROVINCE_PREF, null);
                 } catch {
                   /* Browser storage may be unavailable. */
                 }
@@ -569,19 +659,28 @@ export default function FlyerBrowser() {
                 </button>
                 {error.hint ? <p>{error.hint}</p> : null}
               </div>
-            ) : !data || restoring ? (
+            ) : !data ||
+              restoring ||
+              (data.meta.period ?? "current") !== (past ? "past" : "current") ||
+              (past && (data.meta.selectedWeek ?? "") !== week) ? (
               <SkeletonGrid />
             ) : data.total === 0 ? (
               <div className="state">
                 <h2>
-                  {data.meta.totalCurrentItems === 0
-                    ? "No flyer data yet"
-                    : "Nothing matches these filters"}
+                  {past && data.meta.totalPeriodItems === 0
+                    ? "No previous flyers saved yet"
+                    : !past && data.meta.totalPeriodItems === 0
+                      ? "No flyer data yet"
+                      : "Nothing matches these filters"}
                 </h2>
                 <p>
-                  {data.meta.totalCurrentItems === 0
-                    ? "No current flyers are available. Check again after the next update."
-                    : "Try removing a filter or searching for something else."}
+                  {past && data.meta.totalPeriodItems === 0
+                    ? "Flyers will appear here after their offers end, as long as their data is retained."
+                    : !past && data.meta.totalPeriodItems === 0
+                      ? "No current flyers are available. Check again after the next update."
+                      : past
+                        ? "Try another week, remove a filter or search for something else."
+                        : "Try removing a filter or searching for something else."}
                 </p>
                 {hasFilters ? (
                   <button type="button" className="btn" onClick={resetAll}>
@@ -596,6 +695,8 @@ export default function FlyerBrowser() {
                     <li key={it.item_id}>
                       <ItemTile
                         item={it}
+                        archived={data.meta.period === "past"}
+                        showDates={!past}
                         postal={state.postal}
                         referenceProvince={province}
                         sourceGeneration={

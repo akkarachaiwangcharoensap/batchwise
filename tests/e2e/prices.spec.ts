@@ -22,7 +22,7 @@ test("shared price corrections persist and update browsing, units, benchmarks an
     .getByLabel("Package unit", { exact: true })
     .selectOption("kg");
   await expect(
-    reference.getByText("Reference saved on this device.", { exact: true }),
+    reference.getByText("Reference updated.", { exact: true }),
   ).toBeVisible();
   await openItemEditor(page);
   const form = page.locator(".price-editor__form");

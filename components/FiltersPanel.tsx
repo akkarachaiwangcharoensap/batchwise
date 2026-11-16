@@ -1,4 +1,5 @@
 "use client";
+import DisclosureTitle from "@/components/DisclosureTitle";
 
 import { forwardRef, useState } from "react";
 import { STORAGE_OPTIONS, COMPARISON_LABELS } from "@/lib/categories";
@@ -208,7 +209,9 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
           !state.benchmarkHigh
         }
       >
-        <summary>Price comparisons</summary>
+        <summary className="disclosure-trigger">
+          <DisclosureTitle>Price comparisons</DisclosureTitle>
+        </summary>
         <FilterCheckbox
           label="Has a reference"
           checked={state.benchmarkOnly}
@@ -272,7 +275,9 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
           onChange={(v) => onSet({ food: v ? null : "0" })}
         />
         <details className="quiet-details">
-          <summary>Label accuracy options</summary>
+          <summary className="disclosure-trigger">
+            <DisclosureTitle>Label accuracy options</DisclosureTitle>
+          </summary>
           <FilterCheckbox
             label="Confident categories"
             hint="Hides items we weren’t sure how to categorize"

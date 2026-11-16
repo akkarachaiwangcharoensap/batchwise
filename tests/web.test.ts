@@ -1,3 +1,9 @@
+import { savedUserFixture } from "./support/user-data";
+import {
+  readUserValue,
+  writeUserValue,
+  flushUserData,
+} from "../lib/user-data/client";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -360,11 +366,10 @@ Object.defineProperty(globalThis, "sessionStorage", {
   configurable: true,
 });
 
-test("legacy preference migration, URL values and reset", () => {
-  localStorage.setItem(
-    "flyer:filters:v1",
-    "category=produce&sort=unit&unknown=1",
-  );
+test("database preferences preserve URL values and reset", async () => {
+  await savedUserFixture({
+    "flyer:filters:v1": "category=produce&sort=unit&unknown=1",
+  });
   assert.equal(loadPrefs(), "category=produce&sort=unit");
   savePrefs(
     "comparison=below_benchmark&benchmark_confidence=all&q=apple&limit=240",
@@ -865,41 +870,26 @@ test("alternative packages preserve requested weight and combined limits", async
   );
 });
 
-test("shopping plan storage synchronizes writes and preserves damaged state", async () => {
+test("shopping plan database store preserves damaged state", async () => {
   const { PLANNER_KEY, EMPTY_PLAN } = await import("../lib/planner");
   const { updatePlanner } = await import("../lib/planner-store");
-  const oldWindow = globalThis.window;
-  // Existing storage fixture implements getItem/setItem; exercise the real store boundary.
-  Object.defineProperty(globalThis, "window", {
-    value: { dispatchEvent: () => true },
-    configurable: true,
-  });
-  try {
-    localStorage.setItem(PLANNER_KEY, JSON.stringify(EMPTY_PLAN));
-    assert.equal(
-      updatePlanner((p) => ({
-        ...p,
-        lists: p.lists.map((l) => ({ ...l, name: "Party" })),
-      })),
-      true,
-    );
-    assert.equal(
-      JSON.parse(localStorage.getItem(PLANNER_KEY)!).lists[0].name,
-      "Party",
-    );
-    localStorage.setItem(PLANNER_KEY, '{"version":999}');
-    assert.equal(
-      updatePlanner(() => EMPTY_PLAN),
-      false,
-    );
-    assert.equal(localStorage.getItem(PLANNER_KEY), '{"version":999}');
-  } finally {
-    localStorage.removeItem(PLANNER_KEY);
-    Object.defineProperty(globalThis, "window", {
-      value: oldWindow,
-      configurable: true,
-    });
-  }
+  await savedUserFixture({ [PLANNER_KEY]: JSON.stringify(EMPTY_PLAN) });
+  assert.equal(
+    updatePlanner((p) => ({
+      ...p,
+      lists: p.lists.map((l) => ({ ...l, name: "Party" })),
+    })),
+    true,
+  );
+  await flushUserData();
+  assert.equal(JSON.parse(readUserValue(PLANNER_KEY)!).lists[0].name, "Party");
+  await savedUserFixture({ [PLANNER_KEY]: '{"version":999}' });
+  assert.equal(
+    updatePlanner(() => EMPTY_PLAN),
+    false,
+  );
+  assert.equal(readUserValue(PLANNER_KEY), '{"version":999}');
+  await savedUserFixture();
 });
 
 test("cart membership toggles across old lists without deleting watch or completed data", async () => {
@@ -1014,7 +1004,7 @@ test("cart personal references require matching evidence, generation and geograp
       flyer_price: 0.2,
       requested_scope: "ON",
     };
-  localStorage.setItem(
+  writeUserValue(
     key,
     JSON.stringify({
       productId: "21",
@@ -1032,7 +1022,8 @@ test("cart personal references require matching evidence, generation and geograp
     cartBenchmark({ ...item, price: item.price! + 1 }, "valid", "ON"),
     null,
   );
-  localStorage.removeItem(key);
+  writeUserValue(key, null);
+  await flushUserData();
 });
 
 test("default per-unit pricing resolves one unit without an input change event", async () => {
@@ -1298,7 +1289,13 @@ test("dataset overview reports measured storage and bounded recorded history wit
     .all();
   assert.deepEqual(
     status.overview.flyerUpdates.map(
-      ({ remaining_items, remaining_flyers, ...run }) => {
+      ({
+        remaining_items,
+        remaining_flyers,
+        dependent_comparisons,
+        ...run
+      }) => {
+        assert.ok(Number.isSafeInteger(dependent_comparisons));
         assert.ok(Number.isSafeInteger(remaining_items));
         assert.ok(Number.isSafeInteger(remaining_flyers));
         return run;

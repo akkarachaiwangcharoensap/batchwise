@@ -121,7 +121,7 @@ def test_compaction_error_does_not_misreport_committed_flyer_deletion(config, mo
     result = remove_updates(str(config.flyer), config.state / "cleanup-backups", [1], plan["fingerprint"])
     assert result["removed"] and result["backupCreated"]
     assert result["compacted"] is False
-    assert "Reclaim space" in result["storageWarning"]
+    assert "Storage cleanup could not finish" in result["storageWarning"]
     with readonly(config.flyer) as conn:
         assert conn.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 0
 

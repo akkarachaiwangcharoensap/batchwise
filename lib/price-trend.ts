@@ -2,6 +2,8 @@ export interface TrendObservation {
   month: string;
   value: number | null;
   flags: string;
+  reason?: string;
+  sourceValue?: number | null;
 }
 export interface CalendarPoint extends TrendObservation {
   missingReason: string | null;
@@ -32,6 +34,7 @@ export function trendYears(history: TrendObservation[]): number[] {
 export function calendarYear(
   history: TrendObservation[],
   year: number,
+  publishedThrough?: string | null,
 ): CalendarPoint[] {
   const byMonth = new Map(history.map((p) => [p.month, p]));
   const last = history.reduce(
@@ -47,12 +50,17 @@ export function calendarYear(
       value:
         value != null && Number.isFinite(value) && value > 0 ? value : null,
       flags: found?.flags ?? "",
+      ...(found && "sourceValue" in found
+        ? { sourceValue: found.sourceValue }
+        : {}),
       missingReason:
         value != null && Number.isFinite(value) && value > 0
           ? null
-          : month > last
-            ? "Not published yet"
-            : "No published price",
+          : found?.reason
+            ? found.reason
+            : month > (publishedThrough ?? last)
+              ? "Not published yet"
+              : "No published price",
     };
   });
 }

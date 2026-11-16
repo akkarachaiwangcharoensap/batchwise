@@ -11,6 +11,7 @@ for (const width of [390, 1280]) {
     await page.route("**/api/datasets", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
+      if (body.overview) delete body.overview.history;
       body.overview.monthlyRecords = imports.size * 12;
       body.overview.monthlyUpdates = [...imports].map((id) => ({
         id,
@@ -76,7 +77,7 @@ for (const width of [390, 1280]) {
       page.getByRole("heading", { name: "Manage data", exact: true }),
     ).toBeVisible();
     const monthly = page.getByRole("region", {
-      name: "Monthly-average imports",
+      name: "Monthly-average import groups",
       exact: true,
     });
     await monthly
@@ -96,7 +97,7 @@ for (const width of [390, 1280]) {
     );
     expect(applied).toBe(0);
     await monthly
-      .getByRole("button", { name: "Delete update and data", exact: true })
+      .getByRole("button", { name: "Delete entire group", exact: true })
       .click();
     await expect(
       monthly.getByRole("checkbox", {

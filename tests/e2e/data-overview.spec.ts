@@ -37,23 +37,43 @@ for (const width of [390, 1280]) {
     });
     await page.goto("/data");
     await expect(
-      page.getByRole("heading", { name: "Your data" }),
+      page.getByRole("heading", { name: "Fetched data" }),
     ).toBeVisible();
     await expect(page.locator(".data-stats")).toContainText("3.0 MB");
+    await page
+      .getByText("Storage breakdown & comparison coverage", { exact: true })
+      .click();
     await expect(page.locator(".storage-legend")).toContainText("Not loaded");
     await expect(page.locator(".update-bars > li")).toHaveCount(2);
-    await expect(page.locator(".update-bars > li").last()).toContainText(
+    await expect(page.locator(".update-bars > li").first()).toContainText(
       "Partly completed",
     );
     await expect(
-      page.getByRole("region", { name: "Recent flyer updates", exact: true }),
+      page.getByRole("region", { name: "Flyer fetch groups", exact: true }),
     ).toContainText("not new items or a price history");
     await expect(
       page
         .locator(".update-bars > li")
-        .last()
+        .first()
         .locator(".update-bar-track > span"),
     ).toHaveAttribute("style", "width: 50%;");
+    const groupRow = await page
+      .locator(".update-bars > li")
+      .first()
+      .boundingBox();
+    expect(groupRow!.height).toBeLessThan(140);
+    const toggle = page.locator(".data-derived > summary");
+    await expect(toggle).toHaveCSS("list-style-type", "none");
+    await expect(toggle.locator(".disclosure-show")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Stored files", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        name: "Tools & source information",
+        exact: true,
+      }),
+    ).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: `test-results/settings-data-${width}.png`,

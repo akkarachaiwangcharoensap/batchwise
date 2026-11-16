@@ -14,6 +14,7 @@ import {
 } from "@/lib/format";
 import type { FlyerItem } from "@/lib/types";
 import { FROM_LIST_FLAG } from "./BackLink";
+import LocalDate from "./LocalDate";
 import PriceTag from "./PriceTag";
 import Tags from "./Tags";
 import Thumb from "./Thumb";
@@ -24,11 +25,15 @@ export default function ItemTile({
   postal = "",
   referenceProvince = "",
   sourceGeneration = "",
+  archived = false,
+  showDates = false,
 }: {
   item: FlyerItem;
   postal?: string;
   referenceProvince?: string;
   sourceGeneration?: string;
+  archived?: boolean;
+  showDates?: boolean;
 }) {
   const itemQuery = new URLSearchParams();
   if (postal) itemQuery.set("postal", postal);
@@ -68,6 +73,57 @@ export default function ItemTile({
       </div>
       <div className="tile__body">
         <p className="tile__store">{item.merchant}</p>
+        {archived || (showDates && item.offer_status === "ended") ? (
+          <p className="tile__past">
+            Past price · Ended{" "}
+            <LocalDate iso={item.valid_to} year timeZone="America/Toronto" />
+          </p>
+        ) : showDates ? (
+          <p className="tile__dates">
+            {item.offer_status === "upcoming" ? (
+              <>
+                Starts{" "}
+                <LocalDate
+                  iso={item.valid_from}
+                  year
+                  timeZone="America/Toronto"
+                />
+              </>
+            ) : item.valid_to ? (
+              <>
+                Valid until{" "}
+                <LocalDate
+                  iso={item.valid_to}
+                  year
+                  timeZone="America/Toronto"
+                />
+              </>
+            ) : item.valid_from ? (
+              <>
+                From{" "}
+                <LocalDate
+                  iso={item.valid_from}
+                  year
+                  timeZone="America/Toronto"
+                />{" "}
+                · No end date stated
+              </>
+            ) : (
+              "Offer dates unavailable"
+            )}
+            {item.offer_status === "upcoming" && item.valid_to ? (
+              <>
+                {" "}
+                · Ends{" "}
+                <LocalDate
+                  iso={item.valid_to}
+                  year
+                  timeZone="America/Toronto"
+                />
+              </>
+            ) : null}
+          </p>
+        ) : null}
         <h3 className="tile__name">
           <Link
             href={`/item/${item.item_id}${itemQuery.size ? `?${itemQuery}` : ""}`}

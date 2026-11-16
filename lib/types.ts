@@ -34,6 +34,7 @@ export interface FlyerItem {
   cutout_image_url: string | null;
   item_url: string | null;
   link_source: "api" | "constructed" | null;
+  offer_status?: "active" | "ended" | "upcoming" | "unknown";
   valid_from: string | null; // ISO, UTC
   valid_to: string | null;
 }
@@ -56,6 +57,13 @@ export interface ItemsResponse {
     benchmarksVerified?: boolean;
     datasets?: DatasetMeta;
     totalCurrentItems: number;
+    period?: "current" | "past";
+    totalPeriodItems?: number;
+    grouping?: "week";
+    currentWeek?: string;
+    pastMonths?: { month: string; items: number }[];
+    pastWeeks?: import("./flyer-history").ArchiveWeek[];
+    selectedWeek?: string | null;
     locations: { postal_code: string; region_slug: string | null }[];
     lastRun: {
       finished_at: string; // ISO, UTC
@@ -142,6 +150,12 @@ export interface DataFile {
   modified_at: string;
 }
 export interface DatasetOverview {
+  history?: {
+    flyers: DatasetOverview["flyerUpdates"];
+    statscan: NonNullable<DatasetOverview["monthlyUpdates"]>;
+    matcher: NonNullable<DatasetOverview["comparisonUpdates"]>;
+  };
+  storageCleanupPending?: boolean;
   files?: {
     backups: DataFile[];
     downloads: DataFile[];
@@ -154,6 +168,7 @@ export interface DatasetOverview {
     rows_read: number;
     latest_month: string;
     remaining_records: number;
+    dependent_comparisons?: number;
     first_month: string | null;
     last_month: string | null;
   }[];
@@ -178,6 +193,7 @@ export interface DatasetOverview {
     items_written: number;
     error_count: number;
     remaining_items?: number;
+    dependent_comparisons?: number;
     remaining_flyers?: number;
   }[];
 }

@@ -12,7 +12,8 @@ See [architecture](ARCHITECTURE.md) for benchmark publication and generation che
 | `statscan.db` | `grocery_pipeline.statscan` | Products, geographies, monthly observations, source flags and successful ingest provenance. Full source monthly history is retained. |
 | `benchmark.db` | `grocery_pipeline.matcher` | Rebuildable matches, comparisons, source identities, seed snapshots and build provenance. Archived matches have bounded retention; this is not flyer price history. |
 | `data/raw`, `data/state` (configurable) | Pipeline worker / CLI | Downloaded archives, conditional-request state, locks, job JSON, logs and failed-attempt audit. Jobs/logs are retained for seven days. |
-| Browser `localStorage` | Shopping UI | Cart/legacy shopping lists and watches under `flyer:shopping-plan:v1`, preferences and personal reference choices. No server cart database or account synchronization. |
+| `data/user.db` (`USER_DB`) | Personal-data API | Cookie-isolated profiles, cart/legacy lists and watches under `flyer:shopping-plan:v1`, preferences and evidence-keyed reference choices. WAL transactions and record revisions protect writes. |
+| Browser `localStorage` | Legacy import only | Old durable values are imported once without replacing server values, then left untouched as a backup. No new durable writes. |
 | Browser `sessionStorage` and memory | Browsing UI | Search, bounded result cache, loaded counts, navigation context and scroll restoration. These are disposable caches, not history. |
 
 Node opens the three SQLite databases read-only through `lib/db.ts` and enables
@@ -110,7 +111,8 @@ flowchart TD
   List --> UI[Browser]
   Detail --> UI
   Cart --> UI
-  Saved[Browser cart snapshots] --> UI
+  Saved[(user.db: personal profiles and saved snapshots)] --> Personal[Cookie-scoped personal-data API]
+  Personal --> UI
 ```
 
 - **Browse:** `FlyerBrowser` manages URL/preferences and `useFlyerResults` /
@@ -123,9 +125,9 @@ flowchart TD
 - **Item:** `/item/[id]` calls `getItem()` on the server and can retrieve an
   expired row. `findSimilar()` searches current alternatives conservatively.
   `/api/items/:id/benchmark` reads selected products, geography and monthly history;
-  personal mappings affect browser display rather than shared source records.
-- **Cart:** `usePlanner()` reads validated localStorage snapshots and synchronizes
-  browser tabs. `/api/cart?ids=…&postal=…&province=…` re-reads saved numeric IDs,
+  personal mappings persist in `user.db` and affect display rather than shared source records.
+- **Cart:** `usePlanner()` reads hydrated, validated personal database snapshots
+  through `/api/user-data` and synchronizes browser tabs. `/api/cart?ids=…&postal=…&province=…` re-reads saved numeric IDs,
   at most 100 per request, returning live rows (including expired ones),
   `is_current`, benchmark generation and geography scopes. Missing IDs are omitted.
   The cart falls back to saved snapshots when a row is missing and keeps the user's
@@ -411,7 +413,7 @@ returns an explanatory unchanged result without failing flyer ingestion.
 The cleanup endpoint also accepts `{clear: "flyers" | "statscan" | "matcher",
 fingerprint}`. Preview covers the complete dataset, including entries outside the
 recent history. Confirmation removes owned records and supporting metadata while
-preserving database schemas, other source databases, browser watchlists and
+preserving database schemas, other source databases, personal database watchlists and
 version-controlled seeds. Each owner backs up and compacts its own dataset.
 Deletion can be reversed only through an explicit backup restore or reimport.
 
@@ -433,3 +435,31 @@ is permanent, with no new backup. Partial filesystem failure reports actual remo
 counts/bytes and a retry message; the UI reloads the remaining inventory. Source
 archives can be removed without deleting normalized observations. Downloads and
 backups have separate totals from live database plus WAL storage.
+
+## Personal data persistence (implemented November 13, 2026)
+
+`user.db` is a fourth, independent database. It is writable only through the
+personal-data API; it is never attached to `lib/db.ts` or modified by flyer,
+StatCan, matching, source deletion or compaction jobs. It is not a source dataset
+and is excluded from source-wide Clear all. `USER_DB` defaults inside the app at
+`data/user.db`; source path defaults and ingestion invocation remain unchanged.
+
+A 256-bit opaque HttpOnly cookie selects a profile; only its SHA-256 hash is stored.
+There is no global fallback profile, client-supplied owner or account sync.
+`user_profiles` records creation/import status, and `user_records` uses the
+(profile, key) primary key with serialized value, revision and update time. Null
+tombstones preserve deletion revisions. Data is loaded before URL preference
+restoration; URL parameters still win. Migration uses one transaction and never
+replaces existing records, including tombstones. Damaged imports fail atomically
+and leave local data intact; the UI provides legacy export and an explicit skip.
+
+Per-record compare-and-set revisions protect saves; a multi-record conflict
+rolls back the whole batch. Identical retries are idempotent even if a response
+was lost. Browser edits are optimistic in memory until acknowledged; failures and
+conflicts are visible, exportable and retryable. Forced closure can lose unsaved
+in-memory edits. Cross-tab messages carry only a reload signal; focus/minute
+revalidation reads saved records. Temporary result caches and navigation state
+remain browser-owned. Exports can be explicitly restored in Settings. Cookie loss
+loses profile access, not server records; export/import provides manual recovery
+or transfer. Back up `USER_DB` with SQLite's backup API, including it in server
+backup policy independently of source dataset backups.

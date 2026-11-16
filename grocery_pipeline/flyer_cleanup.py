@@ -55,6 +55,18 @@ def main() -> int:
             expected=request["fingerprint"],
             protected=corrected_ids,
         )
+        if result.get("removed") and not result.get("compacted", True):
+            from grocery_pipeline.storage_cleanup import schedule
+
+            try:
+                schedule(config)
+                result["storageWarning"] = (
+                    "Data deleted. Storage cleanup will retry automatically while an open reader finishes."
+                )
+            except OSError:
+                result["storageWarning"] = (
+                    "Data deleted, but automatic storage cleanup could not start. Check the server worker configuration."
+                )
     except AlreadyRunning:
         result = {
             "status": 409,

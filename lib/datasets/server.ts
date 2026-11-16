@@ -198,7 +198,7 @@ export function getDatasetStatus(): DatasetStatus {
       (SELECT COUNT(*) FROM benchmark.comparisons c JOIN benchmark.matches m USING(item_key) WHERE m.build_run_id=b.id) AS comparison_records,
       (SELECT COUNT(*) FROM benchmark.archived_matches a WHERE json_valid(a.match_json) AND json_extract(a.match_json,'$.build_run_id')=b.id) AS archived_items,
       b.id=(SELECT MAX(id) FROM benchmark.build_runs) AS current
-    FROM benchmark.build_runs b ${visibleBuilds} ORDER BY b.id DESC LIMIT 8
+    FROM benchmark.build_runs b ${visibleBuilds} ORDER BY b.id DESC
   `,
         )
         .all()
@@ -207,11 +207,92 @@ export function getDatasetStatus(): DatasetStatus {
           return { ...entry, current: !!entry.current };
         })
     : [];
+  // Fetch/import IDs already own the retained source rows. Group generated
+  // comparisons by that provenance, even when matching finishes after fetching.
+  const flyerGroups = new Map<number, number>(
+    hasBenchmark
+      ? (
+          db
+            .prepare(
+              `
+    SELECT i.last_seen_run_id AS id, COUNT(*) AS n FROM benchmark.comparisons c
+    JOIN items i ON i.id=c.flyer_item_id JOIN flyers f ON f.id=i.flyer_id
+    WHERE c.source_flyer_id=f.source_flyer_id AND c.source_item_id=i.source_item_id
+    GROUP BY i.last_seen_run_id`,
+            )
+            .all() as { id: number; n: number }[]
+        ).map((r) => [r.id, r.n])
+      : [],
+  );
+  const monthlyGroups = new Map<number, number>(
+    hasBenchmark && hasStatscan
+      ? (
+          db
+            .prepare(
+              `
+    WITH affected AS (SELECT DISTINCT p.ingest_run_id AS id,m.item_key
+      FROM benchmark.comparisons c JOIN benchmark.matches m USING(item_key)
+      JOIN statscan.prices p ON p.product_id=m.product_id
+        AND p.geography_id=json_extract(c.payload,'$.geography_id')
+        AND p.ref_month=json_extract(c.payload,'$.reference_month')
+      WHERE json_valid(c.payload)
+      UNION
+      SELECT sole.id,m.item_key FROM benchmark.matches m JOIN (
+        SELECT product_id,MIN(ingest_run_id) AS id FROM statscan.prices
+        GROUP BY product_id HAVING COUNT(DISTINCT ingest_run_id)=1
+      ) sole ON sole.product_id=m.product_id)
+    SELECT a.id,COUNT(*) AS n FROM affected a JOIN benchmark.comparisons c USING(item_key)
+    GROUP BY a.id`,
+            )
+            .all() as { id: number; n: number }[]
+        ).map((r) => [r.id, r.n])
+      : [],
+  );
   const flyerItems = (
     db.prepare("SELECT COUNT(*) AS n FROM items").get() as { n: number }
   ).n;
+  const monthlyHistory = hasStatscan
+    ? (
+        db
+          .prepare(
+            `SELECT r.id,r.finished_at,r.rows_read,r.latest_month,
+        (SELECT COUNT(*) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS remaining_records,
+        (SELECT MIN(ref_month) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS first_month,
+        (SELECT MAX(ref_month) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS last_month
+        FROM statscan.ingest_runs r ORDER BY r.id DESC`,
+          )
+          .all() as NonNullable<
+          NonNullable<DatasetStatus["overview"]>["monthlyUpdates"]
+        >
+      ).map((row) => ({
+        ...row,
+        dependent_comparisons: monthlyGroups.get(row.id) ?? 0,
+      }))
+    : [];
+  const flyerHistory = db
+    .prepare(
+      `SELECT r.id,r.started_at,r.finished_at,r.status,r.items_written,r.error_count,
+          (SELECT COUNT(*) FROM items i WHERE i.last_seen_run_id=r.id) AS remaining_items,
+          (SELECT COUNT(*) FROM flyers f WHERE f.last_seen_run_id=r.id AND NOT EXISTS
+            (SELECT 1 FROM items i WHERE i.flyer_id=f.id AND (i.last_seen_run_id IS NULL OR i.last_seen_run_id<>r.id))) AS remaining_flyers
+          FROM fetch_runs r ORDER BY r.id DESC`,
+    )
+    .all()
+    .map((value) => {
+      const row = value as NonNullable<
+        DatasetStatus["overview"]
+      >["flyerUpdates"][number];
+      return {
+        ...row,
+        dependent_comparisons: flyerGroups.get(row.id) ?? 0,
+      };
+    });
   return {
     overview: {
+      storageCleanupPending:
+        read<{ pending: boolean }>(
+          path.join(stateDir(), "storage-cleanup.json"),
+        )?.pending === true,
       files: dataFiles(),
       flyerItems,
       monthlyRecords: hasStatscan
@@ -221,20 +302,17 @@ export function getDatasetStatus(): DatasetStatus {
             }
           ).n
         : 0,
-      monthlyUpdates: hasStatscan
-        ? (db
-            .prepare(
-              `SELECT r.id,r.finished_at,r.rows_read,r.latest_month,
-        (SELECT COUNT(*) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS remaining_records,
-        (SELECT MIN(ref_month) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS first_month,
-        (SELECT MAX(ref_month) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS last_month
-        FROM statscan.ingest_runs r ORDER BY r.id DESC LIMIT 8`,
-            )
-            .all() as NonNullable<DatasetStatus["overview"]>["monthlyUpdates"])
-        : [],
-      comparisonUpdates: comparisonUpdates as NonNullable<
+      monthlyUpdates: monthlyHistory.slice(0, 8),
+      comparisonUpdates: comparisonUpdates.slice(0, 8) as NonNullable<
         DatasetStatus["overview"]
       >["comparisonUpdates"],
+      history: {
+        flyers: flyerHistory,
+        statscan: monthlyHistory,
+        matcher: comparisonUpdates as NonNullable<
+          NonNullable<DatasetStatus["overview"]>["comparisonUpdates"]
+        >,
+      },
       comparisonResults: hasBenchmark
         ? (db
             .prepare(
@@ -268,15 +346,7 @@ export function getDatasetStatus(): DatasetStatus {
         }
         return { id, label, bytes };
       }),
-      flyerUpdates: db
-        .prepare(
-          `SELECT r.id,r.started_at,r.finished_at,r.status,r.items_written,r.error_count,
-          (SELECT COUNT(*) FROM items i WHERE i.last_seen_run_id=r.id) AS remaining_items,
-          (SELECT COUNT(*) FROM flyers f WHERE f.last_seen_run_id=r.id AND NOT EXISTS
-            (SELECT 1 FROM items i WHERE i.flyer_id=f.id AND (i.last_seen_run_id IS NULL OR i.last_seen_run_id<>r.id))) AS remaining_flyers
-          FROM fetch_runs r ORDER BY r.id DESC LIMIT 8`,
-        )
-        .all() as NonNullable<DatasetStatus["overview"]>["flyerUpdates"],
+      flyerUpdates: flyerHistory.slice(0, 8),
     },
     registry,
     datasets,

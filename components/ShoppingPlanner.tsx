@@ -1,4 +1,6 @@
 "use client";
+import DisclosureTitle from "@/components/DisclosureTitle";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { updatePlanner, usePlanner } from "@/lib/planner-store";
@@ -114,7 +116,7 @@ export default function ShoppingPlanner() {
       return true;
     }
     setMessage(
-      "Could not save. Check browser storage or group capacity (200 items per group).",
+      "Could not save. Check the saved-data status or group capacity (200 items per group).",
     );
     return false;
   }
@@ -184,7 +186,7 @@ export default function ShoppingPlanner() {
             ? "Looking for current offers…"
             : error
               ? ""
-              : "Prices checked · saved on this device.")}
+              : "Prices checked · saved in your profile.")}
       </p>
       <div className="watch-layout">
         <aside className="watch-groups" aria-label="Watchlist groups">
@@ -261,7 +263,9 @@ export default function ShoppingPlanner() {
             </div>
           </div>
           <details key={`group:${list.id}`} className="watch-manage">
-            <summary>Group settings</summary>
+            <summary className="disclosure-trigger">
+              <DisclosureTitle>Group settings</DisclosureTitle>
+            </summary>
             <div className="watch-manage__body">
               <form
                 className="watch-rename"
@@ -313,7 +317,7 @@ export default function ShoppingPlanner() {
                   Move group up
                 </button>
                 <button
-                  className="btn watch-delete-group"
+                  className="btn btn--danger watch-delete-group"
                   disabled={state.lists.length < 2}
                   onClick={() =>
                     change(
@@ -548,7 +552,7 @@ export default function ShoppingPlanner() {
             })}
           </ul>
           <p className="watch-help">
-            Saved on this device. Retailer conditions may apply.
+            Saved to your database profile. Retailer conditions may apply.
           </p>
         </section>
       </div>
