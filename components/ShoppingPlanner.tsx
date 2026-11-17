@@ -18,6 +18,7 @@ import WatchlistItem from "./WatchlistItem";
 import FlyerItemSearch from "./FlyerItemSearch";
 import InfoTip from "./InfoTip";
 import AutosaveName from "./AutosaveName";
+import ShoppingListShare from "./ShoppingListShare";
 
 type Results = Record<string, { items: FlyerItem[]; truncated: boolean }>;
 export default function ShoppingPlanner() {
@@ -165,6 +166,7 @@ export default function ShoppingPlanner() {
           </InfoTip>
         </div>
       </header>
+      <ShoppingListShare state={state} />
       {storageError && (
         <p className="notice" role="alert">
           {storageError}

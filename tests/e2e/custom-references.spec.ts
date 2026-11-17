@@ -1,6 +1,50 @@
 import { test, expect } from "@playwright/test";
 import { openItemEditor } from "./item-editor";
 
+test("Custom dropdown supports filtering, Enter selection and Escape without closing the editor", async ({
+  page,
+}) => {
+  await page.goto("/references");
+  for (const name of ["Blueberries", "Raspberries"]) {
+    await page
+      .getByRole("button", { name: "Add custom reference", exact: true })
+      .click();
+    await page.getByLabel("Reference name", { exact: true }).fill(name);
+    await page.getByLabel("Average price (CAD)", { exact: true }).fill("6");
+    await page
+      .getByRole("button", { name: "Save custom reference", exact: true })
+      .click();
+    await expect(page.locator(".user-data-status")).toHaveCount(0);
+  }
+  await page.goto("/item/2");
+  await openItemEditor(page, "Comparison");
+  await page.getByRole("button", { name: "Custom", exact: true }).click();
+  const input = page.getByRole("combobox", {
+    name: "Search custom references",
+  });
+  await expect(input).toBeFocused();
+  await input.fill("Blue");
+  await expect(
+    page
+      .getByRole("listbox", { name: "Custom reference products" })
+      .getByRole("option"),
+  ).toHaveCount(1);
+  await input.press("ArrowDown");
+  await input.press("Enter");
+  await expect(page.locator(".reference-series")).toContainText("Custom");
+  await expect(input).toHaveAttribute("aria-expanded", "false");
+  await input.press("ArrowDown");
+  await expect(input).toHaveAttribute("aria-expanded", "true");
+  await input.press("Escape");
+  await expect(input).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#edit-item")).toHaveAttribute("open", "");
+  await expect(page.locator(".user-data-status")).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByLabel("Selected custom reference", { exact: true }).last(),
+  ).toContainText("Blueberries");
+});
+
 for (const width of [390, 1280]) {
   test(`dedicated library and visible source picker at ${width}px`, async ({
     page,
@@ -56,7 +100,7 @@ for (const width of [390, 1280]) {
       source.getByRole("button", { name: "Custom", exact: true }),
     ).toBeVisible();
     await source.getByRole("button", { name: "Custom", exact: true }).click();
-    await page.getByRole("button", { name: /Berry estimate.*10/ }).click();
+    await page.getByRole("option", { name: /Berry estimate.*10/ }).click();
     await expect(page.locator(".price-context-card").last()).toContainText(
       "$10.00",
     );
@@ -72,7 +116,7 @@ for (const width of [390, 1280]) {
     );
     await source.getByRole("button", { name: "Custom", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: /Berry estimate.*Selected/ }),
+      page.getByRole("option", { name: /Berry estimate.*Selected/ }),
     ).toBeVisible();
     expect(
       await page

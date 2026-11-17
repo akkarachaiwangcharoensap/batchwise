@@ -81,6 +81,27 @@
 }
 
 @layer components {
+  .shopping-share-controls {
+    @apply mb-4;
+  }
+  .shopping-share-panel {
+    @apply mt-3 grid gap-3 rounded-md border border-line bg-white p-4;
+  }
+  .shopping-share-panel h3 {
+    @apply font-semibold;
+  }
+  .shopping-share-panel label {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .shopping-share-panel p {
+    @apply text-sm text-muted;
+  }
+  .shopping-share-panel textarea {
+    @apply mt-2 block w-full rounded-md border border-line p-3;
+  }
+  .shopping-print {
+    display: none;
+  }
   .reference-actions,
   .reference-source,
   .reference-picker-heading {
@@ -3440,5 +3461,84 @@ html {
 @media (max-width: 400px) {
   .reference-selection dl {
     grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  @page {
+    margin: 15mm;
+  }
+  body {
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+  .site-nav,
+  .user-save-status,
+  .user-data-status,
+  nextjs-portal {
+    display: none !important;
+  }
+  .watch-page {
+    display: block !important;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .watch-page > :not(.shopping-print) {
+    display: none !important;
+  }
+  .shopping-print {
+    display: block !important;
+  }
+  .shopping-print h1 {
+    font-size: 20pt;
+    margin-bottom: 16pt;
+  }
+  .shopping-print h2 {
+    font-size: 14pt;
+    margin: 16pt 0 8pt;
+    break-after: avoid;
+  }
+  .shopping-print table {
+    width: 100%;
+    table-layout: fixed;
+  }
+  .shopping-print th:first-child {
+    width: 8%;
+  }
+  .shopping-print th:nth-child(2) {
+    width: 58%;
+  }
+  .shopping-print th:nth-child(3) {
+    width: 14%;
+  }
+  .shopping-print th:nth-child(4) {
+    width: 20%;
+  }
+  .shopping-product-details {
+    margin-top: 6pt;
+    font-size: 9pt;
+    line-height: 1.4;
+  }
+  .shopping-product-details li {
+    margin: 3pt 0;
+  }
+  .shopping-print th,
+  .shopping-print td {
+    color: black;
+    background: white;
+    padding: 8pt 5pt;
+    overflow-wrap: anywhere;
+  }
+  .shopping-print tr {
+    break-inside: avoid;
+  }
+  .shopping-print thead {
+    display: table-header-group;
+  }
+  .shopping-print > p {
+    margin-top: 16pt;
+    font-size: 9pt;
   }
 }

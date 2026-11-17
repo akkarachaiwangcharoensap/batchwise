@@ -8,8 +8,10 @@ The user authorized implementation after the checkpoint; local delivery and
 verification are recorded at the end of section 28. Section 27 is historical
 research, not the active implementation scope.
 
-The latest authorized UI follow-up is section 29: a dedicated custom-reference
-management page, visible source selection and consolidated reference actions.
+Section 29 records the dedicated custom-reference management page and controls.
+Section 30 records Custom dropdown selection and PDF/email sharing. Section 31
+records product/reference export details. The latest authorized follow-up is
+section 32: concise shopping essentials and clear disclosure/action controls.
 
 Investigated and implemented 2026-11-06 (America/Toronto). The user authorized implementation after the Phases 1–2 checkpoint. The feature is implemented locally and verified; original findings and proposed design below remain as the historical baseline. Final results and explicit design adjustments appear in section 5. The supplied instructions are preserved in [BENCHMARK_GUIDELINES.md](BENCHMARK_GUIDELINES.md).
 
@@ -2378,3 +2380,138 @@ horizontal overflow, source labels and return-tab behavior. An isolated producti
 webpack build passes, including the new `/references` route and TypeScript.
 Build-generated temporary tsconfig includes were removed.
 No live data, shared correction, external job/schedule or deployment was changed.
+
+## 30. Custom dropdown and shopping-list sharing — November 16, 2026
+
+Authorized UI/export follow-up: make Custom reference selection a searchable
+keyboard-operated dropdown matching StatCan, and export wishlist groups as a
+shopping checklist for PDF and email. The user revised direct SMTP sending to
+opening their email service; prepare a draft for review/send in their email app.
+No sending service, credential or external message is needed. Remove the unused
+mail dependency from the interrupted SMTP investigation.
+
+Use a clean browser print view with Save as PDF, and a plain-text email draft.
+Share the current group by default, optionally all groups/completed entries.
+Include names, requested quantities, store and checkmarks; omit changing prices
+and private profile URLs. Use the same checklist model for preview, print and
+email. Keep long lists available through copy/download when email-client URL
+limits would truncate them. Printing must hide application navigation and forms.
+Preserve all durable data and source/selection semantics. Verify dropdown pointer
+and keyboard behavior, content/escaping/scope, print CSS and email draft links,
+clipboard failure feedback, mobile layout and existing watchlist flows offline.
+
+### Delivery and verification
+
+Implemented the Custom picker as a labelled searchable combobox with a bounded
+result list, active-option announcement, Arrow/Enter selection, Escape dismissal,
+pointer selection and preserved saved choice after reload. Its dropdown closes
+without closing the product editor. Source labels and library management remain.
+
+Watchlist now has Print / PDF & email controls for the current group or all groups,
+with completed entries optional. A shared checklist model supplies print, email,
+preview, clipboard and text download. PDF generation uses the browser print dialog
+and Save as PDF; it is not an automatic file download. Print CSS removes the app
+navigation, status notices and controls, preserves checkmarks/Unicode product
+names, and permits paginated tables. Email uses an encoded mailto draft without a
+recipient, for the user to address/review/send in their configured email app.
+No email is sent by this app and no PDF is attached automatically. Long lists
+retain complete copy/download/preview options instead of a truncated email URL.
+No new dependencies, credentials, SMTP settings, backend routes or storage keys
+remain. Flyer ingestion, source schemas, saved groups and reference data are
+unchanged. README explains the new controls and their limits.
+
+Measured checks: **74/74 offline Node tests pass**, including group/completion
+scope, requested quantities, Unicode, absence of price/profile URLs, email encoding
+and long-list handling. **13/13 production browser flows pass**, including Custom
+keyboard/pointer selection, library management, source failure/removal, PDF/print
+and email drafts at 390/1280 px, and the existing watchlist/persistence/location/
+price-correction/search flows. Browser tests produced real fixture PDF files and
+verified PDF headers plus printable content and hidden navigation/controls. PDF
+preview confirmed checkbox and accented product text rendering. No email client
+was launched or message sent during tests.
+
+Typecheck, ESLint, repository formatting and diff checks pass. Isolated production
+webpack build passes; generated temporary tsconfig includes were removed. Initial
+development tests timed out during slow hydration/reloads; the final browser gate
+used the built app on its own loopback port with isolated temporary databases.
+Next emitted an existing dependency security advisory and initially stopped its
+dev/build commands once; retries continued. No security upgrade was bundled with
+this feature. The SMTP investigation was superseded by the user’s revised email
+preference, and its temporary package was removed. No live source operations,
+external schedule changes, deployment or commit were performed.
+
+## 31. Product and reference details in shopping-list exports — November 16, 2026
+
+User-authorized export enhancement: include product facts, flyer price/unit basis,
+reference presence/source and signed dollar/percentage comparison in print/PDF,
+email, preview and text downloads. Reuse the existing read-only cart batch for
+freshness-checked saved listing facts and reference generations, and existing
+personal/custom reference resolution. Resolve every exported group, bound reads
+to 100 IDs/request, and keep missing/expired/unverified data explicit. Never reuse
+a stale StatCan percentage or label a custom estimate as an official average.
+Use one detail model for all export formats; retain scope/completion preferences
+and long-email fallbacks. No source schema/writer or matching rule changes.
+
+Delivered a single enriched checklist model for print/PDF, email draft, preview,
+clipboard and text download. Linked items include retained/saved listing status,
+brand/description, flyer price and quantity basis, offer terms and end date.
+References include Statistics Canada or Custom attribution, product, region,
+reference period, comparable unit prices, signed percentage/dollar differences,
+confidence and conditional/assumed/stale/quality notes. Missing, removed, deleted
+or unverified references are explicit. Differences describe below/above reference,
+not guaranteed savings. Generic groceries explicitly have no linked reference.
+
+The share panel fetches existing `/api/cart` batches only on opening/export-scope
+changes or source/focus refresh, validates generation consistency across batches,
+and provides loading/retry states with bounded fetch timeouts. Personal references
+are resolved against current item evidence, source generation and scope; custom
+entries are read from the current library, not their old comparison cache. All
+selected groups are covered. Source failures keep saved prices labelled unverified
+and suppress unverifiable StatCan calculations. PDF columns were resized for
+readable product/reference details. No source API contract/schema/writer changed.
+
+Verification: **75/75 Node tests pass**, including below/above/equal arithmetic,
+units, unknown/incompatible basis, source/confidence/period notes, removed
+references and existing scope/email-encoding checks. **3/3 production browser
+checks pass** at phone/desktop sizes, including actual PDF creation, draft contents,
+StatCan reference details, custom reference edits changing below to above, and
+reference removal clearing the calculation. Typecheck, lint, formatting and diff
+checks pass; isolated production webpack build passes after correcting a typed
+test fixture. Build-added temporary tsconfig paths were removed. Tests used
+isolated temporary data and did not launch email clients or send messages.
+
+Limit: exports describe the retained saved flyer listing, with expired/upcoming/
+unverified labels. They do not guarantee current store stock, sale eligibility or
+exceptional savings. Long detailed lists still use complete copy/download fallback
+when an email-client URL would be too long. Existing profile/export privacy and
+source attribution behavior remain intact. No live data, ingestion, external
+schedule, dependency, deployment or commit changes were made.
+
+## 32. Concise shopping exports and clear sharing controls — November 16, 2026
+
+User-authorized presentation refinement: reduce each exported product to its name,
+quantity/store, flyer price and basis, reference/comparison and expiry. Compress
+source provenance and keep material availability/conditional warnings; omit brand,
+long descriptions, source notes and repeated explanatory boilerplate. Use the
+same concise model for email, print/PDF, preview, copy and download.
+
+Replace the action-looking panel toggle with the existing native Show/Hide
+disclosure pattern, titled Print and share. Keep Print / PDF and Email list as
+separate actions, with brief descriptions of the print dialog and email draft.
+Verify scope, disclosure state/keyboard operation, compact contents, comparison
+direction/removal and print output at phone/desktop widths. No data/API changes.
+
+Delivered the shared concise export model and native Show/Hide disclosure. Normal
+matched products use four detail lines: flyer price/basis, expiry, attributed
+reference price with compact provenance, and signed comparison using consistent
+units. Availability and material reference caveats appear only when needed.
+Generic groceries retain a simple reference status. Print / PDF and Email list
+are independent actions; copy/download and complete long-list fallbacks remain.
+
+Verification: **75/75 Node tests** and **3/3 production browser tests** pass.
+Tests cover concise contents/expiry, comparison arithmetic and reference removal,
+keyboard disclosure open/close, mobile/desktop overflow, email drafts and actual
+PDF creation. Typecheck, lint, formatting and diff checks pass. Isolated webpack
+production build passes after retrying the existing dependency advisory; temporary
+build-added tsconfig paths were removed. No email was sent, live data changed,
+source refresh run, dependencies upgraded, deployment or commit performed.

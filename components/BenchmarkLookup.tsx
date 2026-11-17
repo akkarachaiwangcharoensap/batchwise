@@ -130,6 +130,9 @@ export default function BenchmarkLookup({
     "statscan",
   );
   const [customQuery, setCustomQuery] = useState("");
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customActive, setCustomActive] = useState(0);
+  const customSearchRef = useRef<HTMLInputElement>(null);
   const [assumed, setAssumed] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -377,17 +380,33 @@ export default function BenchmarkLookup({
     setPricingMode(defaultMode());
     setQuery("");
     setSearchOpen(false);
-    requestAnimationFrame(() => changeRef.current?.focus());
+    requestAnimationFrame(() =>
+      (id.startsWith(CUSTOM_PREFIX)
+        ? customSearchRef
+        : changeRef
+      ).current?.focus(),
+    );
     pendingSave.current = true;
     setRevision((v) => v + 1);
     setMessage("");
   }
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const customResults = customReferences
+    .filter((r) =>
+      r.name.toLowerCase().includes(customQuery.trim().toLowerCase()),
+    )
+    .slice(0, 8);
   const results = catalog
     .filter((p) =>
       terms.every((word) => p.original_label.toLowerCase().includes(word)),
     )
     .slice(0, 8);
+  useEffect(() => {
+    if (customOpen && customResults[customActive])
+      document
+        .getElementById(`custom-option-${customResults[customActive].id}`)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [customActive, customQuery, customOpen]);
   useEffect(() => {
     if (searchOpen && results[active])
       document
@@ -750,7 +769,12 @@ export default function BenchmarkLookup({
                 type="button"
                 className="reference-action"
                 aria-pressed={pickerSource === "custom"}
-                onClick={() => setPickerSource("custom")}
+                onClick={() => {
+                  setPickerSource("custom");
+                  setCustomOpen(true);
+                  setCustomActive(0);
+                  requestAnimationFrame(() => customSearchRef.current?.focus());
+                }}
               >
                 Custom
               </button>
@@ -766,39 +790,97 @@ export default function BenchmarkLookup({
                     Manage custom references
                   </Link>
                 </div>
-                <label>
-                  Search custom references
+                <div className="series-search">
+                  <label htmlFor="custom-reference-search">
+                    Search custom references
+                  </label>
                   <input
+                    id="custom-reference-search"
+                    ref={customSearchRef}
                     type="search"
-                    className="select"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={customOpen}
+                    aria-controls="custom-reference-results"
+                    aria-activedescendant={
+                      customOpen && customResults[customActive]
+                        ? `custom-option-${customResults[customActive].id}`
+                        : undefined
+                    }
+                    placeholder="Search your saved estimates…"
                     value={customQuery}
-                    onChange={(e) => setCustomQuery(e.target.value)}
+                    onFocus={() => setCustomOpen(true)}
+                    onBlur={() => setCustomOpen(false)}
+                    onChange={(e) => {
+                      setCustomQuery(e.target.value);
+                      setCustomActive(0);
+                      setCustomOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setCustomOpen(false);
+                        return;
+                      }
+                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        setCustomOpen(true);
+                        setCustomActive((v) =>
+                          !customOpen
+                            ? e.key === "ArrowDown"
+                              ? 0
+                              : Math.max(0, customResults.length - 1)
+                            : Math.max(
+                                0,
+                                Math.min(
+                                  customResults.length - 1,
+                                  v + (e.key === "ArrowDown" ? 1 : -1),
+                                ),
+                              ),
+                        );
+                      }
+                      if (
+                        e.key === "Enter" &&
+                        customOpen &&
+                        customResults[customActive]
+                      ) {
+                        e.preventDefault();
+                        choose(customResults[customActive].id);
+                        setCustomOpen(false);
+                        setCustomQuery("");
+                      }
+                    }}
                   />
-                </label>
-                <ul aria-label="Custom reference products">
-                  {customReferences
-                    .filter((r) =>
-                      r.name
-                        .toLowerCase()
-                        .includes(customQuery.trim().toLowerCase()),
-                    )
-                    .map((r) => (
-                      <li key={r.id}>
-                        <button
-                          type="button"
-                          className="custom-reference-option"
-                          aria-pressed={product === r.id}
-                          onClick={() => choose(r.id)}
+                  {customOpen ? (
+                    <ul
+                      id="custom-reference-results"
+                      role="listbox"
+                      aria-label="Custom reference products"
+                    >
+                      {customResults.map((r, index) => (
+                        <li
+                          key={r.id}
+                          id={`custom-option-${r.id}`}
+                          role="option"
+                          aria-selected={index === customActive}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            choose(r.id);
+                            setCustomOpen(false);
+                            setCustomQuery("");
+                          }}
                         >
                           <strong>{r.name}</strong>
                           <span>
                             ${r.price} / {r.quantity} {r.unit} · Custom
                             {product === r.id ? " · Selected" : ""}
                           </span>
-                        </button>
-                      </li>
-                    ))}
-                </ul>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
                 {!customReferences.length ? (
                   <p>
                     No custom references yet.{" "}

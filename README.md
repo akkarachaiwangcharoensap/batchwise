@@ -403,6 +403,27 @@ Personal references affect display; shared comparison filters and sorting retain
 their existing source-based behavior. Custom references do not alter source data
 or other profiles.
 
+Custom selection uses a searchable dropdown, like the StatCan picker. Focus the
+search to open it, type to filter, use ↑/↓ and Enter to select, and Escape to close
+the dropdown while keeping the editor open.
+
+## Print, PDF and email shopping lists
+
+On **Watchlist**, expand **Print and share** using its Show/Hide disclosure.
+Choose the current group or all groups; completed items are excluded by default.
+Each grocery shows its name, quantity/store, flyer price, expiry and a compact
+reference comparison when available. Statistics Canada and Custom sources are
+explicit, with concise provenance and necessary offer/availability caveats.
+Long descriptions and custom source notes are omitted.
+
+**Print / PDF** opens the browser print dialog; choose **Save as PDF** as the
+destination. The printed view hides navigation and editing controls.
+
+**Email list** opens a draft in your configured email app for review and sending.
+Use **Copy list** or **Download text** with webmail or long lists; these preserve
+the complete checklist when it exceeds email-link limits. PDFs can be attached
+manually. No SMTP configuration is needed.
+
 ## Price context and province selection
 
 Statistics Canada data is a historical point of reference, never an offer or retailer listing. The item page shows one comparison panel with the normalized flyer price, the dated StatCan average, the dollar/percentage difference and a twelve-month trend. The dashed chart line represents this flyer’s price; the solid line is the monthly retail average. Missing months remain gaps.
