@@ -1,4 +1,6 @@
 export interface FlyerItem {
+  comparison_preview?: Benchmark | null;
+  provenance?: ItemProvenance;
   benchmark?: Benchmark | null;
   item_id: number;
   merchant: string;
@@ -37,6 +39,37 @@ export interface FlyerItem {
   offer_status?: "active" | "ended" | "upcoming" | "unknown";
   valid_from: string | null; // ISO, UTC
   valid_to: string | null;
+}
+
+export interface ItemHistoryEvent {
+  at: string;
+  method: "manual" | "ocr_llm";
+  stage: string;
+  outcome: string;
+  message?: string;
+}
+export interface ItemProvenance {
+  manual_fields: ("price" | "category")[];
+  automatic: {
+    status:
+      | "running"
+      | "pending"
+      | "skipped"
+      | "cancelled"
+      | "failed"
+      | "extracted"
+      | "needs_review";
+    stage: string;
+    updated_at: string;
+    extracted_at?: string;
+    issues_count: number;
+  } | null;
+  history?: ItemHistoryEvent[];
+  proposal?: {
+    fields: Record<string, unknown>;
+    issues: string[];
+    extracted_at?: string;
+  };
 }
 
 export interface Facet {
@@ -86,6 +119,7 @@ export interface ItemDetail extends FlyerItem {
 }
 
 export interface Benchmark {
+  price_assumption?: string;
   source?: "statscan" | "custom";
   unit_quantity?: number | null;
   match_kind?: "exact" | "approximate";
@@ -224,7 +258,8 @@ export interface DatasetStatus {
 export interface Job {
   id: string;
   dataset: string;
-  status: "queued" | "running" | "done" | "failed";
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  cancel_requested?: boolean;
   stage: string;
   message: string;
   started_at: string;
@@ -240,6 +275,25 @@ export interface Job {
     updated_at: string;
   };
   events?: { at: string; stage: string; message: string }[];
+  analysis?: {
+    week: string;
+    total: number;
+    completed: number;
+    checked: number;
+    flagged: number;
+    errors: number;
+    cache_hits: number;
+    elapsed_seconds: number;
+    remaining_seconds: number | null;
+    outcome?: string;
+    skipped_count?: number;
+    current_item?: {
+      item_id: number;
+      name: string;
+      merchant: string;
+      source_url?: string;
+    } | null;
+  };
 }
 
 export interface BenchmarkProduct {

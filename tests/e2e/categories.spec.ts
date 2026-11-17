@@ -16,9 +16,9 @@ test("shared category changes persist, filter correctly and reach an independent
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto("/item/2");
   await openItemEditor(page, "Category");
-  await expect(page.locator(".detail__info .tags")).toContainText(
-    "Uncategorized",
-  );
+  await expect(
+    page.locator(".detail__info .tags:not(.extraction-badges)"),
+  ).toContainText("Uncategorized");
   await expect(
     page.getByText("This item has no category. Choose one below.", {
       exact: true,
@@ -35,18 +35,20 @@ test("shared category changes persist, filter correctly and reach an independent
   });
   try {
     await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-    await expect(page.locator(".detail__info .tags")).toContainText(
-      "Bakery (manual)",
-    );
+    await expect(
+      page.locator(".detail__info .tags:not(.extraction-badges)"),
+    ).toContainText("Bakery (manual)");
     const other = await reader.newPage();
     await other.goto("/?category=bakery");
     await expect(other.locator(".tile")).toHaveCount(1);
-    await expect(other.locator(".tile .tags")).toContainText("Bakery (manual)");
+    await expect(
+      other.locator(".tile .tags:not(.extraction-badges)"),
+    ).toContainText("Bakery (manual)");
     await expect(other.locator(".count")).toContainText("1 item");
     await other.locator(".tile__name a").click();
-    await expect(other.locator(".detail__info .tags")).toContainText(
-      "Bakery (manual)",
-    );
+    await expect(
+      other.locator(".detail__info .tags:not(.extraction-badges)"),
+    ).toContainText("Bakery (manual)");
     await openItemEditor(other, "Category");
     await expect(
       other
@@ -68,9 +70,9 @@ test("shared category changes persist, filter correctly and reach an independent
     );
     await page.reload();
     await openItemEditor(page, "Category");
-    await expect(page.locator(".detail__info .tags")).toContainText(
-      "Bakery (manual)",
-    );
+    await expect(
+      page.locator(".detail__info .tags:not(.extraction-badges)"),
+    ).toContainText("Bakery (manual)");
     await expect(form.getByLabel("Category", { exact: true })).toBeEnabled();
     await form.getByLabel("Category", { exact: true }).selectOption("auto");
 
@@ -79,12 +81,12 @@ test("shared category changes persist, filter correctly and reach an independent
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.locator(".detail__info .tags")).toContainText(
-      "Uncategorized",
-    );
-    await expect(page.locator(".detail__info .tags")).not.toContainText(
-      "manual",
-    );
+    await expect(
+      page.locator(".detail__info .tags:not(.extraction-badges)"),
+    ).toContainText("Uncategorized");
+    await expect(
+      page.locator(".detail__info .tags:not(.extraction-badges)"),
+    ).not.toContainText("manual");
     await other.goto("/?category=bakery");
     await expect(other.locator(".tile")).toHaveCount(0);
     await page.screenshot({ path: "test-results/category-editor-mobile.png" });

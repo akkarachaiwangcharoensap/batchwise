@@ -291,7 +291,7 @@ export function saveChoice(key: string, value: PersonalChoice | null): boolean {
     return false;
   }
 }
-export function storedQuantityProblem(item: FlyerItem): string | null {
+export function ambiguousQuantity(item: FlyerItem): boolean {
   const text = [
     item.name,
     item.description,
@@ -301,11 +301,13 @@ export function storedQuantityProblem(item: FlyerItem): string | null {
   ]
     .filter(Boolean)
     .join(" ");
-  if (
-    /\d,\d|\d\s*\/\s*\d|\d\s*(?:g|kg|ml|l)\s*\/\s*\d|\d\s*[-–]\s*\d|\d\s*(?:g|kg|ml|l)\s*[-–]|\b(?:from|starting at|up to|jusqu|or|ou)\b/i.test(
-      text,
-    )
-  )
+  return /\d,\d|\d\s*\/\s*\d|\d\s*(?:g|kg|ml|l)\s*\/\s*\d|\d\s*[-–]\s*\d|\d\s*(?:g|kg|ml|l)\s*[-–]|\b(?:from|starting at|up to|jusqu|or|ou)\b/i.test(
+    text,
+  );
+}
+
+export function storedQuantityProblem(item: FlyerItem): string | null {
+  if (ambiguousQuantity(item))
     return "The stored offer has an ambiguous quantity or alternative size. Enter the quantity for the stated offer price to compare.";
   if (
     !item.calc_unit ||

@@ -3542,3 +3542,102 @@ html {
     font-size: 9pt;
   }
 }
+
+@layer components {
+  .extraction-badges {
+    @apply mt-2 text-xs;
+  }
+  .extraction-state--needs_review,
+  .extraction-state--cancelled {
+    @apply border-amber-300 bg-amber-50 text-amber-900;
+  }
+  .extraction-state--failed {
+    @apply border-red-200 bg-red-50 text-red-800;
+  }
+  .extraction-state--extracted,
+  .extraction-state--running {
+    @apply border-teal-200 bg-teal-50 text-teal-900;
+  }
+  .extraction-history {
+    @apply mt-8 space-y-3 border-t border-line pt-6;
+  }
+  .extraction-history h2 {
+    @apply text-lg font-semibold;
+  }
+  .extraction-warning {
+    @apply rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950;
+  }
+  .extraction-history dl {
+    @apply my-3 grid gap-2 text-sm;
+  }
+  .extraction-history dt {
+    @apply font-semibold;
+  }
+  .extraction-history dd {
+    @apply break-words;
+  }
+  .item-extraction-events {
+    @apply mt-3 grid max-h-96 gap-3 overflow-y-auto rounded-md border border-line p-3 text-sm;
+  }
+  .item-extraction-events li {
+    @apply grid gap-1;
+  }
+  .item-extraction-events time {
+    @apply text-xs text-muted;
+  }
+  .analysis-current-item {
+    @apply my-3 grid gap-1 rounded-md border border-line bg-white p-3 text-left text-sm;
+  }
+  .analysis-current-item a {
+    @apply break-words font-semibold underline;
+  }
+}
+
+@layer components {
+  .analysis-actions .analysis-action--start {
+    @apply border-teal-700 bg-teal-700 text-white hover:bg-teal-800;
+  }
+  .analysis-actions .analysis-action--resume {
+    @apply border-blue-700 bg-blue-700 text-white hover:bg-blue-800;
+  }
+  .analysis-actions .analysis-action--cancel {
+    @apply border-red-700 bg-red-700 text-white hover:bg-red-800;
+  }
+  .analysis-actions .analysis-action--restart {
+    @apply border-amber-400 bg-amber-100 text-amber-950 hover:bg-amber-200;
+  }
+  .analysis-actions .btn:disabled {
+    @apply border-stone-200 bg-stone-100 text-stone-500;
+  }
+  .analysis-control-help {
+    @apply text-xs text-muted;
+  }
+  .analysis-downloads button {
+    @apply mt-3 mr-3;
+  }
+}
+
+@layer components {
+  .extraction-badges .origin-badge--source {
+    @apply border-slate-300 bg-slate-100 text-slate-700;
+  }
+  .extraction-badges .origin-badge--manual,
+  .tags .tag--manual {
+    @apply border-amber-400 bg-amber-50 text-amber-950;
+  }
+  .extraction-badges .origin-badge--automatic {
+    @apply border-violet-300 bg-violet-50 text-violet-900;
+  }
+  .price .price__manual {
+    @apply rounded border border-amber-300 bg-amber-50 px-1 text-amber-950;
+  }
+  .benchmark-badge__assumption {
+    @apply font-semibold;
+  }
+}
+
+@layer components {
+  .extraction-badges .origin-badge--rules {
+    @apply border-sky-300 bg-sky-50 text-sky-900;
+  }
+}

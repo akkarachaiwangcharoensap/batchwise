@@ -280,6 +280,120 @@ A weekly StatCan check is sufficient (cron uses the host's timezone):
 
 Keep the existing flyer schedule. A job in another checkout must explicitly run this checkout's matcher against the same DB; this implementation does not change external jobs or crontabs.
 
+### Flyer screenshot pilot
+
+The optional capture pilot opens original Flipp item links in Chromium and saves
+the offer popup, including visible price, description and expanded source terms.
+It uses a fresh browser context, one offer at a time; screenshots are not taken
+from this app's item pages. The pilot does not apply categories, quantities or
+reference matches. All captures require review, and missing or unreadable evidence
+is reported as a failure rather than filled in from a product photo.
+
+After the existing Python/Node setup, install Chromium once if needed:
+
+```bash
+npx playwright install chromium
+npm run capture:flyers -- --db /absolute/path/to/flyers.db --limit 12 --flyers 3
+```
+
+The terminal reports progress and a run UUID. Open the printed `review.html` path
+to inspect screenshots and source text; it reloads while the run is active.
+The default output is `data/raw/enrichment/captures/<run UUID>/`, containing PNGs,
+`manifest.json`, `events.jsonl` and the review page. These are private local
+artifacts ignored by Git. Source flyer images remain third-party content.
+`ENRICHMENT_CAPTURE_DIR` or `--output` changes the output root.
+
+```bash
+npm run capture:status -- --run RUN_UUID
+npm run capture:flyers -- --db /absolute/path/to/flyers.db --run RUN_UUID --retry-failed
+npm run capture:review -- --run RUN_UUID --item-id ITEM_ID --decision accepted --note "Correct offer; text is readable."
+```
+
+Use the same `--output` when inspecting/resuming a nondefault output root.
+Python uses an exported `FLYER_DB` or defaults to `./flyers.db`; it does not load
+Next's `.env.local`. Always pass `--db` if those locations differ. Resume verifies
+source fingerprints and screenshot checksums; unchanged captures do not launch
+Chromium. Source changes require a new run. Failed items retry only with
+`--retry-failed`. Ctrl+C checkpoints pending work for resume. A process-held lock
+prevents two writers working on the same run.
+
+The pilot is bounded to 1–100 offers across 1–3 flyers (12 by default). Repeated
+`--item-id` selects exact listings within those limits; `--scope retained` includes
+past listings. `--timeout` bounds each item to 5–90 seconds (default 45).
+`capture:review` accepts `accepted` or `rejected` with a note and binds the review
+to exact screenshot bytes; acceptance does not certify extracted facts or publish
+a benchmark. Popup captures may omit conditions present elsewhere in the flyer,
+so provenance keeps `conditions_complete: false`. Full-flyer canvas fallback and
+automatic reference population remain subsequent, evaluated phases. Scrollable
+popup terms are captured at overlapping native scroll positions, with checksums
+for every image. Narrow images retain their actual dimensions; legibility still
+requires review. See the
+[implementation plan](docs/ITEM_ENRICHMENT_PLAN.md).
+
+Run the capture checks offline after installing Chromium:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_enrichment_capture.py
+npm run test:capture
+```
+
+### CPU extraction evaluation
+
+The separate evaluation tool reads saved captures, runs English/French OCR or a
+small local vision model, and saves a report alongside the screenshots. It never
+applies prices, quantities, categories or reference choices to the app. Outputs
+remain proposals requiring review. Valid JSON and agreement with source text are
+not independent accuracy measurements.
+
+For the fast OCR baseline, Tesseract must be installed as a command-line tool.
+This setup downloads only the pinned English/French language data (about 5 MB),
+leaving system language data unchanged:
+
+```bash
+npm run enrichment:setup -- --ocr-only
+npm run enrichment:evaluate -- --run RUN_UUID --engine ocr --limit 50 --include-unreviewed
+```
+
+Omit `--include-unreviewed` to process only accepted capture reviews. Rejected or
+damaged screenshots are always excluded or reported invalid. The explicit flag
+allows exploratory evaluation of pending captures; it does not approve their facts.
+Results appear under the capture run's `evaluations/<engine>/<settings hash>/`,
+with `report.json`, a local `review.html` showing images/results, and progress logs.
+An identical rerun reuses checksummed results without calling OCR/the model.
+Changes to images, model, prompt, preprocessing or relevant settings invalidate
+the corresponding cache. Reports retain run history and original extraction times;
+cached times are not the time spent reading a cached result.
+
+Optional vision experiments use the same pinned CPU runtime as weekly analysis
+on macOS, Windows and compatible Linux systems. Python 3.12+ is recommended for
+safe tar extraction. See the cross-platform setup instructions below:
+
+```bash
+.venv/bin/python -m pip install -r requirements-enrichment.txt
+npm run enrichment:setup -- --model smol500m
+npm run enrichment:evaluate -- --run RUN_UUID --engine vision --model smol500m --limit 3 --include-unreviewed --timeout 90
+# Larger comparison candidate; downloads about 2.3 GB of additional model files:
+npm run enrichment:setup -- --model qwen2b
+npm run enrichment:evaluate -- --run RUN_UUID --engine vision --model qwen2b --image-edge 768 --limit 3 --include-unreviewed --timeout 90
+```
+
+Model files are checksum-pinned in ignored `data/state/enrichment-runtime/`.
+`--runtime` overrides that folder. Setup and inference share a process lock.
+The tool launches its own authenticated loopback server, disables GPU offload for
+both model and projector, verifies CPU placement, samples server RSS, and closes
+the owned server on completion/cancellation. No existing Ollama service is changed.
+`--budget` limits each evaluation run (default 900 seconds); repeated failures
+defer remaining work. `--threads` supports 1–4 CPU threads and `--image-edge`
+supports 512/768/1024-pixel bounds. The browser is closed before evaluation.
+
+The initial 50-offer pilot produced 47 capture candidates. OCR processed them in
+28 seconds. The 500M model needed about 4½ minutes and had eight invalid/truncated
+responses plus clear factual mistakes. The 2B model also made errors and consumed
+about 5 GB server RSS in small tests. These results do not support automatic
+classification/reference population or certify operation on a 4 GB host. Prefer
+OCR and review for the next iteration; model outputs remain research evidence.
+See the [measured checkpoint](docs/ITEM_ENRICHMENT_PLAN.md#14-authorized-phase-3b-extraction-evaluation).
+
 ### Extended API
 
 `GET /api/items` retains its previous contract and parameters. It adds each item's nullable `benchmark`, `facets.comparison`, and `meta.datasets` (freshness and generation). New parameters:
@@ -799,3 +913,214 @@ collapsed under Browse files, with file counts and Delete all still visible.
 The status API adds `overview.history` (`flyers`, `statscan`, `matcher`) while
 keeping the legacy update arrays limited to eight entries. Pagination renders
 these metadata arrays locally; source/database records remain server-owned.
+
+## Run weekly OCR + local model analysis
+
+Open **Settings → Manage data → Analyze weekly flyer offers**, then select
+**Start analysis**. This selects **Produce items only**, overlapping the current
+Thursday–Wednesday Eastern shopping week across every store/flyer. Saved manual
+category corrections take precedence. All other categories, including
+unclassified items, are excluded before capture, OCR or model inference and counted
+in the progress summary. They do not receive new OCR audit records. Promotion
+text, page labels, unsupported links and unpriced annotation entries are skipped
+with recorded reasons for produce candidates. Genuine produce candidates without
+prices remain eligible. It uses
+verified original offer-page screenshots, Tesseract English/French OCR, then the
+pinned 500M model as a **text-only CPU model** (no vision projector or GPU).
+Chromium closes before the model loads. The app remains usable during the job.
+
+The page polls progress every two seconds and shows processed/passed/flagged/failed
+counts, estimated remaining time and the latest 30 meaningful events. Progress names
+the product and store being processed, with a link that opens the item in another
+tab. **Cancel analysis** stops the job's owned browser/OCR/model operations; completed
+results remain saved. The page shows **Cancelling…** until the worker confirms it,
+then **Resume analysis**. Cancellation errors never imply the job has stopped.
+
+**Download results & log** is a compact summary of extracted fields, checks and
+activity. It omits repeated counters/settings/hashes and raw OCR from log events.
+**Results & downloads → Download evidence (larger)** retains the original diagnostic
+payload, including raw OCR and source fingerprints. Proposals always require review and never overwrite live
+prices, categories or comparison references. Evidence checks are not an independent
+measurement of category accuracy. Missing quantities, conflicting source prices,
+unsupported evidence and omitted purchase conditions are flagged; no reference is
+chosen automatically by this action.
+
+Use `npm run dev:local` or `start:local` for local authorization. Remote persistent
+hosts require the existing refresh-token setup. The optional dependencies/runtime
+must already be installed; clicking the button does not download models:
+
+```bash
+.venv/bin/pip install -r requirements-enrichment.txt
+brew install tesseract
+npx playwright install chromium
+npm run enrichment:setup
+```
+
+The installer selects a verified CPU package for macOS, Windows or Linux
+(x64 or ARM64). Successful, intact captures and
+extractions are reused. Weekly analysis has no automatic session time limit: it continues until eligible
+offers are processed or you click Cancel analysis. Reopening Manage data reconnects
+to its background progress. Completed work can be resumed after cancellation or a
+worker interruption. The old `ENRICHMENT_SESSION_SECONDS` setting is ignored.
+`ENRICHMENT_RUNTIME_DIR` defaults to `PIPELINE_STATE_DIR/enrichment-runtime`.
+Results, per-item files and full logs are in `PIPELINE_STATE_DIR/enrichment/`;
+background job metadata/logs use its existing `jobs/` directory. The weekly snapshot
+is invalidated when source fingerprints, the produce selection, week, pinned
+runtime/OCR or prompt change. Use **Restart analysis** for runs created under the
+older all-category scope; previous evidence and history remain saved.
+
+A three-offer saved-image smoke test took 11.926 seconds including OCR/model startup,
+with 1.06 GiB peak sampled model-server RSS on the development M1 Max (32 GiB RAM).
+The model still made factual errors. This is not a 4–8 GiB whole-app measurement
+or a full-week runtime guarantee. The earlier development inventory contained
+8,076 weekly offers before the produce-only restriction. This is not a current
+produce count; runtime depends on the number of eligible Produce offers and
+screenshot time. The background worker preserves progress and runs continuously; it does not impose
+an automatic 15-minute pause. The separate evaluation pilot retains its explicit
+`--budget` option.
+
+### CPU setup on macOS, Windows and Linux
+
+No GPU is required. The app starts its own loopback-only llama.cpp server with
+GPU layers and operation/projector offload disabled. Weekly extraction sends OCR
+text only, with no vision projector. Setup downloads platform-specific packages
+from the [pinned official b12359 release](https://github.com/ggml-org/llama.cpp/releases/tag/b12359),
+verifying their recorded SHA-256 digests and executable version. Existing Apple
+Silicon installations remain usable without reinstalling or losing Resume caches.
+
+Install Node.js, Python 3.12+, and [Tesseract for your OS](https://tesseract-ocr.github.io/tessdoc/Installation.html).
+On macOS, use `brew install tesseract`; on Debian/Ubuntu, use
+`sudo apt install tesseract-ocr`. On Windows, follow Tesseract's linked Windows
+installation instructions and either add its installation folder to PATH or set
+`ENRICHMENT_TESSERACT="C:/Program Files/Tesseract-OCR/tesseract.exe"` in `.env.local`.
+The setup command installs pinned English/French language data separately.
+The Python requirements include [IANA timezone data](https://docs.python.org/3/library/zoneinfo.html#data-sources)
+for weekly Eastern-time selection on Windows, where a system timezone database
+is usually unavailable.
+
+For macOS/Linux:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt -r requirements-enrichment.txt
+npx playwright install chromium
+npm run enrichment:setup
+```
+
+For Windows PowerShell:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-enrichment.txt
+npx playwright install chromium
+npm run enrichment:setup
+```
+
+Linux hosts may also need Playwright's system libraries; follow
+`npx playwright install-deps chromium` if browser startup reports missing libraries.
+The npm enrichment commands load `.env.local`, select `.venv/Scripts/python.exe`
+on Windows or `.venv/bin/python` on Unix, and enable UTF-8 text handling. An explicit
+`PIPELINE_PYTHON` executable path takes precedence, including paths with spaces.
+Python commands run directly outside the npm launcher still require exported
+environment variables; Python does not load dotenv files itself.
+
+For a different architecture or incompatible Linux system libraries (for example,
+musl-based distributions), build a CPU server from the pinned b12359 source using
+the [upstream build instructions](https://github.com/ggml-org/llama.cpp/blob/b12359/docs/build.md).
+Disable Metal/CUDA/Vulkan when configuring a CPU build. Set
+`ENRICHMENT_LLAMA_SERVER` to its executable path, then run `npm run enrichment:setup`.
+This checks the version and records the local binary's hash; inference still
+requires verified CPU placement. This is a local executable, not a remote LLM URL.
+Prebuilt availability does not guarantee compatibility with every OS release or
+CPU instruction set. Windows/Linux package and lifecycle tests are simulated;
+native execution has been measured on the development Mac only.
+
+Optional settings in `.env.local` (also export them for direct Python CLI use):
+
+```dotenv
+ENRICHMENT_INFERENCE_SECONDS=180
+ENRICHMENT_STARTUP_SECONDS=180
+ENRICHMENT_THREADS=2
+# ENRICHMENT_TESSERACT=/absolute/path/to/tesseract
+# ENRICHMENT_LLAMA_SERVER=/absolute/path/to/llama-server
+```
+
+Inference allows 30–600 seconds per offer; startup allows 15–600 seconds; model
+threads allow 1–4. These are individual operation limits, not a session deadline.
+A timed-out model server is closed before another offer is processed, preventing
+abandoned work from backing up its queue. The item is logged as timed out and
+analysis continues; **Resume analysis** retries failed offers using saved capture
+and OCR evidence. Ordinary OCR, extraction, validation and transport failures
+are recorded per offer and never stop the run just because several occur in a
+row. The log explicitly says processing is continuing. A completed run with
+failed offers remains resumable. Critical worker failures—such as a CPU model
+that cannot start safely, a broken capture worker, exhausted memory/process
+resources, or unavailable storage—stop with a specific, sanitized explanation.
+Failure messages no longer assume missing dependencies.
+The optional `psutil` dependency provides portable process-memory measurements;
+unavailable measurements are reported as unknown, not zero.
+
+
+### Item origin and history
+
+Cards distinguish **Source data**, **Manual price/category** corrections, and
+**OCR/LLM** proposals marked extracted, flagged, failed, cancelled or not finished.
+Imported data and existing keyword rules are never labelled as OCR or manual work.
+On an item page, **View data history** opens timestamped OCR/classification/
+validation outcomes and manual price/category saves/resets. The extracted proposal
+is separate from displayed values. Unknown historical timestamps are shown as
+unavailable rather than inferred from ingestion time.
+
+Automatic classification and OCR/LLM extraction can be inaccurate or wrong. The app
+shows this warning beside the weekly action and in each item's history. Passing
+schema/evidence checks does not establish category accuracy or approve a match.
+Automatic audit files live in `PIPELINE_STATE_DIR/enrichment/item-history/` and
+are matched against current offer identity, source hash and source price. Changed
+source versions are archived. Manual edit history is committed atomically in the
+existing category/price seed files. Cached browse responses withhold extraction
+metadata until a fresh response verifies it; optional history files never gate
+source browsing. A stopped worker cannot keep an item labelled as working.
+
+
+### Start, resume and restart
+
+The analysis controls have distinct labels and colors: **Start analysis** (teal),
+**Resume analysis** (blue), **Cancel analysis** (red), and **Restart analysis**
+(amber). Cancel an active run and wait for confirmation before restarting.
+Resume reuses its saved screenshots/OCR/extraction. Restart creates a fresh run,
+recaptures eligible item pages and repeats OCR/model extraction, preserving prior
+run directories and item history. Resume rejects changed weekly source/policy
+settings rather than silently mixing different runs. Older saved runs should use
+Restart after this policy update. The legacy empty POST still resumes matching
+saved state for existing callers; the app sends explicit lifecycle actions.
+
+**Results & downloads** below progress contains both downloads. The main controls
+remain focused on running/stopping analysis. Progress includes skipped-entry counts
+and a **View original Flipp item** link for the current product. Captures always
+come from the exact stored HTTPS `/item/<source-id>...` link, with matching live
+item/flyer/title/merchant/price/dates; there is no full-flyer-page or cutout fallback.
+A shared versioned policy in `data/curated/extraction-policy.json` checks both the
+weekly inventory and live item dialog. Display types are treated conservatively:
+some annotation-style entries are genuine priced products, so the policy does not
+blanket-reject them or all missing prices. These are conservative selection rules,
+not a guarantee that every possible promotion is recognized; proposals still need
+review. Skipped entries and reasons are included in the compact result export.
+
+
+### Browse comparison estimates and origin colors
+
+Browse now shows an explicitly labelled reference preview when the matched product
+has current StatCan data but no stored numeric comparison is available. It uses
+the same calculation and default pricing unit as the item view, including a visible
+**Assuming $… per … · verify flyer** label. For example, item 97490's $0.99 squash
+listing has no stored quantity; its item view assumes a per-pound rate for the
+estimate. The preview does not approve a package size or change source quantities,
+benchmark records, comparison-filter membership or SQL facets. Ambiguous and
+conditional offers do not receive automatic previews. Personal references/removals
+still take precedence; stale generations and mismatched areas remain withheld.
+Cached previews are hidden until current data is retrieved.
+
+Origin labels use **gray** for imported data, **blue** for rule classification,
+**purple** for OCR/LLM records and **amber** for manual price/category corrections.
+Text labels and extraction outcomes remain visible alongside color. OCR/LLM
+proposals are separate from live values and remain subject to review.

@@ -11,21 +11,18 @@ from typing import Callable
 from datetime import datetime, timedelta, timezone
 from grocery_pipeline.common.config import Config
 from grocery_pipeline.common.db import atomic_json, lock, now, read_json
+from grocery_pipeline.common.process import alive
 
-DATASETS = {"statscan", "matcher", "flyers"}
-
-
-def alive(pid: int | None) -> bool:
-    if not pid:
-        return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
+DATASETS = {"statscan", "matcher", "flyers", "enrichment"}
 
 
-def enqueue(config: Config, dataset: str, force: bool = False) -> dict:
+def enqueue(config: Config, dataset: str, force: bool = False, analysis_action: str = "auto") -> dict:
+    if (
+        analysis_action not in {"auto", "start", "resume", "restart"}
+        or dataset != "enrichment"
+        and analysis_action != "auto"
+    ):
+        raise ValueError("Invalid analysis action.")
     if dataset not in DATASETS:
         raise ValueError("Unknown dataset")
     config.state.mkdir(parents=True, exist_ok=True)
@@ -38,6 +35,10 @@ def enqueue(config: Config, dataset: str, force: bool = False) -> dict:
                     "flyer_locations", os.environ.get("FLYER_LOCATIONS")
                 ) != os.environ.get("FLYER_LOCATIONS"):
                     raise ValueError("Another location is refreshing. Wait for it to finish, then retry.")
+                if dataset == "enrichment" and analysis_action in {"start", "restart"}:
+                    raise ValueError(
+                        "Cancel the active analysis and wait for it to stop before starting a fresh run."
+                    )
                 return job
             if job.get("status") in ["queued", "running"]:
                 job.update(
@@ -57,6 +58,8 @@ def enqueue(config: Config, dataset: str, force: bool = False) -> dict:
             "started_at": now(),
             "message": "Queued",
         }
+        if dataset == "enrichment":
+            job["analysis_action"] = analysis_action
         if dataset == "flyers":
             job["flyer_locations"] = os.environ.get("FLYER_LOCATIONS", "")
         path = config.state / "jobs" / (identifier + ".json")
@@ -68,7 +71,11 @@ def enqueue(config: Config, dataset: str, force: bool = False) -> dict:
                 stdout=log,
                 stderr=log,
                 stdin=subprocess.DEVNULL,
-                start_new_session=True,
+                **(
+                    {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+                    if os.name == "nt"
+                    else {"start_new_session": True}
+                ),
                 env={
                     **os.environ,
                     "FLYER_DB": str(config.flyer),
@@ -98,10 +105,16 @@ def execute(
     replay: Path | None = None,
     progress: Callable[[str], None] = lambda _: None,
     flyer_progress: Callable[[dict], None] = lambda _: None,
+    cancelled: Callable[[], bool] = lambda: False,
+    analysis_action: str = "auto",
 ) -> dict:
     from grocery_pipeline.statscan.load import refresh
     from grocery_pipeline.matcher.persist import rebuild
 
+    if dataset == "enrichment":
+        from grocery_pipeline.enrichment.weekly import run_weekly
+
+        return run_weekly(config, flyer_progress, cancelled=cancelled, action=analysis_action)
     if dataset == "matcher":
         with lock(Path(str(config.benchmark) + ".lock")):
             return rebuild(config, progress)
@@ -168,36 +181,93 @@ def worker(config: Config, identifier: str) -> dict:
             message=event["message"],
             progress={**event, "updated_at": timestamp},
         )
+        if job["dataset"] == "enrichment":
+            job["analysis"] = {
+                k: event.get(k)
+                for k in [
+                    "week",
+                    "total",
+                    "completed",
+                    "checked",
+                    "flagged",
+                    "errors",
+                    "cache_hits",
+                    "elapsed_seconds",
+                    "remaining_seconds",
+                    "current_item",
+                    "skipped_count",
+                ]
+            }
+            job["analysis"]["outcome"] = event["stage"]
         job["events"] = [
             *job.get("events", []),
             {"at": timestamp, "stage": event["stage"], "message": event["message"]},
         ][-30:]
         atomic_json(path, job)
-        print(__import__("json").dumps({"job": identifier, **event, "at": timestamp}), flush=True)
+        if job["dataset"] != "enrichment":
+            print(__import__("json").dumps({"job": identifier, **event, "at": timestamp}), flush=True)
+
+    def cancelled():
+        return path.with_suffix(".cancel").exists()
 
     try:
+        if job["dataset"] == "enrichment":
+            import signal
+
+            def interrupted(_signal, _frame):
+                raise KeyboardInterrupt
+
+            signal.signal(signal.SIGTERM, interrupted)
         update("checking")
         result = execute(
-            config, job["dataset"], job.get("force", False), progress=update, flyer_progress=update_flyer
+            config,
+            job["dataset"],
+            job.get("force", False),
+            progress=update,
+            flyer_progress=update_flyer,
+            **(
+                {"cancelled": cancelled, "analysis_action": job.get("analysis_action", "auto")}
+                if job["dataset"] == "enrichment"
+                else {}
+            ),
         )
         job.update(
-            status="failed" if result.get("matching_error") else "done",
-            stage="failed" if result.get("matching_error") else "done",
+            status="cancelled"
+            if result.get("enrichment_status") == "cancelled"
+            else "failed"
+            if result.get("matching_error") or result.get("enrichment_status") == "failed"
+            else "done",
+            stage="cancelled"
+            if result.get("enrichment_status") == "cancelled"
+            else "failed"
+            if result.get("matching_error") or result.get("enrichment_status") == "failed"
+            else "done",
             result=result,
             message=result["message"],
             finished_at=now(),
         )
-    except Exception as error:
-        job.update(status="failed", stage="failed", message=str(error), finished_at=now())
+    except (Exception, KeyboardInterrupt) as error:
+        from grocery_pipeline.enrichment.errors import SetupError
+
+        stopped = job["dataset"] == "enrichment" and cancelled()
+        job.update(
+            status="cancelled" if stopped else "failed",
+            stage="cancelled" if stopped else "failed",
+            message="Analysis cancelled. Completed results are saved." if stopped else str(error),
+            finished_at=now(),
+        )
+        if job["dataset"] == "enrichment" and isinstance(error, SetupError):
+            job["result"] = {"code": error.code}
     atomic_json(path, job)
     # Completed jobs/logs have bounded retention; active jobs are never pruned.
     cutoff = datetime.now(timezone.utc) - timedelta(days=7)
     for old in (config.state / "jobs").glob("*.json"):
         record = read_json(old, {})
         if (
-            record.get("status") in ["done", "failed"]
+            record.get("status") in ["done", "failed", "cancelled"]
             and datetime.fromisoformat(record["finished_at"]) < cutoff
         ):
             old.unlink(missing_ok=True)
             old.with_suffix(".log").unlink(missing_ok=True)
+            old.with_suffix(".cancel").unlink(missing_ok=True)
     return job

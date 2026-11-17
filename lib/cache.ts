@@ -3,7 +3,7 @@ import type { ItemsResponse } from "./types";
 // Small stale-while-revalidate cache for API responses. Going back from an item page shows
 // the list instantly (and restores your scroll position) while fresh data loads behind it.
 
-const PREFIX = "flyer:resp:v3:";
+const PREFIX = "flyer:resp:v5:";
 const INDEX = "flyer:resp:index";
 const MAX_ENTRIES = 8;
 const MAX_AGE_MS = 30 * 60_000;
@@ -18,11 +18,22 @@ function safe<T>(fn: () => T, fallback: T): T {
   }
 }
 
+function withoutProvenance(data: ItemsResponse): ItemsResponse {
+  return {
+    ...data,
+    items: data.items.map(({ provenance: _provenance, ...item }) => item),
+  };
+}
 function withoutBenchmarks(data: ItemsResponse): ItemsResponse {
   return {
     ...data,
     meta: { ...data.meta, benchmarksVerified: false },
-    items: data.items.map((item) => ({ ...item, benchmark: null })),
+    items: data.items.map((item) => ({
+      ...item,
+      benchmark: null,
+      comparison_preview: null,
+      provenance: undefined,
+    })),
   };
 }
 /** Before a fresh status check, cached flyer content is safe but benchmark values are withheld. */
@@ -33,7 +44,7 @@ export function cacheGet(
   const hit = memory.get(key);
   if (hit && Date.now() - hit.t < MAX_AGE_MS)
     return generation === hit.data.meta.datasets?.generation
-      ? hit.data
+      ? withoutProvenance(hit.data)
       : withoutBenchmarks(hit.data);
   const raw = safe(() => sessionStorage.getItem(PREFIX + key), null);
   if (!raw) return null;
@@ -44,7 +55,7 @@ export function cacheGet(
   if (!parsed || Date.now() - parsed.t > MAX_AGE_MS) return null;
   memory.set(key, parsed);
   return generation === parsed.data.meta.datasets?.generation
-    ? parsed.data
+    ? withoutProvenance(parsed.data)
     : withoutBenchmarks(parsed.data);
 }
 

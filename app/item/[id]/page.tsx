@@ -9,6 +9,8 @@ import LocalDate from "@/components/LocalDate";
 import PriceTag from "@/components/PriceTag";
 import { ItemEditLink } from "@/components/ItemEditor";
 import Tags from "@/components/Tags";
+import ExtractionBadge from "@/components/ExtractionBadge";
+import ItemExtractionHistory from "@/components/ItemExtractionHistory";
 import Thumb from "@/components/Thumb";
 import PlannerActions from "@/components/PlannerActions";
 import { storedQuantityProblem } from "@/lib/benchmark-display";
@@ -125,6 +127,10 @@ export default async function ItemPage({ params, searchParams }: Params) {
             <h1>{itemName(item)}</h1>
             {item.brand ? <p className="detail__brand">{item.brand}</p> : null}
             <Tags item={item} />
+            <ExtractionBadge item={item} />
+            <a href="#extraction-history" className="link-btn">
+              View data history
+            </a>
 
             <div className="detail__price">
               <PriceTag item={item} size="lg" />
@@ -345,6 +351,7 @@ export default async function ItemPage({ params, searchParams }: Params) {
             </>
           )}
         </details>
+        <ItemExtractionHistory provenance={item.provenance} />
       </main>
     </>
   );

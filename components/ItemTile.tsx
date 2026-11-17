@@ -6,8 +6,7 @@ import { choiceKey, loadChoice } from "@/lib/benchmark-display";
 import type { PersonalChoice } from "@/lib/benchmark-display";
 import BenchmarkBadge from "./BenchmarkBadge";
 import { useCustomReferences } from "./CustomReferences";
-import { CUSTOM_PREFIX } from "@/lib/custom-references";
-import { customComparison } from "@/lib/custom-comparison";
+import { browseComparison } from "@/lib/browse-comparison";
 import {
   itemName,
   money,
@@ -20,6 +19,7 @@ import { FROM_LIST_FLAG } from "./BackLink";
 import LocalDate from "./LocalDate";
 import PriceTag from "./PriceTag";
 import Tags from "./Tags";
+import ExtractionBadge from "./ExtractionBadge";
 import Thumb from "./Thumb";
 import PlannerActions from "./PlannerActions";
 
@@ -54,22 +54,13 @@ export default function ItemTile({
       window.removeEventListener("storage", update);
     };
   }, [key]);
-  const benchmark = choice
-    ? choice.productId.startsWith(CUSTOM_PREFIX)
-      ? customComparison(
-          item,
-          choice,
-          references.find((r) => r.id === choice.productId),
-        )
-      : !choice.productId
-        ? null
-        : choice.generation === sourceGeneration &&
-            (!choice.benchmark ||
-              choice.benchmark.requested_scope ===
-                item.benchmark?.requested_scope)
-          ? choice.benchmark
-          : null
-    : item.benchmark;
+  const benchmark = browseComparison(
+    item,
+    choice,
+    sourceGeneration,
+    referenceProvince,
+    references,
+  );
   const unit = unitPriceText({ ...item, benchmark });
   const save = savings(item);
   const src = thumbSrc(item);
@@ -154,6 +145,7 @@ export default function ItemTile({
           </Link>
         </h3>
         <Tags item={item} />
+        <ExtractionBadge item={item} />
         <BenchmarkBadge benchmark={benchmark} />
         <div className="tile__price">
           <PriceTag item={item} />

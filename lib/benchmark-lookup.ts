@@ -2,10 +2,10 @@ import { referenceArea } from "./reference-geography";
 import { getDb, hasDataset } from "./db";
 import { province } from "./benchmark";
 import { storedQuantityProblem } from "./benchmark-display";
-import type { ItemDetail, BenchmarkProduct, BenchmarkLookup } from "./types";
+import type { FlyerItem, BenchmarkProduct, BenchmarkLookup } from "./types";
 
 export function lookupBenchmark(
-  item: ItemDetail,
+  item: FlyerItem & { flyer_id: number },
   productId: string | null,
   postal: string,
   referenceProvince = "",

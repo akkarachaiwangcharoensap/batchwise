@@ -5,6 +5,7 @@ import { categorySeedPath } from "@/lib/category-overrides";
 import { priceSeedPath } from "@/lib/price-overrides";
 import { getDatasetStatus, stateDir } from "@/lib/datasets/server";
 import { authorize, rateLimit, RequestError } from "@/lib/datasets/security";
+import { pipelinePython } from "@/lib/pipeline-python";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -141,7 +142,7 @@ export async function POST(req: Request) {
       compacted?: boolean;
     }>((resolve, reject) => {
       const child = execFile(
-        process.env.PIPELINE_PYTHON || ".venv/bin/python",
+        pipelinePython(),
         [
           "-m",
           targeted || compaction || clearing || fileAction
@@ -153,6 +154,7 @@ export async function POST(req: Request) {
           maxBuffer: 65536,
           env: {
             ...process.env,
+            PYTHONUTF8: "1",
             FLYER_DB: dbPath(),
             STATSCAN_DB: datasetPath("statscan"),
             BENCHMARK_DB: datasetPath("benchmark"),

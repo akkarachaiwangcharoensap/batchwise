@@ -7,9 +7,10 @@ import { datasetMeta } from "../benchmark";
 import type { DatasetStatus, Job } from "../types";
 import { RequestError, refreshMode } from "./security";
 import { DATASET_REGISTRY } from "./registry";
+import { pipelinePython } from "../pipeline-python";
 
 function pythonExecutable(): string {
-  return process.env.PIPELINE_PYTHON || ".venv/bin/python";
+  return pipelinePython();
 }
 export function stateDir(): string {
   return path.resolve(
@@ -26,12 +27,55 @@ function read<T>(file: string): T | null {
   }
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ENRICHMENT_FAILURES = new Map([
+  [
+    "tesseract_missing",
+    "Tesseract was not found. Install it or configure ENRICHMENT_TESSERACT, then Resume analysis.",
+  ],
+  [
+    "chromium_missing",
+    "Chromium was not found. Run npx playwright install chromium, then Resume analysis.",
+  ],
+  [
+    "runtime_missing",
+    "The CPU model/runtime is missing or changed. Run npm run enrichment:setup, then Resume analysis.",
+  ],
+  [
+    "extraction_runtime_failed",
+    "The local extraction runtime failed repeatedly. Saved proposals are retained; inspect the worker log, then Resume analysis.",
+  ],
+  [
+    "runtime_start_failed",
+    "The CPU model could not start safely. Saved work is retained; check the runtime setup and worker log, then Resume analysis.",
+  ],
+  [
+    "capture_runtime_failed",
+    "The flyer capture worker could not continue. Saved work is retained; check Chromium and the worker log, then Resume analysis.",
+  ],
+  [
+    "analysis_storage_failed",
+    "Analysis cannot save its evidence or progress. Free disk space or repair storage, then Resume analysis.",
+  ],
+  [
+    "analysis_resources_exhausted",
+    "Analysis ran out of memory or process resources. Free resources, then Resume analysis; saved work is retained.",
+  ],
+  [
+    "analysis_access_denied",
+    "Analysis cannot access required files or processes. Check permissions, then Resume analysis; saved work is retained.",
+  ],
+]);
 export function getJob(id: string): Job | null {
   if (!UUID.test(id)) return null;
   const job = read<
     Job & {
       pid?: number;
-      result?: { flyer_status?: string; matching_error?: string };
+      result?: {
+        flyer_status?: string;
+        matching_error?: string;
+        code?: string;
+      };
+      analysis?: Job["analysis"];
     }
   >(path.join(stateDir(), "jobs", `${id}.json`));
   if (!job) return null;
@@ -56,10 +100,63 @@ export function getJob(id: string): Job | null {
           ? job.result?.flyer_status
             ? "Flyers were saved, but price matching failed. Re-run matching from Data."
             : "Flyer ingestion did not finish. Some offers may have updated; retry the refresh."
-          : "Refresh failed. Previous data is retained. Check CLI status and the server worker log, then retry."
+          : job.dataset === "enrichment"
+            ? job.result?.code === "resume_source_changed"
+              ? "The weekly offers, categories or extraction policy changed. Restart analysis to use the current produce-only scope."
+              : ENRICHMENT_FAILURES.get(job.result?.code ?? "") ||
+                "Weekly analysis stopped. Saved proposals are retained. Check the worker log for the cause, then Resume analysis."
+            : "Refresh failed. Previous data is retained. Check CLI status and the server worker log, then retry."
         : job.message,
     started_at: job.started_at,
     finished_at: job.finished_at,
+    ...(job.dataset === "enrichment"
+      ? {
+          cancel_requested:
+            ["queued", "running"].includes(job.status) &&
+            fs.existsSync(
+              /*turbopackIgnore: true*/ path.join(
+                stateDir(),
+                "jobs",
+                `${id}.cancel`,
+              ),
+            ),
+        }
+      : {}),
+    ...(job.dataset === "enrichment"
+      ? {
+          analysis: job.analysis
+            ? {
+                week: job.analysis.week,
+                total: job.analysis.total,
+                completed: job.analysis.completed,
+                checked: job.analysis.checked,
+                flagged: job.analysis.flagged,
+                errors: job.analysis.errors,
+                cache_hits: job.analysis.cache_hits,
+                elapsed_seconds: job.analysis.elapsed_seconds,
+                remaining_seconds: job.analysis.remaining_seconds,
+                outcome: job.analysis.outcome,
+                skipped_count: job.analysis.skipped_count,
+                current_item: job.analysis.current_item
+                  ? {
+                      item_id: job.analysis.current_item.item_id,
+                      name: job.analysis.current_item.name,
+                      merchant: job.analysis.current_item.merchant,
+                      source_url:
+                        /^https:\/\/(?:www\.)?flipp\.com\/(?:en-ca|fr-ca)\/(?:[^/]+\/)?item\/\d+(?:-|[?/#]|$)/.test(
+                          job.analysis.current_item.source_url ?? "",
+                        )
+                          ? job.analysis.current_item.source_url
+                          : undefined,
+                    }
+                  : null,
+              }
+            : undefined,
+          events: job.events
+            ?.slice(-30)
+            .map(({ at, stage, message }) => ({ at, stage, message })),
+        }
+      : {}),
     ...(job.dataset === "flyers"
       ? {
           progress: job.progress
@@ -81,6 +178,25 @@ export function getJob(id: string): Job | null {
       : {}),
   };
 }
+/** A marker avoids signalling an arbitrary or recycled PID from a web request. */
+export function cancelEnrichment(id: string): Job {
+  const job = getJob(id);
+  if (!job || job.dataset !== "enrichment")
+    throw new RequestError(404, "Analysis job not found.");
+  if (!["queued", "running"].includes(job.status)) return job;
+  const active = read<{ id: string }>(
+    path.join(stateDir(), "enrichment.active.json"),
+  );
+  if (active?.id !== id)
+    throw new RequestError(
+      409,
+      "A different analysis is active. Refresh before cancelling.",
+    );
+  const file = path.join(stateDir(), "jobs", `${id}.cancel`);
+  fs.closeSync(fs.openSync(/*turbopackIgnore: true*/ file, "a", 0o600));
+  return getJob(id)!;
+}
+
 export function capabilities(): DatasetStatus["refresh"] {
   const mode = refreshMode();
   const python = pythonExecutable();
@@ -129,13 +245,15 @@ export function getDatasetStatus(): DatasetStatus {
       "SELECT finished_at,status FROM fetch_runs ORDER BY id DESC LIMIT 1",
     )
     .get() as { finished_at: string | null; status: string } | undefined;
-  const jobs = DATASET_REGISTRY.flatMap(({ id: name }) => {
-    const active = read<{ id: string }>(
-      path.join(stateDir(), `${name}.active.json`),
-    );
-    const job = active ? getJob(active.id) : null;
-    return job ? [job] : [];
-  });
+  const jobs = [...DATASET_REGISTRY, { id: "enrichment" }].flatMap(
+    ({ id: name }) => {
+      const active = read<{ id: string }>(
+        path.join(stateDir(), `${name}.active.json`),
+      );
+      const job = active ? getJob(active.id) : null;
+      return job ? [job] : [];
+    },
+  );
   const lastCheck = read<{ checked_at: string }>(
     path.join(stateDir(), "statscan-check.json"),
   );
@@ -365,6 +483,7 @@ export function enqueue(
   dataset: string,
   force: boolean,
   postal?: string,
+  analysisAction: "auto" | "start" | "resume" | "restart" = "auto",
 ): Promise<Job> {
   if (
     postal !== undefined &&
@@ -374,7 +493,10 @@ export function enqueue(
       ))
   )
     throw new RequestError(400, "Enter a valid Canadian postal code.");
-  if (!DATASET_REGISTRY.some((entry) => entry.id === dataset))
+  if (
+    dataset !== "enrichment" &&
+    !DATASET_REGISTRY.some((entry) => entry.id === dataset)
+  )
     throw new RequestError(404, "Unknown dataset.");
   const capability = capabilities();
   if (!capability.enabled) throw new RequestError(503, capability.reason);
@@ -395,11 +517,15 @@ export function enqueue(
       "--dataset",
       dataset,
       ...(force ? ["--force"] : []),
+      ...(dataset === "enrichment"
+        ? ["--analysis-action", analysisAction]
+        : []),
     ];
     const child = spawn(/* turbopackIgnore: true */ python, args, {
       shell: false,
       env: {
         ...process.env,
+        PYTHONUTF8: "1",
         ...(postal ? { FLYER_LOCATIONS: postal } : {}),
         FLYER_DB: dbPath(),
         STATSCAN_DB: datasetPath("statscan"),

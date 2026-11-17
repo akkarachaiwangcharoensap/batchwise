@@ -33,6 +33,9 @@ def test_update_reset_idempotence_and_conflict(tmp_path):
         update_category(flyer, seed, {**request, "key": "[]"})
     assert update_category(flyer, seed, {**request, "category": None, "expected": "bakery"})["changed"]
     assert json.loads(seed.read_text())["entries"] == []
+    history = json.loads(seed.read_text())["history"]
+    assert [event["category"] for event in history] == ["bakery", None]
+    assert all(event["at"] and event["key"] == request["key"] for event in history)
     with readonly(flyer) as db:
         assert (
             db.execute("SELECT category FROM items WHERE id=?", (request["id"],)).fetchone()[0] == "produce"

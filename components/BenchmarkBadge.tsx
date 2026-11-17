@@ -29,8 +29,15 @@ export default function BenchmarkBadge({
             ? "below"
             : "above"}{" "}
         {b.source === "custom" ? "Custom estimate" : "StatCan avg"}{" "}
-        <small>(reference)</small>
+        <small>
+          ({b.method === "reference_preview" ? "estimate" : "reference"})
+        </small>
       </span>
+      {b.price_assumption && (
+        <small className="benchmark-badge__assumption">
+          {b.price_assumption} · verify flyer
+        </small>
+      )}
       <small>
         {b.method === "personal_override" ? "Your reference" : "Reference"}:{" "}
         {displayedPrice(b.benchmark_price, benchmarkBasis(b))} · {b.geography} ·{" "}

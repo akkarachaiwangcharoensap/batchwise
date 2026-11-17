@@ -17,8 +17,9 @@ def main() -> int:
     )
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--archive", type=Path, help="Replay a previously downloaded archive (CLI only)")
-    parser.add_argument("--dataset", choices=["statscan", "matcher", "flyers"])
+    parser.add_argument("--dataset", choices=["statscan", "matcher", "flyers", "enrichment"])
     parser.add_argument("--job-id")
+    parser.add_argument("--analysis-action", choices=["auto", "start", "resume", "restart"], default="auto")
     args = parser.parse_args()
     config = Config.env()
     try:
@@ -41,7 +42,7 @@ def main() -> int:
                 else:
                     result[name] = None
         elif args.command == "enqueue":
-            result = enqueue(config, args.dataset or "statscan", args.force)
+            result = enqueue(config, args.dataset or "statscan", args.force, args.analysis_action)
         elif args.command == "worker":
             if not args.job_id:
                 parser.error("worker requires --job-id")

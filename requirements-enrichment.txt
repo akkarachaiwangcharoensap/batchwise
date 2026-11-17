@@ -1,0 +1,4 @@
+# Extraction image preprocessing, portable process measurements and Windows timezone data.
+Pillow>=11,<13
+psutil>=6,<8
+tzdata>=2025.2

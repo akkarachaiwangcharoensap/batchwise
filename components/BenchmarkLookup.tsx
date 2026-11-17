@@ -35,7 +35,6 @@ import {
   referenceMonth,
 } from "@/lib/reference-geography";
 import type {
-  Benchmark,
   BenchmarkLookup as Lookup,
   BenchmarkProduct,
   ItemDetail,
@@ -51,6 +50,7 @@ import { CUSTOM_PREFIX } from "@/lib/custom-references";
 import { customLookup } from "@/lib/custom-comparison";
 import SaveFeedback from "./SaveFeedback";
 import { money } from "@/lib/format";
+import { referenceComparison } from "@/lib/reference-comparison";
 const UNIT_LABELS: Record<keyof typeof QUANTITY_UNITS, string> = {
   kg: "Kilogram (kg)",
   g: "Gram (g)",
@@ -432,58 +432,14 @@ export default function BenchmarkLookup({
       );
       return;
     }
-    let benchmark: Benchmark | null = null;
-    if (selected) {
-      benchmark = {
-        source: customMode ? "custom" : "statscan",
-        product_id: selected.product_id,
-        product_name: selected.display_name,
-        method: "personal_override",
-        score: 0,
-        confidence: "low",
-        tokens: [],
-        explanation:
-          "Product mapping selected and confirmed by you; it is not independently verified.",
-        unit: selected.canonical_unit,
-        unit_quantity: selected.unit_quantity,
-        source_unit: selected.source_unit,
-        source_price: observation?.value ?? null,
-        flyer_price: canonical,
-        benchmark_price: observation?.canonical_price ?? null,
-        basis: effectiveQuantity
-          ? `${isAssumed ? "Assumed per-unit basis" : "Selected quantity"}: ${effectiveQuantity} ${effectiveUnit} for the stated $${item.price?.toFixed(2)} offer`
-          : item.calc_basis,
-        geography: observation?.geography ?? null,
-        geography_id: observation?.geography_id ?? null,
-        reference_month: observation?.ref_month ?? null,
-        difference,
-        percent_difference: pct,
-        status:
-          pct == null
-            ? "not_comparable"
-            : Math.abs(pct) <= 3
-              ? "near_benchmark"
-              : pct < 0
-                ? "below_benchmark"
-                : "above_benchmark",
-        reason:
-          pct == null
-            ? "No comparable benchmark or compatible quantity."
-            : "Calculated using your confirmed mapping.",
-        conditional: lookup.conditional,
-        stale: lookup.stale,
-        quality_flags: [observation?.status, observation?.symbol].filter(
-          Boolean,
-        ) as string[],
-        requested_scope: lookup.scope,
-        fallback:
-          !customMode &&
-          !!observation &&
-          observation.province_code !== lookup.scope,
-        generation: lookup.generation,
-        match_kind: kind,
-      };
-    }
+    const benchmark = referenceComparison(item, lookup, {
+      source: customMode ? "custom" : "statscan",
+      kind,
+      quantity: effectiveQuantity,
+      quantityUnit: effectiveUnit,
+      pricingMode,
+      assumed: isAssumed,
+    });
     setMessage(
       persistChoice({
         source: customMode ? "custom" : "statscan",

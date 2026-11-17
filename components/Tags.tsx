@@ -10,7 +10,7 @@ export default function Tags({ item }: { item: FlyerItem }) {
   return (
     <p className="tags">
       <span
-        className={`tag${uncertain ? " tag--guess" : ""}`}
+        className={`tag${manual ? " tag--manual" : ""}${uncertain ? " tag--guess" : ""}`}
         title={uncertain ? "We're not sure about this category" : undefined}
       >
         {categoryLabel(item.category)}

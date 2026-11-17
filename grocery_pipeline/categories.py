@@ -79,9 +79,17 @@ def update_category(flyer: Path, destination: Path, request: dict) -> dict:
                 raise ValueError(
                     "Category correction limit reached. Ask the operator to review older corrections."
                 )
-            atomic_json(
-                destination, {"version": 1, "entries": sorted(entries.values(), key=lambda e: e["key"])}
-            )
+            payload = {
+                "version": 1,
+                "entries": sorted(entries.values(), key=lambda e: e["key"]),
+                "history": [*data.get("history", []), {"key": key, "at": now(), "category": category}],
+            }
+            if (
+                not isinstance(data.get("history", []), list)
+                or len(json.dumps(payload, ensure_ascii=False).encode()) > 10_000_000
+            ):
+                raise ValueError("Correction history storage is invalid or full; no changes were saved.")
+            atomic_json(destination, payload)
             return {"saved": True, "changed": True}
 
 

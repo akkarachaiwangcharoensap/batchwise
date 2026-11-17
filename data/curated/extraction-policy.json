@@ -1,0 +1,12 @@
+{
+  "version": "product-offers-1",
+  "unpriced_annotation_types": [5, 7],
+  "promotion_title_patterns": [
+    "^\\s*\\d+(?:[.,]\\d+)?\\s*$",
+    "^(?:\\d[\\d,. ]*\\s*)?(?:pc\\s*optimum\\s*)?(?:points|pts)\\b",
+    "^(?:earn|collect|accumulate|gagnez|obtenez|accumulez|recevez)\\b.*(?:points|rewards?|bonus|récompenses)",
+    "^(?:download|téléchargez|scan|scannez|sign up|inscrivez|join|adhérez)\\b.*(?:app|application|qr|club|newsletter|infolettre|account|compte)",
+    "^(?:bannière|banner|cover|couverture|table of contents|sommaire)(?:\\b|_)",
+    "^(?:tous les détails|all (?:the )?details|learn more|en savoir plus|click here|cliquez ici|shop now|magasinez maintenant)(?:[.! ]|$)"
+  ]
+}

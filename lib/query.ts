@@ -1,3 +1,5 @@
+import { referencePreviews } from "./reference-preview";
+import { withItemProvenance } from "./item-provenance";
 import {
   PRICE_KEY_SQL,
   MANUAL_PRICE_SQL,
@@ -114,7 +116,7 @@ const COLS = `i.id AS item_id, m.name AS merchant, f.id AS flyer_id, f.name AS f
   i.sale_story, CASE WHEN ${MANUAL_PRICE_SQL} IS NULL THEN i.price_display ELSE NULL END AS price_display, i.price_display AS source_price_display, i.source_category,
   COALESCE(${MANUAL_CATEGORY_SQL},i.category) AS category,
   CASE WHEN ${MANUAL_CATEGORY_SQL} IS NOT NULL THEN 'manual' ELSE i.category_basis END AS category_basis,
-  i.category_rule, i.category_confidence, i.category_note,
+  i.category_rule, i.category_confidence, i.category_note, i.content_hash AS extraction_source_hash,
   i.category AS suggested_category, ${CATEGORY_KEY_SQL} AS category_key, i.storage, i.storage_basis, ${EFFECTIVE_UNIT_PRICE_SQL} AS calc_unit_price, i.calc_unit,
   i.calc_basis, i.image_url, i.cutout_image_url, i.item_url, i.link_source,
   COALESCE(i.valid_from, f.valid_from) AS valid_from, COALESCE(i.valid_to, f.valid_to) AS valid_to,
@@ -302,12 +304,17 @@ function queryInTransaction(f: Filters): ItemsResponse {
     history?: string;
   };
   const total = result.total;
+  const preview = referencePreviews(f.postal, f.province);
   const items = (JSON.parse(result.items) as FlyerItem[]).map((r) =>
-    decodeBenchmark({
-      ...r,
-      valid_from: toIso(r.valid_from),
-      valid_to: toIso(r.valid_to),
-    }),
+    preview(
+      withItemProvenance(
+        decodeBenchmark({
+          ...r,
+          valid_from: toIso(r.valid_from),
+          valid_to: toIso(r.valid_to),
+        }),
+      ),
+    ),
   );
   const categories = (JSON.parse(result.categories) as Facet[]).sort(
     (a, b) => categoryOrder(a.value) - categoryOrder(b.value),
@@ -411,8 +418,9 @@ export function getItem(
     .get(id) as
     (Omit<ItemDetail, "is_current"> & { is_current: number }) | undefined;
   if (!row) return null;
-  return decodeBenchmark(
-    withIsoDates({ ...row, is_current: row.is_current === 1 }),
+  return withItemProvenance(
+    decodeBenchmark(withIsoDates({ ...row, is_current: row.is_current === 1 })),
+    true,
   );
 }
 
@@ -455,7 +463,8 @@ export function findSimilar(
     )
     .slice(0, max)
     .map(withIsoDates)
-    .map(decodeBenchmark);
+    .map(decodeBenchmark)
+    .map((row) => withItemProvenance(row));
 }
 
 export function runQuery(f: Filters): ItemsResponse {
@@ -477,12 +486,12 @@ export function plannerOffers(
   const db = getDb();
   const hydrate = (row: unknown): FlyerItem => {
     const i = row as FlyerItem;
-    return {
+    return withItemProvenance({
       ...i,
       valid_from: toIso(i.valid_from),
       valid_to: toIso(i.valid_to),
       benchmark: null,
-    };
+    });
   };
   const results: Record<string, { items: FlyerItem[]; truncated: boolean }> =
     {};
@@ -567,8 +576,10 @@ export function cartSnapshot(
       : [];
     const items = rows.map((r) => {
       const row = r as Omit<ItemDetail, "is_current"> & { is_current: number };
-      return decodeBenchmark(
-        withIsoDates({ ...row, is_current: row.is_current === 1 }),
+      return withItemProvenance(
+        decodeBenchmark(
+          withIsoDates({ ...row, is_current: row.is_current === 1 }),
+        ),
       );
     });
     const flyers = [...new Set(items.map((i) => i.flyer_id))];

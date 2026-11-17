@@ -3,6 +3,7 @@ import DisclosureTitle from "@/components/DisclosureTitle";
 
 import DataPanel from "./DataPanel";
 import FlyerRefresh from "./FlyerRefresh";
+import WeeklyAnalysis from "./WeeklyAnalysis";
 import { useDatasetRefresh } from "./useDatasetRefresh";
 
 export default function DataManagement({
@@ -31,6 +32,7 @@ export default function DataManagement({
           pagePath="/data"
         />
       </details>
+      <WeeklyAnalysis />
       <DataPanel control={control} />
     </main>
   );

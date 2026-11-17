@@ -33,6 +33,9 @@ def test_price_update_reset_idempotence_conflicts_and_source_preservation(tmp_pa
             update_price(flyer, seed, {**request, **patch})
     assert update_price(flyer, seed, {**request, "price": None, "expected": 3.99})["changed"]
     assert json.loads(seed.read_text())["entries"] == []
+    history = json.loads(seed.read_text())["history"]
+    assert [event["price"] for event in history] == [3.99, None]
+    assert all(event["at"] and event["key"] == request["key"] for event in history)
     with readonly(flyer) as db:
         assert db.execute("SELECT price FROM items WHERE id=?", (request["id"],)).fetchone()[0] == 2
 

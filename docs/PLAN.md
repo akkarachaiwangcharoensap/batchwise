@@ -1,6 +1,45 @@
 # Statistics Canada benchmark: findings and implementation plan
 
-**Current follow-up, November 16, 2026:** the user replaced external-source
+## 34. Authorized weekly OCR → small LLM app action — November 17, 2026
+
+The user requested an app button for all weekly flyer data and visible progression
+logs. Implementation is authorized. Extend Manage data with a protected background
+job, using the existing local/token authorization and single-flight job infrastructure.
+Snapshot every retained offer overlapping the current Thursday–Wednesday Eastern
+shopping week, including offers ending/starting during the week. The pilot's
+100-item/three-flyer cap must not truncate weekly scope; process bounded batches.
+
+Capture the verified original offer page, release Chromium, run English/French
+Tesseract OCR, then send OCR text to the pinned 500M model with its vision projector
+disabled and all inference on CPU. Validate the JSON schema, copied evidence,
+quantity units, source title and price, and explicit purchase conditions. JSON validity
+alone is not correctness. Store OCR, proposals, validation issues, provenance and
+checksummed caches separately; never populate source prices/categories or reference
+matches automatically. Independent category/reference precision is still unmeasured.
+
+Persist batch snapshots and per-item results atomically; retries reuse intact evidence
+and completed extraction. Show counts, elapsed time, estimated remaining time, recent
+stage logs and a downloadable full result/log archive. A bounded work session may
+pause with explicit remaining counts and a Resume action, without silently dropping
+offers. No automatic runtime downloads or ingestion/schedule changes.
+
+Verification will cover weekly boundaries/item overrides, more than three flyers and
+100 offers, screenshot integrity and resume, OCR-before-text-inference, unsupported
+fields/conditions, worker failures, same-origin authorization, sanitized status, and
+the button/progress/error lifecycle in the browser. Record measured results below.
+
+**Current planning checkpoint, November 16, 2026:** local small-model flyer image
+analysis and automatic StatCan/Custom reference selection, targeting a Mac chip,
+ideally CPU only, with approximately 4–8 GB RAM. Investigation, feasibility limits,
+proposed design, tests and phased gates are in
+[section 33](#33-local-flyer-image-analysis-and-automatic-reference-selection--november-16-2026)
+and [the detailed plan](ITEM_ENRICHMENT_PLAN.md). The user authorized implementation;
+the screenshot and CPU extraction pilots are recorded at the end of section 33.
+The tested vision models have not passed the correctness gate for automatic population.
+The user clarified that cutouts contain no text: section 33 now prioritizes a
+small original-flyer screenshot pilot before model evaluation or wider architecture.
+
+**Previous follow-up, November 16, 2026:** the user replaced external-source
 research with personal custom unit-price references and explicit reference removal.
 Investigation and the Phases 1–2 checkpoint are recorded in
 [section 28](#28-personal-custom-price-references-and-reference-removal--november-16-2026).
@@ -10,8 +49,8 @@ research, not the active implementation scope.
 
 Section 29 records the dedicated custom-reference management page and controls.
 Section 30 records Custom dropdown selection and PDF/email sharing. Section 31
-records product/reference export details. The latest authorized follow-up is
-section 32: concise shopping essentials and clear disclosure/action controls.
+records product/reference export details. Section 32 covers concise shopping
+essentials and sharing controls; section 33 records the current screenshot pilot.
 
 Investigated and implemented 2026-11-06 (America/Toronto). The user authorized implementation after the Phases 1–2 checkpoint. The feature is implemented locally and verified; original findings and proposed design below remain as the historical baseline. Final results and explicit design adjustments appear in section 5. The supplied instructions are preserved in [BENCHMARK_GUIDELINES.md](BENCHMARK_GUIDELINES.md).
 
@@ -2515,3 +2554,678 @@ PDF creation. Typecheck, lint, formatting and diff checks pass. Isolated webpack
 production build passes after retrying the existing dependency advisory; temporary
 build-added tsconfig paths were removed. No email was sent, live data changed,
 source refresh run, dependencies upgraded, deployment or commit performed.
+
+## 33. Local flyer image analysis and automatic reference selection — November 16, 2026
+
+### Phases 1–2 checkpoint
+
+The user requested investigation and a detailed plan before implementing a local
+small-LLM pipeline to inspect flyer items/pages/images, extract classification and
+quantity evidence, populate appropriate Statistics Canada or Custom comparisons,
+and expose logs/progress. They specified a Mac chip, ideally CPU only, with about
+4–8 GB RAM. This request authorizes planning, not implementation.
+
+The detailed design is in [ITEM_ENRICHMENT_PLAN.md](ITEM_ENRICHMENT_PLAN.md).
+It covers evidence/page acquisition, candidate local models, JSON contracts and
+validation, deterministic reference gates, personal Custom-reference precedence,
+optional worker-owned storage, cache keys, resumable publication, progress/review,
+unit/integration/browser tests, independent model evaluation and release gates.
+All interfaces and commands in that document are proposals, not existing features.
+
+### Read-only findings and feasibility
+
+- Source DB: **14,417 retained offers across 74 flyers**, including **7,356 active
+  offers** by exact effective timestamps, before Browse duplicate suppression.
+- `image_url` is absent on all rows; **14,412** retained offers have cutouts, with
+  **7,354** active cutouts. Their URLs are distinct, so URL deduplication does not
+  currently promise large savings. Byte-level redundancy is not yet measured.
+- **5,464 active offers lack stored unit calculations; 2,462 are uncategorized.**
+  Identity, quantity and actual reference availability must remain separate gates.
+- StatCan has **110 products**. Latest stored matcher build has **1,478 linked
+  identities / 14,417 decisions**, but only **180 comparable items**. These are
+  stored build counters, not a correctness audit or fresh-current coverage result.
+- Existing structured item APIs, retained raw payloads, source-image links,
+  detached protected jobs and conservative matching can be reused. Sample image
+  coordinates include negative vertical values; crop semantics require verification.
+- Custom references belong to cookie-scoped personal records, not a shared source
+  catalog. Shared analysis must never publish private custom mappings or replace
+  explicit personal choices, removal states or shared corrections.
+
+At a hypothetical two seconds/image, all active offers require **4.09 hours** of
+vision alone. No model throughput was measured. Recommend explicit fast incremental
+and resumable full-image policies, with optional literal visit-every-page behavior;
+do not pretend cached/text-only/deferred work received image analysis. A sub-hour
+CPU-only full audit cannot be promised on the specified memory budget.
+
+### Recommended next checkpoint and correctness strategy
+
+After authorization, begin with a **read-only 50–100-offer feasibility pilot**:
+inspect actual cutouts/pages, compare CPU OCR and 500M/feasible quantized 2B vision
+candidates, and record model/backend/hardware, extraction errors, cold/warm timings,
+peak memory/swap and app responsiveness. Present those measurements before building
+the remaining store, matcher, personal resolver and job/UI phases.
+
+Keep image-derived quantities review-required initially. Expand the independent
+golden set with bilingual offers, wrong-product/qualifier negatives, ranges,
+conditions and unsupported references. Separate calibration/holdout by offer/image
+family. Automatic identities need explicit safety gates and sufficiently supported
+precision; an undersized or failing evaluation stays in suggestions mode. No minimum
+coverage target, invented reference, source rewrite or silent unit-parser change.
+
+### Verification and limits
+
+- `.venv/bin/python -m pytest -q`: **125 passed**, 27.28 seconds.
+- `npm test`: **75 passed**, approximately 1.66 seconds.
+- Inspected configured source DBs read-only; did not read personal profile contents.
+- Ollama exists but no local server was reachable; no model was downloaded or run.
+- Direct sample source-page/image fetches failed sandbox DNS resolution and web
+  fallback could not retrieve them. Image quality/page/crop feasibility is unverified.
+- Exact chip/free RAM is unverified; the hardware target comes from the user.
+- No application code, dependency, runtime configuration, DB, curated seed, personal
+  record, ingest/matching run, external schedule, commit or deployment changed.
+  No new browser/build/model-quality/performance result is claimed.
+
+The requested Phases 1–2 checkpoint is complete. Implementation remains pending
+review and authorization of the next phase under the project agreement.
+
+### Clarification: textless cutouts require original-flyer capture
+
+The user confirmed grocery cutouts contain no text and needs opening a source
+link to screenshot the relevant flyer offer. Corrected the earlier cutout-first
+recommendation in [the detailed plan](ITEM_ENRICHMENT_PLAN.md#11-simplified-screenshot-first-pilot).
+Cutouts can supplement identity, but do not establish price/quantity/conditions.
+The actual source site's capture behavior is still unverified here.
+
+Simplified the immediate next phase: first a **10–20-offer capture-only pilot across
+2–3 flyers**, saving screenshots and a JSON manifest, with manual checks that each
+image belongs to the intended offer and includes legible text/conditions. Only after
+capture succeeds, expand to the 50–100-offer CPU OCR/model evaluation. Production
+storage, custom automation and app controls stay later phases, not prerequisites
+for this experiment. Existing Playwright testing tooling can support a fixed source
+adapter; it does not mean browser scraping is already implemented.
+
+Capture serially in small batches, close the browser, then infer to limit peak RAM.
+One capture per flyer page with multiple crops is a later possible optimization;
+canvas/pan/zoom/tiles and unverified coordinates mean a full-page browser screenshot
+cannot be assumed to contain the whole flyer at readable resolution. Reject wrong
+editions/items, packshot-only panels, loading/consent overlays and clipped terms.
+Add capture-stage timing/progress and tests for these failures. Reuse existing
+matching/source-ownership rules; no source schema or ingestion change is needed.
+
+This is a documentation-only revision. Checked official Playwright screenshot and
+browser-setup docs and existing test configuration. No screenshot adapter, browser
+run, model run or application implementation was performed; prior test counts are
+historical baseline checks, not new screenshot-capture validation.
+
+### Authorized screenshot pilot delivery
+
+The user requested implementation. Delivered Phase 3a before the broader model/
+matching architecture: separate read-only Python inventory/orchestration and a
+serial Playwright source-item capture adapter, terminal progress, durable atomic
+manifest/events, a local HTML review gallery, checksummed source-bound screenshots,
+resume/retry/cancellation, cross-process locks and explicit accepted/rejected review.
+README includes setup, capture/status/review commands, output location and limits.
+No application route, ingest invocation, source schema, source/benchmark writer,
+curated correction, personal data, external schedule or dependency was changed.
+
+Live inspection found source popup descriptions/quantity and conditional terms
+that are absent in stored item-list payloads. Capture the popup with its image,
+price, description and expanded terms, not the product photo alone. A preliminary
+11/12 capture count concealed collapsed terms. Added Show more handling and clipped-
+content rejection; the final stricter run saved **9/12** and rejected **3/12**
+(two clipped expanded-term panels and one missing/undersized image).
+
+Final run `cbfd435a-32ad-4d1f-94b8-c08a446cac5e` covers 12 active records across
+Lufa Farms, T&T and Walmart. Worker elapsed **30.95 s**, command wall **31.13 s**;
+successful captures median **2,512 ms**, nearest-rank p95 **3,778 ms** (n=9).
+An unchanged resume had zero remaining work and launched no browser/network.
+The actual host is **M1 Max, 32 GiB**, Node 24.3.0, Chromium 158.0.8127.18.
+Command-reported maximum RSS was **523,173,888 bytes**, zero reported swaps;
+this is not aggregate concurrent browser-tree peak or proof of 4–8 GB suitability.
+
+Verification: **131/131 Python**, **78/78 Node** and **8/8 offline capture browser
+tests** pass, plus typecheck, targeted ESLint, Ruff lint/format, changed-file
+Prettier and whitespace checks. New tests protect identity/source changes, cache
+reuse/checksum repair, locks, cancellation, failed workers, safe report rendering,
+URL/DNS policy, incorrect offers/prices, unreadable/obscured/clipped evidence,
+consent preferences and expanded conditions. Actual screenshots were inspected;
+all successful captures stay review-required and do not certify complete terms.
+
+Measured feasibility checkpoint: source capture works for the verified popup
+cases; full-flyer fallback and the rejected cases remain open. No new model was
+downloaded, run or evaluated; installed Tesseract has English but no French data.
+**The full classification/automatic-reference pipeline is not implemented.**
+Follow the approved sequence: resolve capture/review issues, then evaluate small
+CPU models/OCR before proceeding to production store, matching, private Custom
+resolution and app controls. Full-flyer conditions and precision gates cannot be
+replaced by a screenshot success count. Details and limits are in
+[the implementation checkpoint](ITEM_ENRICHMENT_PLAN.md#13-authorized-phase-3a-implementation-and-measured-checkpoint).
+
+### Authorized next step: capture recovery and CPU extraction evaluation
+
+The user requested the next step. Implemented Phase 3b research tooling and ran
+the live/local feasibility evaluation. Capture adapter 3 records overlapping
+native scroll screenshots, handles the source sticky header without modifying
+source markup, validates every image/checksum and binds review to the full bundle.
+Aspect-aware resolution checks recover the narrow 163×400 source asset; real
+dimensions and pending legibility review are retained. The CLI supports up to
+100 offers across three flyers for the planned sample, with 12 still the default.
+
+Run `3a7e9673-92eb-4fd5-8d09-cdb7623552cd` selected 50 active source records.
+The initial pass captured 40 in 136.46 s; targeted retries after fixes recovered
+**47 capture candidates, 53 images**, including six two-image scroll bundles.
+Three promotional panels still fail exact displayed-title association. This is a
+small deterministic sample before Browse duplicate suppression, not a population
+coverage/accuracy claim. Captures remain pending review; full-flyer canvas fallback
+is still a later feature.
+
+Added optional checksum-pinned OCR/model setup, English/French OCR evaluation,
+small-model JSON extraction, strict schema validation, suspicious-unit/repeated/
+omitted-condition warnings, complete-evidence cache validation, runtime lifecycle,
+CPU placement checks, 0.5-second server RSS sampling, run budgets/circuit breakers,
+durable results/history and local reports showing proposals with source images.
+Inference runs in an authenticated owned loopback server and never changes source
+facts or selections. The standard Python requirements and existing source writers,
+APIs, preferences, item pages, navigation and external jobs remain unchanged.
+
+Measured on M1 Max / **32 GiB**, CPU only:
+
+| Engine | Sample | Elapsed | Median / p95 per offer | Result |
+| --- | ---: | ---: | ---: | --- |
+| Tesseract eng+fra | 47 offers / 53 images | 27.161 s | 0.363 / 1.615 s | OCR text available; accuracy not independently labelled |
+| SmolVLM 500M Q8, 1024 px | 47 offers | 268.824 s | 4.656 / 10.776 s | 39 schema-valid, 8 invalid/truncated; factual mistakes; ~2.19 GiB peak sampled server RSS |
+| Qwen3-VL 2B Q8, 1024 px | 3 offers | 83.114 s | 18.066 / 43.055 s | Schema valid but factual mistakes; ~5.12 GiB sampled server RSS |
+| Qwen3-VL 2B Q8, 768 px + clarified instructions | Same 3 | 51.467 s | 11.909 / 26.431 s | Errors remain; ~4.97 GiB sampled server RSS |
+
+The last experiment is tuning on inspected examples, not a held-out quality test
+or isolated resize comparison. Its unchanged rerun made **zero inference calls**
+with three cache hits in **0.006 s** worker time. The reports preserve original
+timings and prior runtime measurements in history. The official checked artifacts
+were Q8, a documented deviation from the proposed Q4 comparison. Numbers do not
+prove 4–8 GB host feasibility; RSS is server-only and the real host has 32 GiB.
+
+The 500M model labelled lasagna produce and copied prices into quantities. The
+2B model still labelled lasagna meat and returned `5.25` as tofu quantity;
+membership terms were omitted in some outputs. Valid JSON and source-word overlap
+are not accuracy. The source/OCR and model reports therefore retain
+`automatic_population_allowed: false`, null independent accuracy/reference
+precision, `review_required: true` and `numeric_eligible: false`.
+
+Verification: **142/142 Python**, **78/78 Node**, **10/10 offline browser capture
+tests** pass; types, ESLint, Ruff, Prettier and whitespace checks pass. Model
+execution is tested separately from offline mocked inference tests. Inspected
+native-scroll screenshots and verified the OCR review gallery's 47 entries and
+53 images. No new production database, matching run, source correction, personal
+record, schedule, deployment or commit was created. Runtime/model/language files
+live only in ignored workspace data directories; no existing Ollama service changed.
+
+Phase 3b is complete with an adverse automatic-use result. Recommend **OCR-first
+validated proposals and independent labels/review** next. Neither tested VLM
+meets the correctness gate; do not build auto-population on their unreviewed fields.
+Detailed pins, measurements, deviations and remaining gates are in
+[section 14 of the detailed plan](ITEM_ENRICHMENT_PLAN.md#14-authorized-phase-3b-extraction-evaluation).
+
+Weekly app action implementation and verification (November 17, 2026):
+
+- Added **Manage data → Analyze weekly flyer offers**, protected POST and download,
+  single-flight durable background worker, two-second status polling, counters,
+  remaining-time estimate, visible latest-30 event log, and results/full-log JSON.
+- Weekly scope matches Current flyers' effective item-date fallbacks and Eastern
+  Thursday boundaries. Tested 121 offers across four flyers to prove the pilot
+  limits do not truncate the weekly workload. Batches contain at most 16 offers
+  from one flyer, with browser/model lifetimes separated.
+- OCR runs on intact multi-image evidence before text-only inference. The pinned
+  500M decoder uses no projector/GPU. Store per-item results atomically and keep
+  the polled index small, avoiding quadratic rewrites of large OCR/result payloads.
+  Resume reuses screenshot checksums and successful extraction caches. Missing
+  runtime/browser/language dependencies fail before work; no model auto-download.
+- Schema checks, copied OCR evidence, explicit quantity units, source name/price,
+  missing membership/limit terms, duplicate/date conditions, and conflicts with
+  existing high-confidence name-category rules flag proposals. These are sanity
+  checks, not independent accuracy. Every result remains review-required and
+  numerically ineligible; no source or benchmark DB is changed.
+- A new saved-image OCR→text-only smoke test on three offers measured **11.926 s**
+  total, **0.774 s** model startup, **1.398 / 1.941 / 5.032 s** model requests,
+  and **1,138,688,000 bytes (~1.06 GiB)** peak sampled server RSS. CPU placement
+  was verified; projector hash was null. Two responses were schema-valid but
+  factually wrong; the third failed output validation. This does not establish
+  whole-app memory feasibility on a 4–8 GiB machine or independent accuracy.
+- Actual read-only inventory: **8,076 offers / 45 flyers**, week November 12–18.
+  A first full run at measured extraction speed can take hours plus page-capture
+  time. The default **900-second resumable session** is an explicit deviation
+  from a single uninterrupted all-week run, not a total-runtime improvement.
+  `ENRICHMENT_SESSION_SECONDS=60..3600` is server-owned. No real full-week job was
+  started while verifying the button.
+- Browser tests cover start/progress/logs, pause/resume after reload, download,
+  unavailable setup, transient tokens, preserved errors and mobile overflow.
+  New unit tests cover weekly boundaries/overrides, large inventory, unchanged
+  retry with zero inference, budget pause, three-error circuit breaker, copied
+  evidence/conditions/category conflicts, text-only transport/CPU flags, damaged
+  cache, missing dependencies, job single-flight, sanitized status and protected
+  APIs/download. Final check counts are recorded after verification completes.
+
+Final verification: **152/152 Python tests**, **81/81 Node tests**, and
+**17/17 browser tests** (weekly analysis plus existing data-management/refresh
+regressions) pass. TypeScript, ESLint, Prettier, Ruff lint/format and whitespace
+checks pass. A production build succeeds with
+`NEXT_DIST_DIR=.next-build npx next build --webpack`. Default Turbopack production
+builds fail in this environment when their CSS worker attempts a restricted local
+port; no build configuration was changed to conceal that failure. The installed
+Next CLI also emitted an existing security-upgrade notice, initially terminating
+fixture servers; the documented retry completed the browser regression checks.
+No dependency upgrade, source DB write, weekly ingest, full-week analysis,
+external schedule change, deployment or commit was performed.
+
+## 35. Extraction control, compact logs and per-item provenance — authorized follow-up
+
+Implement the user's requested cancellation, smaller logs, item-level timestamps and
+success/failure, manual versus OCR/LLM indicators, visible accuracy warning, and a
+clearer waiting experience. No source DB schema or ingestion invocation changes.
+
+Cancellation uses an authenticated, same-origin, job-specific durable marker.
+The worker checks it and stops only its owned browser/OCR/model subprocesses;
+completed evidence/results survive and can be resumed. Distinguish requested,
+finished cancellation, budget pause, extraction failure and validation warnings.
+
+Keep counters/settings once in run metadata. Persist only compact meaningful stage
+changes in activity logs, suppress low-level duplicate capture logging, and make
+the default export a small result/activity summary. Preserve full diagnostic
+evidence as an explicit optional download. Item history stores source-scoped,
+timestamped automatic attempts and outcomes separately from source databases;
+manual category/price history is committed atomically with its existing curated
+seed file. Imported/rule-classified data must never be labelled manual or OCR.
+
+Expose provenance through the existing DAL additively, with source-change guards
+and cache invalidation. Show small badges on cards and accessible item history/
+proposals on detail pages. The waiting view names the store/product and current
+stage, keeps counts and cancellation visible, and explicitly warns that automatic
+classification/extraction can be inaccurate or wrong. Validate cancellation during
+capture/OCR/model work, idempotent retries, compact export size, accurate source
+attribution, manual reset history, stale evidence, mobile layout, keyboard controls,
+loading/errors, and existing back navigation with offline/unit/browser tests.
+
+Section 35 implementation and verification — November 17, 2026:
+
+- Added a protected, same-origin, job-ID-specific cancellation endpoint. It writes
+  an idempotent marker, never signals a request-supplied PID, and cannot cancel a
+  newer/different job. A worker control context checks the marker and terminates
+  only registered child processes, escalating an unresponsive owned child after
+  one second. Browser/model/OCR cleanup completes before terminal cancellation.
+  Completed captures, OCR caches and extraction results survive for Resume.
+- Waiting UI shows the actual product/store and stage, an item link in another tab,
+  counts, estimates, Cancel/Cancelling state, timestamped recent activity and errors
+  beside the controls. Instructions and large evidence download are disclosures.
+  Reading older log entries no longer forces scroll to the bottom; Jump to latest
+  resumes following. Status/action requests have timeouts, and a failed cancel
+  request leaves the run visibly active rather than claiming it stopped.
+- Canonical weekly activity records contain only timestamp, stage, message and
+  optional item ID. Progress counters/settings remain in the run index, not every
+  event. Duplicate consecutive activity is suppressed; weekly runs omit duplicate
+  low-level capture output and per-stage job stdout. Default downloads project
+  compact fields/results/activity and omit OCR copies, fingerprints, hashes and
+  repeated counters; `download=evidence` preserves the full optional diagnostic
+  export. Legacy event files are projected to the compact shape on download too.
+  A fixture with repeated OCR verifies the summary is **less than one tenth** of
+  the full evidence size; this is a fixture result, not a universal size ratio.
+- Source-scoped atomic audit files track capture/OCR/classification/validation
+  timestamps and outcomes. Cache reuse preserves original classification time and
+  does not invent repeat classifications. Changed source versions are archived;
+  identity/hash/source-price guards withhold stale automatic history. Failed,
+  cancelled and unfinished attempts remain distinct from successful extraction
+  with flagged validation. A working badge requires that this item belongs to the
+  live worker's current operation, so crashes/budget pauses cannot leave false
+  working labels. Optional/corrupt audit metadata never gates source browsing.
+- Existing curated category/price seed workers atomically save manual edit/reset
+  history alongside corrections, including idempotence/conflict/failed-publication
+  behavior and the existing storage-size limit. No source schema changes.
+- Cards and item detail distinguish imported source/rule data, manual price/category
+  corrections and OCR/LLM proposals. View data history exposes timestamps, outcomes,
+  validation issues and the separate extracted proposal. Missing legacy timestamps
+  are explicitly unknown. Visible warnings state automatic classification/OCR/LLM
+  extraction can be inaccurate or wrong. No extracted field was promoted into live
+  source values, classifications or benchmark/reference matches.
+- Updated DAL/cache handling additively: compact provenance on lists/planner/cart,
+  detailed history/proposals on item pages, no internal source hashes in returned
+  models, new browse-cache namespace, and withholding cached extraction metadata
+  until fresh retrieval. URL/preferences and back navigation remain intact.
+
+Verification: **159/159 Python tests**, **84/84 Node tests**, **21/21 relevant
+browser regression tests** passed (the six extraction/cancellation tests were run
+again after the final mobile layout changes). Production webpack build, types,
+ESLint, Prettier, Ruff lint/format and whitespace checks pass. Visually inspected
+390px waiting and item-history screenshots; tested 390/1280px history layout and
+existing 320/390/768/1280px navigation, data management, errors and back navigation.
+Real offline child-process tests confirmed cancellation in under three seconds,
+including a child ignoring SIGTERM, without stopping an unrelated process.
+Integration fixtures cover cancellation during capture, OCR and LLM stages,
+resume/no false failures, protected/idempotent cancellation, compact exports,
+manual save/reset history, source change archives and stale/failed worker badges.
+The installed Next CLI still emits its existing security-upgrade notice; fixture
+servers that stopped for this notice succeeded on retry. No dependency upgrade,
+production source changes, full-week job, schedule change, deployment or commit.
+
+## 36. Verify item-only capture and explicit analysis actions — authorized follow-up
+
+Investigation: browser capture already navigates to the stored exact HTTPS Flipp
+item URL and captures its verified item dialog, with no flyer-page/cutout fallback.
+The inventory nevertheless includes non-product records published as Flipp items.
+Read-only current-week inventory: 8,076 rows; display types 1/5/7 have 7,711/339/26
+rows. Some type-5 rows are genuine priced products and some type-1 products lack
+prices, so neither display type nor missing price alone is a universal banner test.
+The supplied item 1052936844 exists locally and a live browser confirmed HTTP 200,
+exact item URL, Maxi merchant, flyer 8222334, matching French produce title, price
+1.0 and November 12–18 validity. Web text retrieval was unavailable; browser DOM
+inspection supplied the evidence. These display-type observations are inferences
+from data, not claimed documented Flipp type semantics.
+
+Implement a versioned shared eligibility policy with explicit promotion/CTA/numeric
+label checks, conservative exclusion of unpriced annotation-type records, and exact
+item URL validation. Preserve legitimate unpriced product rows; repeat checks on
+live metadata before saving a screenshot. Record skipped counts/reasons and show
+that OCR receives verified item-dialog screenshots. Tighten redirect checking,
+invalidate prior capture/policy caches, and test English/French banner/product
+counterexamples and the supplied link.
+
+Add explicit Start / Resume / Cancel / Restart actions. Resume reuses the saved run;
+Restart creates a fresh independent run without deleting previous evidence/history.
+Disable fresh starts/restarts while a worker is active and explain cancelling first.
+Protect all actions with existing authorization/single-flight; keep legacy empty
+POST supported. Give start/resume/cancel/restart distinct colors and labels, move
+all downloads into a Results & downloads disclosure, and verify mobile/desktop,
+keyboard, errors, action payloads, resume source-change guards and fresh restart.
+
+Section 36 implementation and verification — November 17, 2026:
+
+- Shared versioned `data/curated/extraction-policy.json` gates retained inventory
+  and live source dialog metadata. It rejects explicit promotion/loyalty/CTA/page
+  labels, unsupported item URLs, and unpriced annotation-style entries. Genuine
+  unpriced product candidates and descriptive priced annotation-style products
+  remain eligible. The policy is deliberately conservative, not an independently
+  labelled guarantee of product/promotion precision. Source databases are unchanged.
+- Current selection measurement: **7,721 candidates / 355 skipped** from 8,076
+  retained weekly rows; **557 unpriced candidates retained**. The skip breakdown
+  is 284 unpriced annotations and 71 promotion/page labels. Skipped counts/reasons
+  are recorded in report/download/history. Additional non-product entries discovered
+  in a live dialog are skipped before OCR and excluded from successful-check counts.
+- Tightened final URL matching to the exact source item ID (including suffix/query
+  handling) and retained ID/flyer/title/merchant/price/date checks. There is no
+  full-flyer or bare cutout fallback. Capture adapter `capture-4`, policy version
+  and source fingerprints participate in run/cache identity; previous captures are
+  not silently resumed under changed eligibility rules.
+- Real browser verification used the supplied produce URL and a separate promotional
+  entry. The produce dialog was captured successfully in **2.662 s** with the
+  correct source title, Maxi branding, $1.00 price and validity; local eng+fra OCR
+  detected the title and price from that PNG. The promotion `Raise the bubbly bar`
+  was rejected as `non_product_offer` in **2.111 s**, saving no screenshot. The
+  two-offer diagnostic took **5.37 s** browser-worker time. Original diagnostic
+  files are in ignored `data/raw/enrichment/item-url-verification/e610e634-f139-4637-8a62-7d6916229f29/`.
+- Start/Resume/Cancel/Restart are separate labelled/color-coded controls (teal,
+  blue, red, amber); disabled controls use neutral colors. Resume reuses an exact
+  saved run; source/policy changes give a controlled restart message. Restart uses
+  a new independent run directory, repeats capture/OCR/model work, and leaves old
+  evidence/results/history intact. Starting/restarting while active is blocked
+  both in the API and under the Python single-flight lock. Cancellation must finish
+  first. Legacy empty POST and CLI defaults preserve prior automatic reuse behavior.
+- Downloads moved into a collapsed **Results & downloads** disclosure below
+  progress. The current offer has a direct original Flipp item link alongside
+  the internal item link. Mobile/desktop layout, compact logs, warnings and source/
+  manual distinction remain intact. Older runs should use Restart for this policy.
+
+Verification: **175/175 Python**, **86/86 Node**, **22/22 app browser regression
+checks**, and **11/11 offline capture-browser checks** pass. The 31 eligibility/
+lifecycle Python checks were rerun after final cache-key changes. TypeScript,
+ESLint, Ruff/Prettier and whitespace checks pass; webpack production build passes.
+Browser tests cover fresh restart versus cached resume, protected actions, action
+payloads, button colors, collapsed downloads, cancellation/error recovery, retained
+back navigation and mobile overflow. Live screenshot was visually inspected and
+passed through actual OCR. No full weekly analysis, production source write,
+schedule change, deployment or commit was performed. Existing Next CLI startup
+upgrade notices required retrying fixture servers; no dependency changes made.
+
+## 37. Browse comparison consistency, continuous analysis and origin colors
+
+Authorized follow-up investigation: item 97490 is ACORN SQUASH at $0.99. Both
+read-only item/list queries return the same not-comparable stored benchmark:
+product 85 (Squash), no explicit flyer unit/quantity. The live detail UI (personal
+requests mocked to avoid profile writes) independently calculates a 33.9% below
+Ontario estimate using its labelled assumed per-pound rate. Browse only renders
+stored/cached comparisons, hence no badge. This is a display-preview discrepancy,
+not evidence that OCR approved a quantity or wrote new source values.
+
+Implement a shared comparison calculation and an additive, clearly labelled
+reference preview for eligible list rows lacking a stored numeric comparison.
+Use current StatCan product/geography/month data and the detail view's rate
+assumption, while withholding previews for ambiguous/conditional offers. Preserve
+stored benchmark statuses, SQL filters/facets, manual choices, cache freshness and
+source ownership. Show the assumed basis beside any preview; do not promote OCR
+proposals into factual quantities or matches. Also correct saved-choice scope
+validation when Browse has an explicit area but no automatic match.
+
+Remove the weekly worker's wall-clock session budget (including the old server
+setting) so it runs to completion or explicit cancellation; retain per-operation
+timeouts, cleanup, resumability and explicit failure reporting. Update UI/docs and
+clock-advance regression coverage. Keep historical paused runs resumable.
+
+Use consistent method colors: neutral imported data, blue category rules, amber
+manual corrections, purple OCR/LLM records, preserving textual status/error labels
+and visible warnings.
+Verify the provided item through the live read-only query path, calculation tests,
+list/detail parity, cached preview withholding, manual-choice/no-reference behavior,
+continuous operation beyond the old deadline, cancellation, and mobile/desktop UI.
+
+Implemented the follow-up:
+
+- Added shared reference arithmetic for the item editor and a separately named
+  `comparison_preview` on Browse responses. A per-query quote cache limits source
+  lookups. Numeric stored benchmarks and user selections retain precedence;
+  previews expose their assumed price basis and low/approximate confidence, retain
+  geography/month/attribution, and never change stored benchmark status or SQL
+  comparison-filter membership. Unavailable source data fails closed. Ambiguous
+  quantities, multi-buy/member/conditional terms and missing observations do not
+  get a default estimate. Saved selections can display with an explicit province
+  even when an automatic benchmark is absent. Response-cache version was bumped;
+  preview values are withheld until a fresh generation is verified.
+- Removed the overall weekly session deadline and its environment setting. Clock
+  advancement through nine hours now processes every test offer without pausing.
+  Per-operation timeouts, owned-process cleanup, explicit failure reporting,
+  cancellation and resume remain. Existing paused jobs can Resume; already-running
+  processes load the change on their next launch.
+- Source labels are gray, existing rule classifications blue, OCR/LLM purple and
+  manual price/category corrections amber. Outcome text and accuracy warnings
+  remain. The history panel explains the legend. Category rules are explicitly
+  distinguished from OCR/LLM evidence.
+
+Verification: **175/175 Python**, **90/90 Node** and **17/17 focused app browser
+checks** pass. Python covers cancellation/resume and the former session deadline;
+Node covers quantity conversions, incompatible references, explicit removals,
+manual selection precedence, assumptions, conditional-offer rejection and stale
+caches. Browser tests cover 390/1280px list/detail/back-navigation parity, origin
+colors, custom and StatCan selection/reload, and weekly cancellation/resume/restart
+controls. TypeScript, ESLint, Ruff, formatting and whitespace checks pass; the
+webpack production build completed and served the browser regression suite.
+
+The actual local API returns item 97490's preview as **33.8613% below**, assuming
+**$0.99/lb**, against **$3.30/kg, Ontario, September 2026**. Its stored benchmark
+remains not comparable. Visually inspected its rendered Browse tile using that
+actual API response replayed into a browser with personal-data writes blocked:
+it clearly displays **34% below (estimate)** and **Assuming $0.99 per lb · verify
+flyer**. The direct development-server UI requests exceeded their existing
+15-second fetch timeout during host contention (read-only API requests returned
+200 after 19–35 seconds); the isolated production suite passed in 15.3 seconds
+once contention cleared. These are diagnostic timings, not whole-week runtime or
+low-memory acceptance measurements. A synthetic browser offer now updates/restores
+its source timestamp/hash so matcher idempotency cannot leak its changed quantity
+into subsequent tests. No production source/profile data, schedules or running
+analysis were modified, and no full weekly job, deployment or commit was performed.
+
+## 38. Produce-only weekly OCR/extraction
+
+Authorized scope change: limit the weekly OCR/LLM action to offers whose existing
+category is Produce, honoring saved manual category corrections. Filter before
+capture, OCR or model startup; unclassified and all other categories are outside
+scope. Keep product/promotion and supported-link checks for produce candidates.
+Count non-produce exclusions once in the progress summary rather than writing a
+new OCR audit entry or full skipped-item record for every non-produce offer.
+Include the produce restriction in snapshot identity so prior all-category runs
+cannot resume silently. Preserve prior evidence/history; explain Restart in the
+scope text. Update offline tests for mixed categories, manual inclusion/exclusion,
+empty produce scope and resume identity, and verify the displayed scope.
+
+Implemented: retained inventory now carries the imported category. Weekly selection
+reads the same versioned manual category seed as Browse, validates it before work,
+and admits only effective `produce` candidates. Missing/unknown categories are
+excluded. Non-produce entries do not reach capture, OCR or inference and receive
+no new automatic audit records. `excluded_non_produce_count` records their aggregate
+count; `skipped_count` includes both this aggregate and individually recorded
+produce promotion/link exclusions. Compact downloads retain the aggregate without
+expanding non-produce entries into per-item logs.
+
+The produce restriction is explicit in settings and the weekly version/snapshot
+identity. Category edits that change the selected set prevent Resume and request
+Restart. Previous reports/evidence remain intact. UI scope text explains Produce,
+manual corrections, exclusions and migration; an empty produce scope completes
+with a clear no-eligible-offers message and never starts capture/OCR/model work.
+
+Verification: **180/180 Python**, **7/7 focused Node**, **5/5 weekly-analysis browser
+checks**, TypeScript, ESLint, Ruff, formatting and whitespace checks pass. New
+Python cases cover a mixed inventory including unclassified/missing categories,
+manual inclusion/exclusion with resume revalidation, no-produce completion,
+legacy all-category resume rejection, invalid-category-seed failure, and unchanged
+source bytes. Browser checks verify the visible restriction/Restart instruction
+and retained cancellation/resume/restart behavior at mobile width. Node verifies
+that compact exports retain the exclusion count. The fixture server's existing
+startup notice required a retry; no dependencies changed. No live weekly job was
+started, no production source/profile/history data was changed, and the existing
+cancelled analysis was left untouched. No deployment or commit was performed.
+
+## 39. CPU runtime portability and actionable analysis failures
+
+Investigation of the failed local run found CPU placement was verified and OCR/model
+assets were installed. It stopped after three HTTP read timeouts against the owned
+model server, each using a fixed 45-second deadline. Runtime logs show slow token
+generation; the public status incorrectly substitutes an installation warning for
+every failure. Separately, setup has an Apple-Silicon-only guard/path, Unix-only
+locking, POSIX process/RSS assumptions and Unix Python launcher paths.
+
+Authorized correction: retain produce-only CPU inference and saved evidence;
+make per-request CPU timing configurable, discard a timed-out owned server before
+another offer can queue behind it, and report item-level timeouts without treating
+three slow offers as missing dependencies. Expose only allowlisted actionable
+failure reasons. Add verified platform-specific pinned CPU release packages for
+macOS/Windows/Linux where available, a configured local runtime route for other
+architectures, shared binary discovery, Windows-safe locking/liveness and Python
+launching, and platform-specific setup instructions. Verify offline platform
+selection/extraction/security, timeout cleanup, cancellation/resume, status/UI
+messages and actual local CPU smoke inference. Distinguish simulated Windows/Linux
+coverage from native execution; do not claim arbitrary hardware speed or support
+for every operating system. Do not start a full weekly run or replace existing
+models/source data to perform this repair.
+
+Implemented CPU portability and recovery:
+
+- Setup selects SHA-256/size-pinned b12359 CPU packages for macOS, Windows and
+  Linux x64/ARM64. Tar/zip extraction checks paths/links, discovers the actual
+  executable layout and checks its version. A configured local b12359 server
+  supports other compatible architectures/distributions; unsupported bundled
+  targets fail before downloading any wrong-platform executable. Manifest-based
+  binary lookup preserves the legacy Mac installation. Release metadata/digests
+  were checked against the official GitHub release API; README links upstream
+  release, build and Tesseract installation documentation.
+- Added Windows byte-range locking, query-only process liveness (no os.kill
+  liveness probes on Windows), owned process-tree termination, portable optional
+  RSS sampling, platform-aware Python paths and UTF-8 worker/JSON handling. The
+  enrichment npm launcher loads the app's environment and preserves command
+  arguments without a shell. Existing flyer ingest invocation/schedules remain
+  untouched.
+- CPU inference uses a configurable 180-second offer limit (30–600); startup also
+  defaults to 180 seconds (15–600). A model HTTP timeout records a safe named-item
+  outcome, closes the owned server/queue, and continues with a fresh server.
+  Resume retries failed offers using retained captures/OCR and cached successes.
+  Three actual systemic extraction errors still stop the runtime. Informational
+  text-model logs avoid per-token debug output while CPU placement is verified
+  from model buffers; mixed/GPU placement is rejected. Optional vision retains
+  its prior debug evidence. Public status uses allowlisted failure causes and
+  never substitutes an installation diagnosis for every error.
+
+Verification: **204/204 full Python tests**, plus the subsequently added
+unsupported-platform guard **1/1**, **93/93 Node tests**, and **5/5 production app
+browser checks** pass. TypeScript, ESLint, Ruff/formatting, whitespace checks and
+webpack production build pass. Offline tests exercise all six platform packages,
+archive escape rejection, external-binary setup, CPU placement, Windows lock
+contention/release, liveness handle cleanup, owned-tree cancellation, consecutive
+HTTP timeout recovery and retained-cache Resume. Node checks validate interpreter
+paths, native/external availability and allowlisted errors including prototype-key
+counterexamples. The npm setup launcher was checked with --help without reinstalling.
+
+A single previously timed-out saved carrots offer (item 95872, 311 OCR characters)
+completed extraction using the existing local CPU-only text model in **33.01 s**,
+with actual CPU placement verified. Only a separate private runtime log was
+written; no source, profile, comparison, item audit or existing run data changed.
+The failed run's saved settings were compared read-only with current preflight
+settings and remain compatible, allowing Resume without discarding successes.
+No full weekly analysis was started and no runtime/model reinstall was performed.
+Windows/Linux behavior is covered by platform fixtures, not native execution;
+no arbitrary-OS, hardware-speed, model-accuracy or 4–8 GiB whole-app claim is made.
+No deployment or commit was performed.
+
+Final portability audit also added the tzdata dependency required for Windows
+Eastern-time selection and applied the shared interpreter/UTF-8 defaults to the
+manual category, price and cleanup entrypoints without changing their arguments
+or authorization. Model body-read timeouts wrapped by requests as ConnectionError
+are normalized to the same recoverable timeout path; other transport errors keep
+the systemic-failure behavior. The final targeted Python run passes **60/60**,
+including this body-timeout case and the unsupported-platform guard, covering all
+**206 distinct Python tests** across the full and targeted runs. Production build
+was rerun after the shared callsite changes. Three additional real fixture
+category/price/cleanup browser checks pass, bringing focused app verification to
+**8/8**; category assertions now distinguish product tags from origin badges.
+The final shared-route checks exercised only temporary fixture databases. The
+93-test Node suite, lint/type/format checks, CPU smoke result and retained-run
+compatibility findings above remain valid.
+
+## 40. Continue after offer failures; stop only for critical worker failures
+
+The quoted 13:58 timestamps belong to the retained failed run investigated in
+section 39. Current timeout recovery fixes that case, but a separate generic
+three-consecutive-extraction-error counter still stops weekly analysis. Generic
+OCR, response parsing, validation and transport exceptions do not establish a
+critical worker failure; the counter is therefore too broad.
+
+Authorized plan: remove the generic failure-count threshold. Record recoverable
+per-offer failures, preserve evidence/caches, recycle an abandoned transport/server
+where needed, and continue even when multiple consecutive offers fail. Stop only
+for explicitly identified failures that prevent safe work: model initialization/
+CPU safety, capture-worker infrastructure, unavailable persistent storage or
+exhausted process/memory resources. Preserve cancellation, produce-only scope,
+snapshot identity and Resume behavior. Persist the failed offer before a critical
+stop whenever storage permits. Logs should explicitly say continuing versus
+stopping and show safe actionable critical reasons. Test repeated ordinary errors,
+critical boundaries, partial completion/Resume, cancellation and UI progression.
+
+Implemented: removed the generic extraction-error streak/circuit breaker. Ordinary
+OCR exceptions/timeouts, invalid output/validation, transport failures and unreadable
+individual captures are recorded and processing continues across later offers and
+flyers. Transport errors recycle the owned server. Logs/history distinguish
+continuing after an offer failure from stopping for a critical worker error.
+A completed partial run reports its failed-offer count and keeps Resume available.
+
+Critical failures now have explicit boundaries/codes: model initialization or CPU
+safety cannot complete, capture infrastructure fails globally, the OCR executable
+is unavailable, or storage/access/memory/process resources prevent safe work.
+Where writable, the failed offer is persisted before stopping. Critical messages
+are sanitized and allowlisted publicly; private details stay in the worker log.
+Input-image access failures remain per-offer failures. Snapshot identity, source
+ownership, successful extraction timestamps/caches and cancellation are unchanged.
+
+Verification: **220/220 Python**, **93/93 Node**, **6/6 weekly-analysis browser
+checks**, TypeScript, ESLint, Ruff, formatting and whitespace checks pass. Tests
+cover more than three consecutive ordinary OCR/model/validation/connection errors,
+later successful offers and cache-preserving Resume; immediate critical startup,
+missing OCR, storage/permissions and memory failures; image read races; source
+byte preservation; named continuing logs; active Cancel after four failures; and
+Resume after partial completion. Existing cancellation and CPU timeout recovery
+checks pass. The fixture server's existing startup notice required a retry; no
+dependencies changed. No live weekly analysis was started, old failure history
+was not rewritten, and no production source/profile/comparison data was changed.
+No deployment or commit was performed. README and ITEM_ENRICHMENT_PLAN section 21
+supersede the older weekly three-error stopping behavior.

@@ -4,6 +4,7 @@ import { getItem } from "@/lib/query";
 import { dbPath, DbUnavailable } from "@/lib/db";
 import { categorySeedPath } from "@/lib/category-overrides";
 import { CATEGORIES } from "@/lib/categories";
+import { pipelinePython } from "@/lib/pipeline-python";
 import {
   authorize,
   rateLimit,
@@ -95,14 +96,14 @@ export async function PUT(req: Request, context: Context) {
     const result = await new Promise<{ error?: string; status?: number }>(
       (resolve, reject) => {
         const child = execFile(
-          /* turbopackIgnore: true */ process.env.PIPELINE_PYTHON ||
-            ".venv/bin/python",
+          /* turbopackIgnore: true */ pipelinePython(),
           ["-m", "grocery_pipeline.categories"],
           {
             timeout: 10000,
             maxBuffer: 65536,
             env: {
               ...process.env,
+              PYTHONUTF8: "1",
               FLYER_DB: dbPath(),
               FLYER_CATEGORY_OVERRIDES: categorySeedPath(),
             },
