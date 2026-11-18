@@ -894,3 +894,108 @@ OCR executable, unavailable storage/permissions or exhausted memory/process
 resources. These stop with safe actionable codes/messages and retain saved work.
 This supersedes section 20's systemic-error circuit breaker and historical
 three-error behavior. See section 40 of PLAN.md for the checks.
+
+
+## 22. Simplified item results, activity clearing and individual analysis
+
+Supersedes the older source/rule/OCR outcome badge wording in sections 16–18.
+The only extraction badge is **AI extracted**, for a completed extraction with or
+without review notes. It is an extraction claim, not independent verification.
+Failures and unfinished attempts appear inside **AI results & activity**, not as
+item badges. **Manual price** sits beside an overridden price; manual categories
+keep their existing amber category tag. Keyword rules are independent of AI and
+need no extra origin badge.
+
+The item view now supports clearing its listed activity, directly restoring the
+source price, and starting/resuming/cancelling analysis of this specific Produce
+offer. Clearing retains current corrections and extracted suggestions, caches,
+raw run logs and other item histories. Automatic events are cleared atomically;
+manual events already listed are hidden using source-key/timestamp fingerprints,
+without editing correction seeds. New events remain visible. The action validates
+the current source identity and takes correction/history locks.
+
+Individual analysis uses the weekly engine's capture/OCR/CPU-model/validation and
+failure handling with explicit item identity, preserving the Produce restriction.
+It can process a retained expired offer. Snapshots and latest pointers are isolated
+under enrichment/item-runs/<id>, while audit history and the global enrichment
+worker/CPU lock are shared. Resume validates the same source/settings; a different
+active scope cannot be silently attached. Existing local/token protection applies
+to analysis, cancellation, activity clearing and price reset. UI progress polls the
+item-scoped status; completion refreshes item and browse metadata. Suggestions are
+not automatically applied. See docs/PLAN.md section 41 for verification results.
+
+## 23. Capture obstruction recovery and useful failure explanations
+
+Capture now rechecks an obscured popup for up to 1.2 seconds so a transient source
+transition can settle. The overall per-offer time limit and existing exact-item,
+source-terms, clipping and visibility checks remain in effect; persistent unknown
+overlays are never removed or accepted. Capture failures retain their actual phase
+and a code-specific public explanation from a shared allowlist. Item UI explains
+when OCR and model inference did not run. Matching old audit failures receive a
+safe displayed explanation and corrected final stage without rewriting evidence.
+See PLAN section 42 for the diagnosed item, live observations and test results.
+
+
+## 24. Profile-specific Custom fallback after analysis
+
+Supersedes the older blanket statement that analysis cannot supply a comparison
+default. Extraction proposals still do not write prices, quantities, categories or
+manual reference choices. The comparison layer retains StatCan product matches
+first; otherwise source-current completed Produce analysis can enable a default
+from the active profile's Custom library. The extracted product/category must
+agree with the item and have no identity/category review warnings. Exact normalized
+product identity, compatible known units and a unique candidate are required;
+ambiguous/no matches remain empty. Missing quantities never produce invented
+numeric Custom comparisons. Existing personal selections and removals take priority.
+
+Browse and item comparison views share the same pure matching policy, use current
+Custom values and label the automatic default as an approximate personal estimate.
+No default is saved as a manual selection; reset restores the default, and library
+changes/removal resolve it again. Private Custom references never enter the shared
+OCR job, source databases or analysis reports. Cached Browse provenance is withheld
+until refreshed, including fallback eligibility. No model calls or ingestion
+schedule/schema changes are needed. See PLAN section 43 for verification.
+
+
+## 25. Verified-source identity and bilingual organic Garlic fallback
+
+Supersedes section 24's dependency on the model copying the product title exactly.
+Completed current-source validation has already verified the exact live offer at
+capture. Custom reference identity now uses that flyer title, even if the small
+model mistakenly reads a merchant name. This does not correct or hide its proposal
+or review notes. Category conflicts, failed/incomplete/stale capture/extraction and
+invalid outputs remain excluded; clear activity does not erase this eligibility.
+
+A small version-controlled alias vocabulary maps ail to garlic and biologique/bio
+to organic. Pipe-separated bilingual segments count as one product only if they
+normalize to the same identity and qualifiers. A unique specific Custom match wins.
+For an explicitly organic offer, a general version of the same Custom product is
+allowed with a visible approximate organic-versus-general note. No reverse organic
+inference, other qualifier substitution, alternative-product matching, unit change
+or tie-breaking guess is permitted. StatCan and explicit personal choices retain
+priority. Browse displays an automatically selected reference even with no numeric
+comparison. Missing source quantity is not replaced with the model's guessed
+quantity. See PLAN section 44 for the real-item diagnosis and validation.
+
+
+## 26. Remove-then-reanalyze workflow and corroborated field reconciliation
+
+Supersedes the earlier blanket removal priority for explicit item reanalysis:
+manual product selections remain protected, while an accepted Analyze again or
+Resume on that item restores automatic mode after a removal for the initiating
+profile. Failed enqueue/cancel/activity actions and weekly jobs do not restore it.
+An additive personal referenceMode marker preserves quantity/pricing preferences
+and survives reloads. Later manual selections/removals win. Use suggested reference
+can restore the same mode directly without a new model run.
+
+Fresh and cached valid model fields now undergo bounded deterministic
+reconciliation. The product can be corrected from the verified capture title only
+when the source item/flyer/title agree and that full title also appears in OCR.
+Repeated condition entries and OCR-confirmed date-only validity entries are
+removed; price, quantity, category, genuine restrictions and unsupported conditions
+are not silently repaired. Original model fields remain in run evidence. Compact
+field-origin notes and a reconciliation version accompany the corrected proposal,
+which is revalidated, and activity records any evidence corrections. This improves
+reported fields, not independent model accuracy. Numeric comparisons still require
+an existing or user-confirmed flyer quantity. See PLAN section 45 for evidence and
+regression results.

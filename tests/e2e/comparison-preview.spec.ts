@@ -61,14 +61,7 @@ for (const width of [390, 1280])
       await expect(badge).toContainText("Assuming $2.00 per lb");
       await expect(badge).toContainText("Ontario");
       await expect(badge).toContainText("estimate");
-      const sourceColor = await tile
-        .locator(".origin-badge--source")
-        .evaluate((node) => getComputedStyle(node).backgroundColor);
-      expect(
-        await tile
-          .locator(".origin-badge--rules")
-          .evaluate((node) => getComputedStyle(node).backgroundColor),
-      ).not.toBe(sourceColor);
+      await expect(tile.locator(".origin-badge--source, .origin-badge--rules")).toHaveCount(0);
       await page.screenshot({
         path: `test-results/comparison-preview-${width}.png`,
         fullPage: true,

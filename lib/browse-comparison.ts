@@ -3,6 +3,7 @@ import type { PersonalChoice } from "./benchmark-display";
 import { CUSTOM_PREFIX, type CustomReference } from "./custom-references";
 import { customComparison } from "./custom-comparison";
 import { referenceArea } from "./reference-geography";
+import { analyzedCustomComparison } from "./analyzed-reference";
 
 /** Personal selections win; estimates require a verified current source generation. */
 export function browseComparison(
@@ -12,7 +13,7 @@ export function browseComparison(
   area: string,
   custom: CustomReference[] = [],
 ): Benchmark | null {
-  if (choice) {
+  if (choice && choice.referenceMode !== "automatic") {
     if (choice.productId.startsWith(CUSTOM_PREFIX))
       return customComparison(
         item,
@@ -31,6 +32,23 @@ export function browseComparison(
       item.comparison_preview?.requested_scope;
     return choice.benchmark.requested_scope === scope ? choice.benchmark : null;
   }
+  const automaticCustom = analyzedCustomComparison(item, custom, choice);
+  if (automaticCustom) return automaticCustom;
+  if (
+    choice?.referenceMode === "automatic" &&
+    choice.productId === item.benchmark?.product_id &&
+    choice.benchmark &&
+    choice.generation === sourceGeneration &&
+    choice.benchmark.requested_scope ===
+      (referenceArea(area) || item.benchmark?.requested_scope)
+  )
+    return choice.benchmark;
+  if (
+    choice?.referenceMode === "automatic" &&
+    item.benchmark?.product_id &&
+    (choice.quantity || (choice.pricingMode && choice.pricingMode !== "stored"))
+  )
+    return null;
   if (item.benchmark?.percent_difference != null) return item.benchmark;
   if (
     sourceGeneration &&

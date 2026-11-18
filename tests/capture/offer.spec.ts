@@ -205,3 +205,30 @@ test("a promotion at its own item URL never produces an OCR evidence image", asy
   );
   expect(await fs.readdir(folder)).toEqual([]);
 });
+
+test("waits briefly for a transient obstruction without modifying the source", async ({
+  page,
+}, info) => {
+  await page.setContent(
+    fixture(
+      details,
+      '<div id="transient" style="position:fixed;inset:0;background:white;z-index:99">Opening offer</div>',
+    ),
+  );
+  // Keep the obstruction until identity/image checks have finished so this
+  // exercises capture visibility settling rather than only page load timing.
+  await page
+    .locator(".item-info-image img")
+    .evaluate((image: HTMLImageElement) => image.decode());
+  await page.evaluate(() =>
+    setTimeout(() => document.getElementById("transient")?.remove(), 500),
+  );
+  const folder = info.outputPath("transient");
+  await fs.mkdir(folder, { recursive: true });
+  const result = await capturePanel(page, item, folder, () => {});
+  expect(result.status).toBe("captured");
+  expect(await page.locator(".title").textContent()).toBe(item.name);
+  expect(await page.locator(".item-info").textContent()).toContain(
+    "Limit 2 packages",
+  );
+});

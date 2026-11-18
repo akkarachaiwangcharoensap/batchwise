@@ -4,6 +4,9 @@ import { createHash } from "node:crypto";
 import { categorySeedPath } from "./category-overrides";
 import { priceSeedPath } from "./price-overrides";
 import type { FlyerItem, ItemProvenance, ItemHistoryEvent } from "./types";
+import captureFailures from "../data/curated/capture-failures.json";
+
+const captureMessages = new Map(Object.entries(captureFailures));
 
 const cache = new Map<
   string,
@@ -80,6 +83,7 @@ export function withItemProvenance<T extends FlyerItem>(
   if (item.price_basis === "manual") manual.push("price");
   if (item.category_basis === "manual") manual.push("category");
   const provenance: ItemProvenance = { manual_fields: manual, automatic: null };
+  let hiddenManual: Record<string, unknown> = {};
   if (item.category_key) {
     const key = createHash("sha256").update(item.category_key).digest("hex");
     const root = path.resolve(
@@ -90,19 +94,44 @@ export function withItemProvenance<T extends FlyerItem>(
     );
     if (
       audit?.identity === item.category_key &&
+      audit.hidden_manual_activity &&
+      typeof audit.hidden_manual_activity === "object"
+    )
+      hiddenManual = audit.hidden_manual_activity as Record<string, unknown>;
+    if (
+      audit?.identity === item.category_key &&
       audit.source_hash === sourceHash &&
       audit.source_price ===
-        (item.source_price === undefined ? item.price : item.source_price)
+        (item.source_price === undefined ? item.price : item.source_price) &&
+      typeof audit.stage === "string" &&
+      typeof audit.outcome === "string"
     ) {
       const result = audit.result as
         | {
             status?: string;
+            code?: string;
+            phase?: string;
             extracted_at?: string;
             fields?: Record<string, unknown>;
+            field_origins?: Record<string, string>;
             issues?: string[];
           }
         | undefined;
       const outcome = String(audit.outcome);
+      // Completed validation follows exact live offer identity verification at
+      // capture. Match that source title even if the model read a merchant name.
+      // Keep its incorrect proposal and review warnings visible for review.
+      const referenceEligible =
+        outcome === "succeeded" &&
+        audit.stage === "validation" &&
+        ["checks_passed", "needs_review"].includes(result?.status ?? "") &&
+        item.category === "produce" &&
+        result?.fields?.category === "produce" &&
+        !!item.name.trim() &&
+        Array.isArray(result.issues) &&
+        !result.issues.some(
+          (issue) => typeof issue !== "string" || /category/i.test(issue),
+        );
       const active = read(path.join(root, "enrichment.active.json"));
       const job =
         typeof active?.id === "string" && /^[a-f0-9-]{36}$/.test(active.id)
@@ -140,19 +169,41 @@ export function withItemProvenance<T extends FlyerItem>(
         updated_at: String(audit.updated_at),
         extracted_at: result?.extracted_at,
         issues_count: result?.issues?.length ?? 0,
+        ...(referenceEligible ? { reference_eligible: true } : {}),
       };
       if (detailed) {
+        const reason =
+          outcome === "failed"
+            ? captureMessages.get(result?.code ?? "")
+            : undefined;
+        if (reason) provenance.automatic.reason = reason;
         provenance.history = (
           Array.isArray(audit.events) ? audit.events : []
         ).map((event: Record<string, unknown>) => ({
           at: String(event.at),
           method: "ocr_llm",
-          stage: String(event.stage),
+          stage:
+            reason &&
+            event.at === audit.updated_at &&
+            event.outcome === "failed" &&
+            event.stage === "validation"
+              ? "capture"
+              : String(event.stage),
           outcome: String(event.outcome),
-          message: event.message ? String(event.message) : undefined,
+          message:
+            reason &&
+            event.at === audit.updated_at &&
+            event.outcome === "failed"
+              ? reason
+              : event.message
+                ? String(event.message)
+                : undefined,
         }));
         if (result?.fields)
           provenance.proposal = {
+            ...(result.field_origins
+              ? { field_origins: result.field_origins }
+              : {}),
             fields: result.fields,
             issues: result.issues ?? [],
             extracted_at: result.extracted_at,
@@ -165,6 +216,22 @@ export function withItemProvenance<T extends FlyerItem>(
       ...(provenance.history ?? []),
       ...manualHistory(categorySeedPath(), item.category_key, "category"),
       ...manualHistory(priceSeedPath(), item.price_key, "price"),
-    ].sort((a, b) => b.at.localeCompare(a.at));
+    ]
+      .filter(
+        (event) =>
+          event.method !== "manual" ||
+          !Array.isArray(hiddenManual[event.stage]) ||
+          !(hiddenManual[event.stage] as unknown[]).includes(
+            createHash("sha256")
+              .update(
+                JSON.stringify([
+                  event.stage === "price" ? item.price_key : item.category_key,
+                  event.at,
+                ]),
+              )
+              .digest("hex"),
+          ),
+      )
+      .sort((a, b) => b.at.localeCompare(a.at));
   return { ...item, provenance } as unknown as T;
 }

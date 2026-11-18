@@ -33,6 +33,8 @@ export function validateUserValue(
       !choice ||
       typeof choice !== "object" ||
       typeof choice.productId !== "string" ||
+      (choice.referenceMode !== undefined &&
+        !["manual", "automatic"].includes(choice.referenceMode)) ||
       choice.productId.length > 100 ||
       !["exact", "approximate"].includes(choice.kind) ||
       (choice.source !== undefined &&

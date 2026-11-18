@@ -3618,10 +3618,6 @@ html {
 }
 
 @layer components {
-  .extraction-badges .origin-badge--source {
-    @apply border-slate-300 bg-slate-100 text-slate-700;
-  }
-  .extraction-badges .origin-badge--manual,
   .tags .tag--manual {
     @apply border-amber-400 bg-amber-50 text-amber-950;
   }
@@ -3637,7 +3633,16 @@ html {
 }
 
 @layer components {
-  .extraction-badges .origin-badge--rules {
-    @apply border-sky-300 bg-sky-50 text-sky-900;
+  .source-price-reset {
+    @apply grid max-w-full gap-2;
+  }
+  .source-price-reset > .btn {
+    @apply border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100;
+  }
+  .item-analysis-progress {
+    @apply space-y-2 rounded-md border border-violet-200 bg-violet-50 p-3 text-sm;
+  }
+  .item-analysis-progress progress {
+    @apply w-full accent-violet-700;
   }
 }

@@ -58,7 +58,7 @@ test("shared price corrections persist and update browsing, units, benchmarks an
     await expect(page.getByText("Saved.", { exact: true })).toHaveCount(1);
     await expect(page.locator(".detail__price")).toContainText("$1.50");
     await expect(page.locator(".detail__price .price__manual")).toContainText(
-      "edited",
+      "Manual price",
     );
     await expect(page.locator(".reference-context")).toContainText(
       "$0.75 per kg",
@@ -68,7 +68,7 @@ test("shared price corrections persist and update browsing, units, benchmarks an
     await expect(
       other.locator(".tile").first().locator(".price"),
     ).toContainText("$1.50");
-    await expect(other.locator(".tile").first()).toContainText("edited");
+    await expect(other.locator(".tile").first()).toContainText("Manual price");
     const { item } = await (await request.get("/api/items/2/price")).json();
     expect(item.source_price).toBe(2);
     expect(item.price).toBe(1.5);
@@ -85,14 +85,19 @@ test("shared price corrections persist and update browsing, units, benchmarks an
     await expect(
       form.getByLabel("Flyer price ($)", { exact: true }),
     ).toHaveValue("1.50");
-    await form
-      .getByRole("button", { name: "Restore source price", exact: true })
+    await page
+      .getByRole("button", { name: "Use source price", exact: true })
       .click();
-    await expect(form.getByRole("status")).toHaveText("Source price restored.");
     await expect(page.locator(".detail__price .price__amount")).toContainText(
       "$2.00",
     );
     await expect(page.locator(".detail__price .price__manual")).toHaveCount(0);
+    await expect(page.locator(".reference-context")).toContainText(
+      "$1.00 per kg",
+    );
+    await expect(
+      page.getByRole("button", { name: "Use source price", exact: true }),
+    ).toHaveCount(0);
     const db = new Database("/tmp/flyer-web-e2e/flyers.db", { readonly: true });
     expect(
       (

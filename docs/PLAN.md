@@ -3229,3 +3229,343 @@ dependencies changed. No live weekly analysis was started, old failure history
 was not rewritten, and no production source/profile/comparison data was changed.
 No deployment or commit was performed. README and ITEM_ENRICHMENT_PLAN section 21
 supersede the older weekly three-error stopping behavior.
+
+## 41. Simplified item AI labels, activity controls and single-offer analysis
+
+Authorized UI/workflow follow-up: remove the Source data, Rule classified and
+failure/status badges from cards/item headings. Rule classifications are existing
+keyword heuristics, independent of OCR/LLM. Show one Manual price label next to
+an overridden price and one AI extracted badge for completed extraction. Do not
+claim independently verified data: existing evidence checks are not factual
+accuracy verification. Keep issues/outcomes in the simplified results/activity
+section and retain the warning that suggestions can be wrong and are not applied.
+
+Implement a per-item Clear activity action that removes currently listed automatic
+events and hides previously listed manual audit entries, preserving current
+corrections, AI results, caches and raw run evidence. Use the existing protected
+Python worker/locking pattern, source identity validation and atomic writes. New
+activity can appear after clearing, including during analysis. Add a direct source
+price reset by reusing the existing price correction/reset path.
+
+Also expose single-produce-offer capture → OCR → CPU model → validation using the
+same background runner with explicit item scope, progress and cancellation. Keep
+item run snapshots/latest pointers separate from weekly runs while retaining one
+global enrichment/CPU single-flight constraint. Prevent scope changes on Resume,
+validate the current item identity and retain the produce-only restriction.
+Do not write to source databases or silently apply extracted suggestions. Verify
+clear/reset behavior, single-item isolation, authentication/conflicts, compact
+labels, success/review/failure states, mobile layouts and retained weekly controls.
+
+Implemented: replaced source/rule/failure badges with purple **AI extracted** for
+completed suggestions, and amber **Manual price** beside a corrected price.
+Manual categories retain the existing amber tag. The section is now **AI results
+& activity**, with short explanatory text, separate suggested details/review notes,
+and a collapsed timestamped activity list. A confirmation explains that Clear
+activity keeps current corrections, proposals and saved run evidence. Clearing
+runs through a protected Python worker and atomically clears automatic events;
+source-key/timestamp fingerprints hide only the manual events already listed.
+New manual/automatic events remain visible. Price identities include source price
+and calculation fields; category identities differ, and tests cover both. Clearing
+works without installed model assets and never manufactures a successful AI state.
+
+Added **Use source price** beside item actions using the existing correction API;
+it carries personal comparison settings to the restored item's key. Added
+single-Produce-offer Analyze/Analyze again, Resume and Cancel controls with stage,
+named progress, failure explanations and live results/activity. The existing
+capture/OCR/CPU-model/validation engine accepts a validated item scope, including
+retained expired offers. Its snapshots/latest pointer are isolated from weekly
+runs; history and the enrichment worker/CPU single-flight lock remain shared.
+Different scopes cannot attach to an active job; status links to the blocking run.
+No source schemas, source databases, manual correction values, personal references,
+ingest schedules or automatic-population policy changed. “AI extracted” deliberately
+replaces the requested verified wording: current checks do not establish factual
+accuracy, and review notes remain visible. README and ITEM_ENRICHMENT_PLAN section
+22 document these controls and supersede the older badge wording.
+
+Verification: **225/225 full Python tests** plus **2 additional focused item
+cancellation/worker-scope tests** pass; **98/98 Node tests**, **17/17 browser checks**,
+TypeScript, ESLint, Ruff, formatting and whitespace checks pass. Browser coverage
+includes 390/1280px layouts, activity clearing with proposals/manual categories
+retained, source-price reset preserving the selected comparison quantity, item
+start/cancel/resume/progress, blocking links, and existing weekly controls. Offline
+worker tests cover exact selected URL/ID, unchanged weekly pointers/source bytes,
+expired/nonproduce/stale offers, shared lock conflicts, cancel/cache-preserving
+Resume, identity-bound activity clearing and worker dispatch. Node tests cover
+same-origin protection, bounded bodies, current keys, produce filtering, no bogus
+extraction state after clear, private-field withholding and compact badge states.
+Screenshots were inspected. No live model/Flipp extraction or production analysis
+was started; model correctness/accuracy is not newly measured by these UI tests.
+
+The standard Turbopack production build hit this environment's CSS-worker socket
+permission restriction, including on retry. The **production webpack build passes**
+(`npx next build --webpack`) without changing repository build settings or packages.
+The fixture server's startup notice required one retry; no dependency upgrades were
+performed. No deployment or commit was made.
+
+## 42. Diagnose item 91984 capture obstruction and clarify failure reporting
+
+The saved November 17 19:53:46 Eastern attempt for Giant Tiger's 3 pack rainbow
+peppers failed at capture with `obscured_or_clipped`: “Another element obscures
+the offer capture.” It passed Produce eligibility and exact live product identity
+checks; OCR/inference did not run. The final generic validation-stage audit masked
+this cause. A read-only diagnostic visit obtained a readable popup screenshot with
+the expected name/merchant/$3.97, but exceeded its 30-second budget. At diagnostic
+inspection no obstruction remained. No specific overlay or false-positive cause
+has been established; source timing/layout remains a plausible explanation.
+
+Authorized corrective follow-up: add a bounded wait (1.2 seconds) when the capture
+visibility check reports an obstruction, rechecking full geometry/visibility and
+retaining failure for a persistent obstruction. Do not remove unknown overlays,
+weaken identity/terms checks or extend the overall per-offer budget. Report a safe,
+code-specific capture explanation and the correct failed stage instead of claiming
+validation ran. Expose the saved reason for older matching item audits without
+rewriting historical files. Verify transient/persistent overlays, no OCR after
+capture failure, error privacy, per-item wording and continued weekly processing.
+
+Implemented the bounded obstruction wait and shared safe capture-failure messages.
+Failed capture records now retain `phase=capture` and report that OCR/inference did
+not run. Single-item failure text does not claim there are remaining offers;
+weekly failure text still says processing continues. Item provenance exposes only
+allowlisted explanations. For a matching legacy failure, the final generic
+validation event is displayed as a capture failure using its saved code and final
+timestamp, without altering the audit file. Other historical events remain intact.
+
+A second read-only live diagnostic capture of the exact Flipp item succeeded in
+**2,549 ms**, with matching item/flyer identity, merchant, dates, name and **$3.97**.
+It used a diagnostic-only 90-second budget but completed well within the unchanged
+30-second production limit. The screenshot was visually inspected; no covering
+element remained. This confirms current capturability, not a specific cause for
+the earlier obstruction or completed OCR/model accuracy. Diagnostic artifacts are
+under `/tmp/flyer-debug-91984/`; the temporary repository script was removed. Saved
+production item results, audit evidence, prices, references and worker jobs were
+not rewritten or rerun. Resume can retry the existing failed capture.
+
+Verification: **229/229 Python**, **99/99 Node**, **12/12 capture-browser** and
+**12/12 item/weekly UI browser checks** pass, plus TypeScript, ESLint, Ruff,
+formatting, whitespace checks and a production webpack build. Regression checks
+cover temporary obstruction recovery, persistent overlays still rejected without
+evidence, clipped terms/wrong offers/promotional content rejected, no OCR/model
+calls for capture failures, continued weekly processing, item-only failure wording,
+legacy reason privacy and correct final stage without file mutation, and the
+mobile failure explanation. The fixture UI server/build startup notices required
+retrying the same commands; no dependency upgrades or unrelated changes were made.
+No full production OCR/model run, commit or deployment was performed.
+
+## 43. Custom reference fallback for analyzed Produce offers
+
+Phases 1–2 checkpoint: enrichment currently saves proposals, not reference choices.
+Existing matcher-owned StatCan mappings feed item/Browse comparisons. Custom
+references and explicit reference/empty decisions belong to the active personal
+profile and must not be read or published by the global OCR worker. User request
+authorizes automatic reference fallback only; source prices/categories and manual
+reference choices remain unchanged.
+
+Implement a shared comparison fallback for analyzed Produce offers: retain any
+existing StatCan product match first; otherwise find one exact normalized product
+identity in the current profile's Custom library with compatible known units.
+Require a completed, source-current extraction with model product/category agreeing
+with the source item; identity/category review issues prevent automatic matching.
+Quantity-only review notes may still allow selecting a product, but automatic
+Custom arithmetic must use a reliable existing flyer quantity; never invent weight
+or silently apply OCR quantities. Reject alternatives, broad generic names,
+conflicting qualifiers/units and tied Custom matches. If none qualifies, leave the
+reference empty. Preserve all explicit saved choices/removals ahead of fallback.
+
+Resolve this default in both Browse and item comparison views using the same pure
+matcher and live Custom records; do not persist it as a manual choice, copy prices
+into shared files, leak profile data into weekly jobs, or add LLM calls. Library
+edits/deletions should update the default immediately. Show automatic Custom origin
+and approximate comparison basis honestly. Strip analysis eligibility from cached
+Browse responses until fresh data arrives. Test precedence, successful/flagged/
+failed/stale extraction, profiles, ties, units, alternatives, no reference, Custom
+changes/removal, explicit choices/removals, and consistent item/Browse behavior.
+
+Implemented: added a source-current `reference_eligible` flag to automatic item
+provenance only when completed extraction product/category agree with the item
+and no identity/category issue is recorded. Browse and item detail share a pure
+Custom matcher: existing StatCan product IDs take priority, then a unique exact
+normalized Custom identity with compatible known units. Product qualifiers,
+frozen state, alternatives, generic names and ties are handled conservatively.
+No match remains empty. Both views resolve live profile records and preserve
+explicit selections/removals. The automatic default is labelled Custom/personal/
+approximate and never saved as a manual choice. Reset restores it; library edits
+or deletions change it. Missing quantities can keep the selected product but no
+numeric difference; default arithmetic never assumes weight or applies OCR fields.
+
+Updated weekly/item copy and README/ITEM_ENRICHMENT_PLAN section 24 to explain
+reference defaults and distinguish them from proposal writes. The existing cache
+withholds all provenance until fresh responses, including this new eligibility
+flag. No Python/LLM calls, source database/schema/seed changes, shared matcher
+publication, profile writes on automatic selection, or new dependencies are needed.
+The rule deliberately retains existing StatCan product matches, including those
+without a published observation; this fallback concerns absent product mappings,
+not changing a selected product because its historical/geographic quote is missing.
+
+Verification: **103/103 Node tests**, **12/12 fallback/custom-library/item-analysis
+browser checks**, **6/6 weekly-analysis browser checks**, TypeScript, ESLint,
+formatting and whitespace checks pass. Tests cover StatCan priority and manual
+choices/removals, analyzed/unanalysed/failed/stale identity, identity warnings versus
+quantity-only review, compatible/incompatible units, organic/frozen qualifiers,
+alternatives/generic names and ambiguity, current Custom prices/deletion, missing
+quantities and consistent Browse/item comparisons. At 390/1280px a fixture compares
+$4/kg with a $8/kg Custom estimate as 50% below, shows an automatic Custom label,
+never saves an implicit manual choice, preserves removal/reset across reloads,
+returns empty after deleting the reference, and does not expose another profile's
+reference. Screenshots were inspected. Python was unchanged; its prior 229-test
+baseline was not rerun. No live analysis, production data edits, commit or
+deployment were performed. Fixture server/build startup notices required retries;
+no unrelated package upgrades were performed.
+
+The final **production webpack build passes** (`npx next build --webpack`); no build
+settings or packages were changed.
+
+## 44. Garlic item 95833: verified title, bilingual identity and general Custom references
+
+Phases 1–2 findings: item 95833 is Metro's **AIL BIOLOGIQUE | ORGANIC GARLIC** at
+$4.99. Its current audit completed capture/OCR/model/validation but the model's
+product is incorrectly `metro`, with identity/date/duplicate-condition review
+warnings. No StatCan product is matched; the user's Custom library contains
+`Garlic` per kg and no saved choice overrides this item. Source quantity fields
+are empty. The existing fallback blocks it on model-title disagreement, then
+would reject bilingual tokens and the organic/general qualifier difference.
+
+Authorized correction: use the verified flyer title for reference identity when
+a source-current completed validation result confirms the captured offer and the
+Produce category agrees; preserve model mistakes and review notes rather than
+claiming that its product extraction was correct. This success state is reached
+only after exact live item/flyer/name/merchant/price/date capture verification.
+Use this invariant for older completed audits as well, including cleared activity;
+failed/pending/stale/invalid extraction and category conflicts stay excluded.
+
+Add a bounded version-controlled produce alias vocabulary for ail/biologique/bio.
+Treat pipe-separated bilingual text as one identity only when every part normalizes
+to the same product and qualifiers; different products remain ambiguous. Prefer a
+unique specific Custom match. When the source is explicitly organic, allow a
+unique general version of the same Custom product as an approximate reference,
+with the organic-versus-general difference visible in Browse and item detail.
+Never infer organic status in the opposite direction or discard other modifiers
+such as dried/roasted/frozen. Preserve units, StatCan priority and explicit saved
+choices/removals. Keep quantity unknown and do not apply the model's 115 g guess.
+
+Verify this real source/audit/library read-only, then test bilingual duplicates
+versus alternatives, mistaken merchant extraction, source-current verification,
+cleared activity, organic/general direction and preference/ties, unrelated garlic
+products, units and absent numeric comparisons, profile privacy and Browse/detail
+consistency. Do not rewrite production audits, prices, references or databases.
+
+Implemented: completed current-source validation now enables reference identity
+from the verified flyer title independently of the model's product string. The
+model's `metro` proposal and three review warnings remain untouched. Capture-only,
+failed/pending/stale/invalid results and Produce-category conflicts cannot enable
+fallback. This also works with older audits and cleared events; it relies on the
+existing completed-validation invariant rather than reconstructing deleted logs.
+
+Added the curated produce alias file and equivalence checks for bilingual pipe
+segments. Specific Custom matches take priority; the one-way organic-to-general
+fallback has an explicit approximation note in the item view and Browse. Other
+qualifiers, products, unit mismatches, ambiguous ties and manual decisions remain
+protected. Browse now shows an automatic Custom product even without a numeric
+comparison, asking for price/quantity confirmation rather than hiding the match.
+README and ITEM_ENRICHMENT_PLAN section 25 explain this refinement and supersede
+the older model-title gate/blanket organic rejection.
+
+Read-only replay using item 95833's actual saved audit and the existing profile
+library now selects **Garlic**, with the organic-versus-general note and no numeric
+difference. The source price remains $4.99; the source quantity remains unknown.
+The proposed 115 g is not applied. No production audit, profile, reference, price
+or source database was changed, and no full OCR/model job was rerun.
+
+Verification: **104/104 Node tests**, **14/14 browser checks**, TypeScript, ESLint,
+formatting and whitespace checks pass. The Garlic regression reproduces the
+bilingual title, model extracting the merchant, current successful review status,
+no source quantity and a Garlic/kg reference at 390/1280px. Both item and Browse
+select Garlic, show its general/organic limitation, display no invented percentage,
+retain model-review notes, honor removal/reset and library deletion, and keep
+another profile's reference empty. Unit checks additionally cover exact organic
+preference, candidate ties, reversed organic inference, bilingual alternative
+products, roasted/dried/frozen differences, units and invalid/stale/category
+failures. Mobile screenshots were inspected. Python was unchanged and its prior
+229-test baseline was not rerun. The fixture server needed a retry after its
+startup notice; no unrelated dependency changes, commit or deployment were made.
+
+The final production webpack build passes (`npx next build --webpack`) after the
+same-command retry for its startup notice. No package or build-setting changes
+were made. Refreshing item 95833 applies this default to its existing saved
+analysis; another OCR/model pass is not required.
+
+## 45. Explicit reanalysis after reference removal; corroborated extraction correction
+
+Phases 1–2 checkpoint: the new 12:40:54 UTC Garlic run completed with the same
+`product=metro` and repeated validity-date conditions. Its OCR clearly contains
+`AIL BIOLOGIQUE | ORGANIC GARLIC`, $4.99 and 115 g. The user's profile now contains
+an explicit `source=none`/empty-product choice, so the correct Garlic fallback is
+suppressed by the existing manual-removal priority. Section 44 fixed default
+matching but did not fix model output or the remove-then-analyze workflow.
+
+Authorized fix: an accepted explicit item Analyze again/Resume restores automatic
+reference mode for that initiating profile when its current choice is a removal.
+Keep manually selected products, quantity/pricing preferences, weekly behavior,
+other profiles, failed enqueue attempts and later user removals unchanged. Persist
+an additive automatic reference-mode marker so completion survives reloads, and
+show that analysis will restore suggestions when a reference was removed. Provide
+a direct way to restore suggestions from the current saved result as well.
+
+Add deterministic, evidence-gated reconciliation after valid model output (and
+when reading old successful caches): correct the product from the exact verified
+capture title only when that full title is also present in OCR. Deduplicate
+identical conditions and remove validity-date-only entries, retaining real
+purchase restrictions and unrelated unsupported conditions for validation. Preserve
+original model fields in evidence; record small field-origin notes in proposals
+and history. Do not change prices/categories, infer quantities or claim improved
+independent model accuracy. Revalidate reconciled fields, retain existing capture/
+OCR caches and cancellation/failure rules, and record the reconciliation version.
+
+Verify the user's actual saved OCR/title read-only, remove/reanalyze/completion/
+reload, manual preferences and newer removal precedence, failed starts, multiple
+profiles, weekly noninterference, title-missing/wrong metadata failure gates,
+validity versus purchase conditions, cached and fresh results, and corrected UI.
+
+Implemented: explicit item reanalysis now changes a removed reference to an
+additive personal `referenceMode=automatic` after successful enqueue, preserving
+quantity/unit/pricing mode and assumption preferences. Manual product selections,
+failed enqueue attempts, cancel/clear actions, weekly analysis and other profiles
+are unaffected. A later removal remains manual and wins. The item view offers
+**Use suggested reference** for direct recovery without another run and explains
+the remove/reanalyze behavior. Browse and item comparison share automatic mode;
+reference caches preserve compatible entered quantities without labelling them as
+manual product selections, and stale quote caches cannot ignore those quantities.
+
+Added evidence-gated field reconciliation to fresh and cached valid extraction
+results. The source popup type, nonempty source item/flyer IDs and full title must
+agree, and the title must be present in OCR before replacing a mistaken product.
+Original model fields remain in run evidence. Condition cleanup removes normalized
+duplicates and date-only entries corroborated by OCR, retaining genuine or
+unsupported restrictions for validation. Corrected fields are revalidated; compact
+field-origin notes/reconciliation version are stored in audit/results and shown in
+Suggested details. Activity names evidence-corrected fields. No model calls are
+added; old caches are upgraded without reinference. Prices/categories/quantities
+and source databases remain unchanged. README and ITEM_ENRICHMENT_PLAN section 26
+supersede the earlier explicit-removal/extraction-proposal wording.
+
+Read-only replay of item 95833's real captured metadata, saved OCR and original
+model fields now yields `product=AIL BIOLOGIQUE | ORGANIC GARLIC`, `category=produce`,
+`quantity_text=115 g`, `price_text=$4.99`, no purchase conditions and **zero current
+validation issues**. The original `metro` output is retained as model evidence;
+115 g remains a proposal and is not applied as a flyer quantity. The saved profile's
+current manual removal was not rewritten through tools: the new UI action or an
+explicit item reanalysis restores its suggestions. No production OCR/model job,
+source data or profile record was changed during verification.
+
+Verification: **238/238 full Python tests** and **57/57 final focused Python
+checks**, **105/105 Node tests**, **18/18 browser checks**, TypeScript, ESLint,
+Ruff, formatting and whitespace checks pass. Browser tests at 390/1280px cover the
+actual remove → failed start (still empty) → accepted reanalysis → completed
+corrected proposal → reload sequence, followed by direct suggestion restoration;
+Garlic is selected and correction notes remain visible. Existing price corrections,
+Custom library/picker behavior, other-profile isolation, manual removal/reset and
+analysis controls pass. Python checks cover wrong/missing source IDs or OCR title,
+real purchase restrictions versus validity entries, untouched original model data,
+fresh reconciliation, old cache upgrade with no extra inference, and existing
+weekly cancellation/error handling. Screenshots were inspected. The production
+webpack build passes after retrying its startup notice; no package/build-setting
+changes, commit or deployment were performed.

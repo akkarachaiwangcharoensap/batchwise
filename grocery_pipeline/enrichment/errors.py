@@ -1,6 +1,19 @@
 """Stable, non-sensitive failure codes for the local analysis UI."""
 
 import errno
+import json
+from pathlib import Path
+
+CAPTURE_MESSAGES = json.loads(
+    (Path(__file__).resolve().parents[2] / "data/curated/capture-failures.json").read_text()
+)
+
+
+def capture_message(code):
+    return CAPTURE_MESSAGES.get(
+        code, "The original offer could not be captured. OCR and AI extraction did not run."
+    )
+
 
 CRITICAL_MESSAGES = {
     "runtime_start_failed": "The CPU model could not start safely. Saved work is retained; check the runtime setup and worker log, then Resume analysis.",

@@ -51,6 +51,7 @@ import { customLookup } from "@/lib/custom-comparison";
 import SaveFeedback from "./SaveFeedback";
 import { money } from "@/lib/format";
 import { referenceComparison } from "@/lib/reference-comparison";
+import { analyzedCustomMatch } from "@/lib/analyzed-reference";
 const UNIT_LABELS: Record<keyof typeof QUANTITY_UNITS, string> = {
   kg: "Kilogram (kg)",
   g: "Gram (g)",
@@ -95,6 +96,10 @@ export default function BenchmarkLookup({
   const [massUnit, setMassUnit] = useState<"series" | "kg" | "lb">("series");
   const [sourceLookup, setLookup] = useState<Lookup | null>(null);
   const { references: customReferences } = useCustomReferences();
+  const automaticMatch = analyzedCustomMatch(item, customReferences);
+  const automaticCustom = automaticMatch?.reference;
+  const defaultProduct =
+    automaticCustom?.id ?? item.benchmark?.product_id ?? "";
   const customMode = product.startsWith(CUSTOM_PREFIX);
   const customReference = customReferences.find((r) => r.id === product);
   const localLookup = useMemo(
@@ -118,6 +123,7 @@ export default function BenchmarkLookup({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [restored, setRestored] = useState(false);
+  const [automaticSelection, setAutomaticSelection] = useState(true);
   const savedChoice = useSyncExternalStore(
     subscribeUserData,
     () => readUserValue(key),
@@ -148,6 +154,7 @@ export default function BenchmarkLookup({
   }
   const priceEdited = useRef(false);
   function edited(price = true) {
+    if (!price) setAutomaticSelection(false);
     pendingSave.current = true;
     priceEdited.current = price;
     setMessage("Saving changes…");
@@ -162,7 +169,8 @@ export default function BenchmarkLookup({
       return;
     localWrite.current = null;
     const saved = loadChoice(key);
-    if (saved) {
+    if (saved && saved.referenceMode !== "automatic") {
+      setAutomaticSelection(false);
       setAssumed(
         saved.assumed ??
           !!saved.benchmark?.basis?.startsWith("Assumed per-unit basis"),
@@ -179,13 +187,24 @@ export default function BenchmarkLookup({
       // Only a missing comparison cache (e.g. after a price edit) needs rebuilding.
       pendingSave.current = !!saved.productId && saved.benchmark === null;
     } else {
-      setAssumed(false);
-      setProduct(item.benchmark?.product_id ?? "");
+      setAutomaticSelection(true);
+      setAssumed(saved?.assumed ?? false);
+      setProduct(defaultProduct);
+      setPickerSource(automaticCustom ? "custom" : "statscan");
       setKind(item.benchmark ? matchKind(item.benchmark) : "approximate");
-      setQuantity("");
-      setQuantityUnit(initialPriceUnit(item));
-      setPricingMode(defaultMode());
-      pendingSave.current = false;
+      setQuantity(saved?.quantity ?? "");
+      setQuantityUnit(saved?.quantityUnit ?? initialPriceUnit(item));
+      setPricingMode(
+        saved
+          ? choicePricingMode(saved)
+          : automaticCustom
+            ? "stored"
+            : defaultMode(),
+      );
+      pendingSave.current =
+        !!saved &&
+        !!defaultProduct &&
+        (saved.productId !== defaultProduct || saved.benchmark === null);
     }
     if (!referenceProvince) {
       try {
@@ -195,7 +214,7 @@ export default function BenchmarkLookup({
       }
     }
     setRestored(true);
-  }, [key, savedChoice]);
+  }, [key, savedChoice, defaultProduct]);
   useEffect(() => {
     if (referenceProvince) setArea(referenceArea(referenceProvince));
   }, [referenceProvince]);
@@ -348,6 +367,7 @@ export default function BenchmarkLookup({
     priceEdited.current = false;
     if (
       persistChoice({
+        referenceMode: "manual",
         source: "none",
         productId: "",
         kind: "approximate",
@@ -359,6 +379,7 @@ export default function BenchmarkLookup({
         assumed,
       })
     ) {
+      setAutomaticSelection(false);
       setProduct("");
       setSearchOpen(false);
       setMessage("Reference cleared.");
@@ -368,6 +389,7 @@ export default function BenchmarkLookup({
       );
   }
   function choose(id: string) {
+    setAutomaticSelection(false);
     setProduct(id);
     setPickerSource(id.startsWith(CUSTOM_PREFIX) ? "custom" : "statscan");
     setKind(
@@ -417,6 +439,7 @@ export default function BenchmarkLookup({
     if (!lookup) return;
     if (!product) {
       const saved = persistChoice({
+        ...(automaticSelection ? { referenceMode: "automatic" as const } : {}),
         productId: "",
         kind,
         quantity: effectiveQuantity,
@@ -442,6 +465,7 @@ export default function BenchmarkLookup({
     });
     setMessage(
       persistChoice({
+        ...(automaticSelection ? { referenceMode: "automatic" as const } : {}),
         source: customMode ? "custom" : "statscan",
         productId: product,
         kind,
@@ -531,6 +555,13 @@ export default function BenchmarkLookup({
           ) : null}
         </div>
       </header>
+      {automaticSelection && automaticCustom?.id === product && (
+        <p className="fineprint">
+          Automatically selected your matching Custom reference after analysis.
+          No Statistics Canada product was matched. Check this personal estimate
+          against the flyer. {automaticMatch?.note}
+        </p>
+      )}
       <ItemEditor>
         <ItemEditorPanel tab="price">
           <section
@@ -974,11 +1005,13 @@ export default function BenchmarkLookup({
                 }
                 pendingSave.current = false;
                 priceEdited.current = false;
-                setProduct(item.benchmark?.product_id ?? "");
+                setProduct(defaultProduct);
+                setAutomaticSelection(true);
+                setPickerSource(automaticCustom ? "custom" : "statscan");
                 setQuantity("");
                 setAssumed(false);
                 setQuantityUnit(initialPriceUnit(item));
-                setPricingMode(defaultMode());
+                setPricingMode(automaticCustom ? "stored" : defaultMode());
                 setMessage("Using the suggested reference.");
               }}
             >
@@ -1036,7 +1069,9 @@ export default function BenchmarkLookup({
                 ·{" "}
                 {product === item.benchmark?.product_id
                   ? `${item.benchmark?.confidence ?? "low"} confidence`
-                  : "Personal reference · not independently verified"}
+                  : automaticSelection && automaticCustom?.id === product
+                    ? "Automatic Custom reference · not independently verified"
+                    : "Personal reference · not independently verified"}
                 {observation
                   ? customMode
                     ? ` · Custom · Your estimate${customReference?.date ? ` · ${customReference.date}` : ""}`
@@ -1078,9 +1113,12 @@ export default function BenchmarkLookup({
             </p>
           ) : (
             <p className="notice">
-              {lookup?.reason ??
+              {pricing?.reason ??
+                lookup?.reason ??
                 "A comparable flyer unit price is unavailable."}{" "}
-              You can still explore the reference trend.
+              {customMode
+                ? "Enter the package size or pricing unit to compare."
+                : "You can still explore the reference trend."}
             </p>
           )}
           {selected.canonical_unit === "per_100g" ? (

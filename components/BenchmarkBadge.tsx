@@ -10,6 +10,18 @@ export default function BenchmarkBadge({
   benchmark: Benchmark | null | undefined;
 }) {
   if (
+    b?.method === "analysis_custom_fallback" &&
+    b.percent_difference == null &&
+    b.product_name
+  )
+    return (
+      <p className="benchmark-badge benchmark-badge--guess">
+        <span>Custom reference: {b.product_name}</span>
+        <small>Confirm the flyer price and quantity to compare.</small>
+        {b.reference_note && <small>{b.reference_note}</small>}
+      </p>
+    );
+  if (
     !b ||
     b.percent_difference == null ||
     (!b.reference_month && b.source !== "custom")
@@ -38,10 +50,15 @@ export default function BenchmarkBadge({
           {b.price_assumption} · verify flyer
         </small>
       )}
+      {b.reference_note && <small>{b.reference_note}</small>}
       <small>
-        {b.method === "personal_override" ? "Your reference" : "Reference"}:{" "}
-        {displayedPrice(b.benchmark_price, benchmarkBasis(b))} · {b.geography} ·{" "}
-        {b.reference_month}
+        {b.method === "personal_override"
+          ? "Your reference"
+          : b.method === "analysis_custom_fallback"
+            ? "Automatic reference"
+            : "Reference"}
+        : {displayedPrice(b.benchmark_price, benchmarkBasis(b))} · {b.geography}{" "}
+        · {b.reference_month}
         {matchKind(b) === "approximate" ? " · approximate product" : ""}
         {b.stale ? " · older data" : ""}
         {b.conditional ? " · check flyer terms" : ""}

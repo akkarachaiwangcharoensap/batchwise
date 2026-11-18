@@ -940,10 +940,12 @@ then **Resume analysis**. Cancellation errors never imply the job has stopped.
 activity. It omits repeated counters/settings/hashes and raw OCR from log events.
 **Results & downloads → Download evidence (larger)** retains the original diagnostic
 payload, including raw OCR and source fingerprints. Proposals always require review and never overwrite live
-prices, categories or comparison references. Evidence checks are not an independent
+prices, categories or saved reference choices. Evidence checks are not an independent
 measurement of category accuracy. Missing quantities, conflicting source prices,
-unsupported evidence and omitted purchase conditions are flagged; no reference is
-chosen automatically by this action.
+unsupported evidence and omitted purchase conditions are flagged. After completed
+analysis, the app retains an existing StatCan product match; when none exists, it
+can select a unique compatible product from your Custom library. Explicit saved
+reference choices and removals always take precedence.
 
 Use `npm run dev:local` or `start:local` for local authorization. Remote persistent
 hosts require the existing refresh-token setup. The optional dependencies/runtime
@@ -1063,13 +1065,32 @@ unavailable measurements are reported as unknown, not zero.
 
 ### Item origin and history
 
-Cards distinguish **Source data**, **Manual price/category** corrections, and
-**OCR/LLM** proposals marked extracted, flagged, failed, cancelled or not finished.
-Imported data and existing keyword rules are never labelled as OCR or manual work.
-On an item page, **View data history** opens timestamped OCR/classification/
-validation outcomes and manual price/category saves/resets. The extracted proposal
-is separate from displayed values. Unknown historical timestamps are shown as
-unavailable rather than inferred from ingestion time.
+Cards show **AI extracted** (purple) only after completed extraction, and
+**Manual price** (amber) next to an overridden price. Manual categories keep their
+amber category tag. Imported values, keyword-rule classifications and failed or
+unfinished AI attempts have no origin badge. Rules are existing keyword heuristics,
+independent of OCR/LLM. AI extracted means suggested details were read; it does not
+claim independent verification or approval.
+
+On an item page, **AI results & activity** separates suggested details from the
+collapsed timestamped activity list. **Clear activity** clears the currently listed
+events after confirmation; it keeps current corrections, extracted suggestions,
+caches and raw run evidence. New events can appear afterward, including during
+analysis. Clearing works without model assets. Hidden manual events are recorded
+in the item's audit sidecar; the correction seed files stay unchanged.
+
+**Use source price** appears beside the item actions when its price was manually
+changed. It reuses the protected price-reset endpoint and preserves personal
+comparison preferences. **Analyze item** / **Analyze again** runs capture, OCR,
+the CPU model and validation for that one Produce offer, even if its flyer has
+expired. The section shows current progress and offers Cancel and Resume. Item
+snapshots live in `PIPELINE_STATE_DIR/enrichment/item-runs/<item-id>/`; they do not
+replace weekly snapshots or downloads. Item and weekly runs share one worker/CPU
+slot. A blocking run has a link to its controls. Item actions use the existing
+local/token authorization and do not save tokens in browser storage. Suggestions
+never automatically change the displayed price or category, or overwrite saved
+reference choices. With no StatCan product match, a suitable Custom reference can
+be selected automatically after analysis; see the fallback policy below.
 
 Automatic classification and OCR/LLM extraction can be inaccurate or wrong. The app
 shows this warning beside the weekly action and in each item's history. Passing
@@ -1120,7 +1141,62 @@ conditional offers do not receive automatic previews. Personal references/remova
 still take precedence; stale generations and mismatched areas remain withheld.
 Cached previews are hidden until current data is retrieved.
 
-Origin labels use **gray** for imported data, **blue** for rule classification,
-**purple** for OCR/LLM records and **amber** for manual price/category corrections.
-Text labels and extraction outcomes remain visible alongside color. OCR/LLM
-proposals are separate from live values and remain subject to review.
+Origin labels use **purple** for completed **AI extracted** suggestions and
+**amber** for **Manual price** / manual category corrections. Imported values and
+keyword rules have no origin badge. Attempt outcomes stay in the item's activity;
+AI suggestions remain separate from live values and require review.
+
+If an item's analysis fails before OCR, **AI results & activity** explains the
+capture problem (for example, an obscured popup, changed listing or loading
+timeout). It states when OCR/AI did not run. Capture waits briefly for temporary
+obstructions to clear, but continues rejecting persistent overlays, incomplete
+terms and mismatched offers. Use **Resume analysis** to retry a failed capture;
+this does not change the source price or automatically apply suggestions.
+
+
+### Reference fallback after analysis
+
+For an analyzed Produce offer, comparison defaults prefer an existing **Statistics
+Canada** product match. Without one, Browse and the item page try your current
+**Custom** library. A unique match must have a compatible product identity and
+known units. Curated
+French aliases recognize equivalent bilingual titles such as **AIL BIOLOGIQUE |
+ORGANIC GARLIC**. All pipe-separated parts must identify the same product. A
+specific Organic Garlic reference wins; otherwise a general Garlic reference can
+be used with an explicit organic-versus-general approximation note. Organic
+status is never inferred for a general offer; dried/roasted/frozen conflicts,
+alternative products and tied matches still remain empty. Analysis must have
+completed validation against the current verified source, with the Produce
+category agreeing. Reference identity uses that verified flyer title, so a model
+mistake such as reading the merchant name does not replace it. For new runs, a mistaken product name is corrected only when the verified source
+title is also present in OCR. The original model fields stay in the run evidence,
+and the proposal explains evidence-based corrections. Duplicate conditions and
+OCR-confirmed validity-date-only entries are removed; purchase restrictions stay
+subject to validation. Category conflicts still block reference fallback.
+A missing quantity may still allow a product reference, but a numeric Custom
+comparison requires a reliable existing flyer quantity. OCR quantities are not
+silently applied and package weights are not guessed.
+
+The item page labels this **Automatic Custom reference**. It remains a personal,
+approximate estimate. Saved product selections take priority. **Remove reference**
+stays empty while browsing or running weekly analysis. Explicitly running
+**Analyze again**/**Resume analysis** on that item restores automatic suggestions
+after a removal, while retaining your quantity/pricing settings. A failed start
+does not change that choice. **Use suggested reference** restores it without a
+new run; **Reset to suggested reference** in the editor resets the full default. Defaults are computed from the current profile library; edits or deletions
+update them without copying Custom prices or choices into shared worker files.
+Browse shows the selected Custom product even when a numeric comparison is
+unavailable, with a reminder to confirm the price/quantity. If neither source has
+a suitable product, no reference is selected. This adds no LLM calls and does not
+alter source prices/categories, shared comparison filters
+or sorting, existing StatCan matches, or another user's profile.
+
+
+Item reanalysis uses an additive personal `referenceMode` setting for automatic
+selection, distinct from a manual selection/removal. Automatic mode follows current
+StatCan/Custom suggestions while preserving your entered quantity. Selecting or
+removing a reference afterward takes precedence; another profile or weekly run
+cannot restore a removed reference for you. OCR/source reconciliation also runs on
+valid saved extraction caches, so old merchant-name mistakes can be repaired on
+Resume without another model call. These corrections do not change the source
+price, category or package quantity and are not independent accuracy verification.

@@ -38,7 +38,7 @@ def record(root, item, stage, outcome, *, result=None, message=None):
                     / (digest([key, state.get("source_hash"), state.get("source_price")]) + ".json")
                 )
                 atomic_json(archive, state)
-            state = {}
+            state = {k: state[k] for k in ["activity_cleared_at", "hidden_manual_activity"] if k in state}
         if outcome == "skipped" and state.get("outcome") == "skipped" and state.get("result") == result:
             return
         event = {"at": now(), "stage": stage, "outcome": outcome}
@@ -52,6 +52,8 @@ def record(root, item, stage, outcome, *, result=None, message=None):
             and state.get("stage") == "validation"
             and state.get("result", {}).get("extracted_at") == result.get("extracted_at")
             and state.get("result", {}).get("status") == result.get("status")
+            and state.get("result", {}).get("fields") == result.get("fields")
+            and state.get("result", {}).get("field_origins") == result.get("field_origins")
         ):
             return
         if (
@@ -81,7 +83,17 @@ def record(root, item, stage, outcome, *, result=None, message=None):
         if result:
             state["result"] = {
                 k: result[k]
-                for k in ["status", "extracted_at", "fields", "issues", "code", "reason"]
+                for k in [
+                    "status",
+                    "extracted_at",
+                    "fields",
+                    "issues",
+                    "code",
+                    "reason",
+                    "phase",
+                    "field_origins",
+                    "reconciliation_version",
+                ]
                 if k in result
             }
         atomic_json(path, state)

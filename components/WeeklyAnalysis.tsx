@@ -16,6 +16,7 @@ interface AnalysisStatus {
     completed: number;
     skipped_count: number;
   } | null;
+  blocking_href?: string;
 }
 
 function duration(seconds: number) {
@@ -223,6 +224,11 @@ export default function WeeklyAnalysis() {
         offers again, preserving previous results.
         {running ? " Cancel the running analysis before starting over." : ""}
       </p>
+      {status?.blocking_href && (
+        <a className="link-btn" href={status.blocking_href}>
+          View running analysis
+        </a>
+      )}
       {(error || pollError) && (
         <p role="alert">
           {error || pollError}{" "}
@@ -410,10 +416,12 @@ export default function WeeklyAnalysis() {
           analysis to use this produce-only scope.
         </p>
         <p>
-          Results are review-required proposals; live prices and comparison
-          references are unchanged. Analysis continues until all eligible offers
-          are processed or you click Cancel analysis. Resume reuses completed
-          evidence and extraction after cancellation or an interruption.
+          Results are suggestions to review; your prices, categories and saved
+          reference choices are unchanged. When no Statistics Canada product
+          matches, a suitable Custom reference can be used automatically.
+          Analysis continues until all eligible offers are processed or you
+          click Cancel analysis. Resume reuses completed evidence and extraction
+          after cancellation or an interruption.
         </p>
         <p>
           No GPU is required. OCR and the local model run on CPU on macOS,

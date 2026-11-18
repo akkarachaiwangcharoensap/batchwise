@@ -63,9 +63,12 @@ export interface ItemProvenance {
     updated_at: string;
     extracted_at?: string;
     issues_count: number;
+    reason?: string;
+    reference_eligible?: boolean;
   } | null;
   history?: ItemHistoryEvent[];
   proposal?: {
+    field_origins?: Record<string, string>;
     fields: Record<string, unknown>;
     issues: string[];
     extracted_at?: string;
@@ -119,6 +122,7 @@ export interface ItemDetail extends FlyerItem {
 }
 
 export interface Benchmark {
+  reference_note?: string;
   price_assumption?: string;
   source?: "statscan" | "custom";
   unit_quantity?: number | null;
@@ -256,6 +260,7 @@ export interface DatasetStatus {
   lastCheck: { checked_at: string } | null;
 }
 export interface Job {
+  analysis_item_id?: number;
   id: string;
   dataset: string;
   status: "queued" | "running" | "done" | "failed" | "cancelled";

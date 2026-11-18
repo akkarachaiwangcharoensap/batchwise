@@ -11,7 +11,7 @@ function read(file: string): Record<string, unknown> | null {
   }
 }
 
-export function enrichmentStatus() {
+export function enrichmentStatus(itemId?: number) {
   const refresh = capabilities();
   const runtime = path.resolve(
     /*turbopackIgnore: true*/ process.env.ENRICHMENT_RUNTIME_DIR ||
@@ -36,23 +36,39 @@ export function enrichmentStatus() {
       fs.existsSync(/*turbopackIgnore: true*/ path.join(runtime, file)),
     );
   const active = read(path.join(stateDir(), "enrichment.active.json"));
-  const latest = read(path.join(stateDir(), "enrichment", "latest.json"));
+  const activeJob = typeof active?.id === "string" ? getJob(active.id) : null;
+  const sameScope = activeJob?.analysis_item_id === itemId;
+  const blocked =
+    !sameScope && activeJob && ["queued", "running"].includes(activeJob.status);
+  const runsRoot =
+    itemId === undefined
+      ? path.join(stateDir(), "enrichment")
+      : path.join(stateDir(), "enrichment", "item-runs", String(itemId));
+  const latest = read(path.join(runsRoot, "latest.json"));
   const report =
     typeof latest?.snapshot === "string" &&
     /^[a-f0-9]{64}$/.test(latest.snapshot)
-      ? read(
-          path.join(stateDir(), "enrichment", latest.snapshot, "report.json"),
-        )
+      ? read(path.join(runsRoot, latest.snapshot, "report.json"))
       : null;
   return {
-    enabled: refresh.enabled && installed,
+    enabled: refresh.enabled && installed && !blocked,
     mode: refresh.mode,
     reason:
       refresh.reason ||
+      (blocked
+        ? "Another analysis is running. Wait for it to finish or open it to cancel."
+        : "") ||
       (installed
         ? ""
         : "Install Tesseract and Playwright Chromium, then run npm run enrichment:setup on this computer before starting. CPU inference supports macOS, Windows and Linux."),
-    job: typeof active?.id === "string" ? getJob(active.id) : null,
+    job: sameScope ? activeJob : null,
+    ...(blocked
+      ? {
+          blocking_href: activeJob.analysis_item_id
+            ? `/item/${activeJob.analysis_item_id}#extraction-history`
+            : "/data",
+        }
+      : {}),
     run: report
       ? {
           week: report.week,

@@ -9,7 +9,13 @@ import { DATA_CHANGED } from "./useDatasetRefresh";
 import SaveFeedback from "./SaveFeedback";
 
 type Mode = "local" | "token" | "disabled";
-export default function PriceEditor({ item }: { item: FlyerItem }) {
+export default function PriceEditor({
+  item,
+  resetOnly = false,
+}: {
+  item: FlyerItem;
+  resetOnly?: boolean;
+}) {
   const router = useRouter(),
     inFlight = useRef(false);
   const [current, setCurrent] = useState(item),
@@ -67,7 +73,11 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
     if (price !== null && price === current.price) return;
     if (price === expected) return;
     if (mode === "token" && !token) {
-      setMessage("Enter the editing token to save automatically.");
+      setMessage(
+        resetOnly
+          ? "Enter the reset price token, then try again."
+          : "Enter the editing token to save automatically.",
+      );
       return;
     }
     inFlight.current = true;
@@ -129,6 +139,36 @@ export default function PriceEditor({ item }: { item: FlyerItem }) {
     );
     return () => clearTimeout(timer);
   }, [draft, token, mode, loading, saving, current.price, error]);
+  if (resetOnly)
+    return current.price_basis !== "manual" ? null : (
+      <div className="source-price-reset" aria-busy={saving}>
+        <button
+          type="button"
+          className="btn"
+          disabled={saving || loading || !mode || mode === "disabled"}
+          onClick={() => void save(null)}
+        >
+          {saving ? "Restoring price…" : "Use source price"}
+        </button>
+        {mode === "token" && (
+          <label>
+            Reset price token
+            <input
+              type="password"
+              autoComplete="off"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+            />
+          </label>
+        )}
+        {mode === "disabled" && (
+          <p className="fineprint">
+            Price editing is unavailable on this server.
+          </p>
+        )}
+        <SaveFeedback error={error} saving={saving} message={message} />
+      </div>
+    );
   return (
     <div className="price-editor">
       <form

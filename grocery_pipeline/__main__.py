@@ -20,6 +20,8 @@ def main() -> int:
     parser.add_argument("--dataset", choices=["statscan", "matcher", "flyers", "enrichment"])
     parser.add_argument("--job-id")
     parser.add_argument("--analysis-action", choices=["auto", "start", "resume", "restart"], default="auto")
+    parser.add_argument("--analysis-item-id", type=int)
+    parser.add_argument("--analysis-item-key")
     args = parser.parse_args()
     config = Config.env()
     try:
@@ -42,7 +44,17 @@ def main() -> int:
                 else:
                     result[name] = None
         elif args.command == "enqueue":
-            result = enqueue(config, args.dataset or "statscan", args.force, args.analysis_action)
+            result = enqueue(
+                config,
+                args.dataset or "statscan",
+                args.force,
+                args.analysis_action,
+                **(
+                    {"item_id": args.analysis_item_id, "item_key": args.analysis_item_key}
+                    if args.analysis_item_id is not None
+                    else {}
+                ),
+            )
         elif args.command == "worker":
             if not args.job_id:
                 parser.error("worker requires --job-id")

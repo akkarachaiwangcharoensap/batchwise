@@ -29,6 +29,10 @@ function read<T>(file: string): T | null {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ENRICHMENT_FAILURES = new Map([
   [
+    "resume_item_changed",
+    "This offer or its analysis settings changed. Reload the item and analyze it again.",
+  ],
+  [
     "tesseract_missing",
     "Tesseract was not found. Install it or configure ENRICHMENT_TESSERACT, then Resume analysis.",
   ],
@@ -92,6 +96,9 @@ export function getJob(id: string): Job | null {
   return {
     id: job.id,
     dataset: job.dataset,
+    ...(job.analysis_item_id !== undefined
+      ? { analysis_item_id: job.analysis_item_id }
+      : {}),
     status: job.status,
     stage: job.stage,
     message:
@@ -484,6 +491,7 @@ export function enqueue(
   force: boolean,
   postal?: string,
   analysisAction: "auto" | "start" | "resume" | "restart" = "auto",
+  analysisItem?: { id: number; key: string },
 ): Promise<Job> {
   if (
     postal !== undefined &&
@@ -519,6 +527,14 @@ export function enqueue(
       ...(force ? ["--force"] : []),
       ...(dataset === "enrichment"
         ? ["--analysis-action", analysisAction]
+        : []),
+      ...(analysisItem
+        ? [
+            "--analysis-item-id",
+            String(analysisItem.id),
+            "--analysis-item-key",
+            analysisItem.key,
+          ]
         : []),
     ];
     const child = spawn(/* turbopackIgnore: true */ python, args, {

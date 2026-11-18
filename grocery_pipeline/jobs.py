@@ -16,7 +16,23 @@ from grocery_pipeline.common.process import alive
 DATASETS = {"statscan", "matcher", "flyers", "enrichment"}
 
 
-def enqueue(config: Config, dataset: str, force: bool = False, analysis_action: str = "auto") -> dict:
+def enqueue(
+    config: Config,
+    dataset: str,
+    force: bool = False,
+    analysis_action: str = "auto",
+    *,
+    item_id=None,
+    item_key=None,
+) -> dict:
+    if item_id is not None and (
+        dataset != "enrichment"
+        or type(item_id) is not int
+        or item_id < 1
+        or not isinstance(item_key, str)
+        or len(item_key) > 4096
+    ):
+        raise ValueError("Invalid item analysis scope.")
     if (
         analysis_action not in {"auto", "start", "resume", "restart"}
         or dataset != "enrichment"
@@ -31,6 +47,8 @@ def enqueue(config: Config, dataset: str, force: bool = False, analysis_action: 
         if active:
             job = read_json(config.state / "jobs" / (active["id"] + ".json"), {})
             if job.get("status") in ["queued", "running"] and alive(job.get("pid")):
+                if dataset == "enrichment" and job.get("analysis_item_id") != item_id:
+                    raise ValueError("Another analysis is running. Wait for it to finish or cancel it first.")
                 if dataset == "flyers" and job.get(
                     "flyer_locations", os.environ.get("FLYER_LOCATIONS")
                 ) != os.environ.get("FLYER_LOCATIONS"):
@@ -60,6 +78,8 @@ def enqueue(config: Config, dataset: str, force: bool = False, analysis_action: 
         }
         if dataset == "enrichment":
             job["analysis_action"] = analysis_action
+            if item_id is not None:
+                job.update(analysis_item_id=item_id, analysis_item_key=item_key)
         if dataset == "flyers":
             job["flyer_locations"] = os.environ.get("FLYER_LOCATIONS", "")
         path = config.state / "jobs" / (identifier + ".json")
@@ -107,6 +127,8 @@ def execute(
     flyer_progress: Callable[[dict], None] = lambda _: None,
     cancelled: Callable[[], bool] = lambda: False,
     analysis_action: str = "auto",
+    item_id=None,
+    item_key=None,
 ) -> dict:
     from grocery_pipeline.statscan.load import refresh
     from grocery_pipeline.matcher.persist import rebuild
@@ -114,7 +136,13 @@ def execute(
     if dataset == "enrichment":
         from grocery_pipeline.enrichment.weekly import run_weekly
 
-        return run_weekly(config, flyer_progress, cancelled=cancelled, action=analysis_action)
+        return run_weekly(
+            config,
+            flyer_progress,
+            cancelled=cancelled,
+            action=analysis_action,
+            **({"item_id": item_id, "item_key": item_key} if item_id is not None else {}),
+        )
     if dataset == "matcher":
         with lock(Path(str(config.benchmark) + ".lock")):
             return rebuild(config, progress)
@@ -227,6 +255,11 @@ def worker(config: Config, identifier: str) -> dict:
             flyer_progress=update_flyer,
             **(
                 {"cancelled": cancelled, "analysis_action": job.get("analysis_action", "auto")}
+                | (
+                    {"item_id": job["analysis_item_id"], "item_key": job.get("analysis_item_key")}
+                    if job.get("analysis_item_id") is not None
+                    else {}
+                )
                 if job["dataset"] == "enrichment"
                 else {}
             ),

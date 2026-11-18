@@ -252,6 +252,7 @@ export function choiceKey(
   );
 }
 export interface PersonalChoice {
+  referenceMode?: "manual" | "automatic";
   source?: "statscan" | "custom" | "none";
   productId: string;
   kind: "exact" | "approximate";
@@ -261,6 +262,22 @@ export interface PersonalChoice {
   benchmark: Benchmark | null;
   pricingMode?: PricingMode;
   assumed?: boolean;
+}
+
+/** Explicit reanalysis reverses a removal while retaining personal price/quantity details. */
+export function restoreReferenceSuggestions(
+  choice: PersonalChoice | null,
+): PersonalChoice | null {
+  if (!choice || choice.productId || choice.referenceMode === "automatic")
+    return choice;
+  return {
+    ...choice,
+    referenceMode: "automatic",
+    source: undefined,
+    productId: "",
+    generation: "",
+    benchmark: null,
+  };
 }
 export function loadChoice(key: string): PersonalChoice | null {
   try {
@@ -272,6 +289,8 @@ export function loadChoice(key: string): PersonalChoice | null {
       ["exact", "approximate"].includes(value.kind) &&
       typeof value.quantity === "string" &&
       typeof value.quantityUnit === "string" &&
+      (value.referenceMode === undefined ||
+        ["manual", "automatic"].includes(value.referenceMode)) &&
       (value.pricingMode === undefined ||
         ["stored", "rate", "package"].includes(value.pricingMode)) &&
       typeof value.generation === "string"

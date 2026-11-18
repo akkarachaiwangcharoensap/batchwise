@@ -7,6 +7,7 @@ import BenchmarkLookup from "@/components/BenchmarkLookup";
 import BackLink from "@/components/BackLink";
 import LocalDate from "@/components/LocalDate";
 import PriceTag from "@/components/PriceTag";
+import PriceEditor from "@/components/PriceEditor";
 import { ItemEditLink } from "@/components/ItemEditor";
 import Tags from "@/components/Tags";
 import ExtractionBadge from "@/components/ExtractionBadge";
@@ -129,7 +130,7 @@ export default async function ItemPage({ params, searchParams }: Params) {
             <Tags item={item} />
             <ExtractionBadge item={item} />
             <a href="#extraction-history" className="link-btn">
-              View data history
+              AI results &amp; activity
             </a>
 
             <div className="detail__price">
@@ -175,6 +176,13 @@ export default async function ItemPage({ params, searchParams }: Params) {
             <div className="item-primary-actions">
               <PlannerActions item={item} showLabel />
               <ItemEditLink />
+              {item.price_basis === "manual" && (
+                <PriceEditor
+                  key={`${item.item_id}:${item.price}`}
+                  item={item}
+                  resetOnly
+                />
+              )}
             </div>
 
             <details className="detail__source quiet-details">
@@ -351,7 +359,7 @@ export default async function ItemPage({ params, searchParams }: Params) {
             </>
           )}
         </details>
-        <ItemExtractionHistory provenance={item.provenance} />
+        <ItemExtractionHistory key={item.category_key} item={item} />
       </main>
     </>
   );

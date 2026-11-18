@@ -1,0 +1,14 @@
+{
+  "obscured_or_clipped": "The original offer was covered by another page element or did not fit the capture area. OCR and AI extraction did not run. Try analyzing again.",
+  "timeout": "The original offer did not finish loading or capturing within the time limit. OCR and AI extraction did not run. Try analyzing again.",
+  "source_unavailable": "The original offer page could not be loaded. OCR and AI extraction did not run. Check the original flyer link.",
+  "invalid_source_url": "This offer has no supported link to its exact original item. OCR and AI extraction did not run.",
+  "wrong_offer": "The source page opened a different offer. OCR and AI extraction did not run. Refresh the flyer listing.",
+  "source_changed": "The source offer changed or no longer matches the saved listing. OCR and AI extraction did not run. Check the original flyer and refresh the listing.",
+  "unverified_offer": "The source page did not provide enough information to confirm this exact offer. OCR and AI extraction did not run.",
+  "image_unavailable": "The offer image was missing, unreadable or too small to capture. OCR and AI extraction did not run.",
+  "collapsed_terms": "The offer's full terms could not be opened. OCR and AI extraction did not run.",
+  "invalid_capture_evidence": "The saved offer capture could not be validated. OCR and AI extraction did not run. Try analyzing again.",
+  "capture_rejected": "This capture was rejected during review. OCR and AI extraction did not run.",
+  "browser_error": "The browser could not capture this offer. OCR and AI extraction did not run. Check the original flyer and try again."
+}

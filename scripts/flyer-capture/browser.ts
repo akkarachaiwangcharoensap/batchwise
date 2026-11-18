@@ -283,7 +283,7 @@ async function ensureVisibleEvidence(page: Page, details: SourceDetails) {
   }
   if (await more.first().isVisible())
     throw new CaptureError("collapsed_terms", "Source terms remain collapsed.");
-  const problems = await panel.evaluate((node, expectedName) => {
+  const inspect = (node: Element, expectedName: string) => {
     const rect = node.getBoundingClientRect();
     const title = node.querySelector(".title");
     if (
@@ -325,7 +325,21 @@ async function ensureVisibleEvidence(page: Page, details: SourceDetails) {
           return "Another element obscures the offer capture.";
       }
     return null;
-  }, details.name);
+  };
+  let problems = await panel.evaluate(inspect, details.name);
+  if (problems === "Another element obscures the offer capture.") {
+    // A popup or consent transition can briefly cover a panel that is already
+    // visible. Wait a bounded time; never hide unknown overlays or accept one.
+    const until = performance.now() + 1200;
+    while (
+      problems === "Another element obscures the offer capture." &&
+      performance.now() < until
+    ) {
+      await page.waitForTimeout(100);
+      await dismissOverlays(page);
+      problems = await panel.evaluate(inspect, details.name);
+    }
+  }
   if (problems) throw new CaptureError("obscured_or_clipped", problems);
   const scroll = await panel.locator(".item-info").evaluate((node) => ({
     height: node.scrollHeight,
