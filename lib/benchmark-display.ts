@@ -1,4 +1,5 @@
 import { readUserValue, writeUserValue } from "./user-data/client";
+import type { ItemEditScope } from "./user-data/contract";
 import type { Benchmark, FlyerItem } from "./types";
 export interface PriceBasis {
   factor: number;
@@ -231,8 +232,10 @@ export function choiceKey(
     | "pre_price_text"
     | "post_price_text"
     | "sale_story"
-  >,
+  > &
+    Pick<FlyerItem, "comparison_choice_key">,
 ): string {
+  if (item.comparison_choice_key) return item.comparison_choice_key;
   return (
     "flyer:benchmark-choice:v1:" +
     JSON.stringify([
@@ -252,6 +255,7 @@ export function choiceKey(
   );
 }
 export interface PersonalChoice {
+  customReference?: import("./custom-references").CustomReference;
   referenceMode?: "manual" | "automatic";
   source?: "statscan" | "custom" | "none";
   productId: string;
@@ -262,6 +266,7 @@ export interface PersonalChoice {
   benchmark: Benchmark | null;
   pricingMode?: PricingMode;
   assumed?: boolean;
+  offerRevision?: string;
 }
 
 /** Explicit reanalysis reverses a removal while retaining personal price/quantity details. */
@@ -300,9 +305,13 @@ export function loadChoice(key: string): PersonalChoice | null {
     return null;
   }
 }
-export function saveChoice(key: string, value: PersonalChoice | null): boolean {
+export function saveChoice(
+  key: string,
+  value: PersonalChoice | null,
+  itemEdit?: ItemEditScope,
+): boolean {
   try {
-    if (!writeUserValue(key, value ? JSON.stringify(value) : null))
+    if (!writeUserValue(key, value ? JSON.stringify(value) : null, itemEdit))
       return false;
     window.dispatchEvent(new Event("flyer:benchmark-choice"));
     return true;
@@ -319,14 +328,15 @@ export function ambiguousQuantity(item: FlyerItem): boolean {
     item.sale_story,
   ]
     .filter(Boolean)
-    .join(" ");
+    .join(" ")
+    .replace(/(?:\bSKU:\s*|#)\d+(?:\/\d+)?\b/gi, "");
   return /\d,\d|\d\s*\/\s*\d|\d\s*(?:g|kg|ml|l)\s*\/\s*\d|\d\s*[-–]\s*\d|\d\s*(?:g|kg|ml|l)\s*[-–]|\b(?:from|starting at|up to|jusqu|or|ou)\b/i.test(
     text,
   );
 }
 
 export function storedQuantityProblem(item: FlyerItem): string | null {
-  if (ambiguousQuantity(item))
+  if (!item.product_correction?.quantity && ambiguousQuantity(item))
     return "The stored offer has an ambiguous quantity or alternative size. Enter the quantity for the stated offer price to compare.";
   if (
     !item.calc_unit ||

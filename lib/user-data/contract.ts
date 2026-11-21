@@ -4,6 +4,7 @@ export const FILTERS_KEY = "flyer:filters:v1";
 export const PROVINCE_KEY = "flyer:reference-province:v1";
 export const PLAN_KEY = "flyer:shopping-plan:v1";
 export const CHOICE_PREFIX = "flyer:benchmark-choice:v1:";
+export const SHARED_ITEM_PROFILE = "shared-flyer-items-v1";
 export const USER_DATA_EVENT = "flyer:user-data-changed";
 
 export function isUserKey(key: string): boolean {
@@ -24,4 +25,9 @@ export interface UserSnapshot {
   records: UserRecord[];
   migrated: boolean;
 }
-export type UserChange = UserRecord;
+export type ItemEditScope = {
+  itemId: number;
+  identity: string;
+  previousArea?: string;
+};
+export type UserChange = UserRecord & { itemEdit?: ItemEditScope };

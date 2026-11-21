@@ -7,6 +7,7 @@ import { invalidateResults } from "@/lib/cache";
 import { money } from "@/lib/format";
 import { DATA_CHANGED } from "./useDatasetRefresh";
 import SaveFeedback from "./SaveFeedback";
+import { useItemEditorOpen } from "./ItemEditor";
 
 type Mode = "local" | "token" | "disabled";
 export default function PriceEditor({
@@ -18,6 +19,8 @@ export default function PriceEditor({
 }) {
   const router = useRouter(),
     inFlight = useRef(false);
+  const open = useItemEditorOpen();
+  const loaded = useRef(false);
   const [current, setCurrent] = useState(item),
     [draft, setDraft] = useState(item.price?.toFixed(2) ?? ""),
     [mode, setMode] = useState<Mode | null>(null),
@@ -28,6 +31,14 @@ export default function PriceEditor({
     [message, setMessage] = useState(""),
     [revision, setRevision] = useState(0);
   useEffect(() => {
+    if (open && loaded.current) setRevision((value) => value + 1);
+  }, [open]);
+  useEffect(() => {
+    if (inFlight.current) return;
+    if (draft !== (current.price?.toFixed(2) ?? "")) {
+      setLoading(false);
+      return;
+    }
     const ac = new AbortController();
     setLoading(true);
     setError("");
@@ -43,6 +54,7 @@ export default function PriceEditor({
       })
       .then((body) => {
         if (ac.signal.aborted) return;
+        loaded.current = true;
         setCurrent(body.item);
         setDraft(body.item.price?.toFixed(2) ?? "");
         setMode(body.mode);
@@ -54,7 +66,7 @@ export default function PriceEditor({
         if (!ac.signal.aborted) setLoading(false);
       });
     return () => ac.abort();
-  }, [item.item_id, revision]);
+  }, [item.item_id, item.price, item.price_key, item.price_basis, revision]);
   async function save(price: number | null) {
     if (inFlight.current || !mode || mode === "disabled") return;
     if (
@@ -69,9 +81,15 @@ export default function PriceEditor({
       );
       return;
     }
-    const expected = current.price_basis === "manual" ? current.price : null;
+    const expected =
+      current.price_override ??
+      (current.price_basis === "manual" ? current.price : null);
     if (price !== null && price === current.price) return;
-    if (price === expected) return;
+    if (
+      price === expected &&
+      (price === null || current.price_basis === "manual")
+    )
+      return;
     if (mode === "token" && !token) {
       setMessage(
         resetOnly
@@ -180,9 +198,6 @@ export default function PriceEditor({
         }}
       >
         <p className="fineprint">
-          Changes save automatically. Enter the price printed in the flyer.
-        </p>
-        <p className="fineprint">
           Source flyer price:{" "}
           {current.source_price == null
             ? "Not stated"
@@ -199,6 +214,7 @@ export default function PriceEditor({
             <label>
               Flyer price ($)
               <input
+                className="input w-full"
                 type="number"
                 inputMode="decimal"
                 min="0.01"
@@ -222,6 +238,7 @@ export default function PriceEditor({
               <label>
                 Price editing token
                 <input
+                  className="input w-full"
                   type="password"
                   aria-label="Price editing token"
                   autoComplete="off"

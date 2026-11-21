@@ -69,6 +69,24 @@ const ENRICHMENT_FAILURES = new Map([
     "Analysis cannot access required files or processes. Check permissions, then Resume analysis; saved work is retained.",
   ],
 ]);
+export function completedItemAnalysisSnapshot(
+  id: string,
+  itemId: number,
+): string | null {
+  if (!UUID.test(id)) return null;
+  const job = read<
+    Job & { result?: { enrichment_status?: string; snapshot?: string } }
+  >(path.join(stateDir(), "jobs", `${id}.json`));
+  const snapshot = job?.result?.snapshot ?? "";
+  return job?.dataset === "enrichment" &&
+    job.status === "done" &&
+    job.analysis_item_id === itemId &&
+    job.result?.enrichment_status === "done" &&
+    /^[a-f0-9]{64}$/.test(snapshot)
+    ? snapshot
+    : null;
+}
+
 export function getJob(id: string): Job | null {
   if (!UUID.test(id)) return null;
   const job = read<

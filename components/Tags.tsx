@@ -1,6 +1,7 @@
 import { categoryLabel } from "@/lib/categories";
 import { storageLabel } from "@/lib/format";
 import type { FlyerItem } from "@/lib/types";
+import InfoTip from "./InfoTip";
 
 /** Category and freshness labels. A dashed outline always means "our best guess, not the flyer's words". */
 export default function Tags({ item }: { item: FlyerItem }) {
@@ -8,7 +9,7 @@ export default function Tags({ item }: { item: FlyerItem }) {
   const manual = item.category_basis === "manual";
   const uncertain = !manual && item.category_confidence === "low";
   return (
-    <p className="tags">
+    <div className="tags">
       <span
         className={`tag${manual ? " tag--manual" : ""}${uncertain ? " tag--guess" : ""}`}
         title={uncertain ? "We're not sure about this category" : undefined}
@@ -21,6 +22,12 @@ export default function Tags({ item }: { item: FlyerItem }) {
       >
         {storage.text}
       </span>
-    </p>
+      {!storage.certain && item.storage === "fresh" && (
+        <InfoTip label="About freshness">
+          Freshness is inferred from the product type. The flyer does not state
+          it.
+        </InfoTip>
+      )}
+    </div>
   );
 }

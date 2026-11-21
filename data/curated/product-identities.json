@@ -1,0 +1,7 @@
+[
+  {
+    "category": "general_merchandise",
+    "pattern": "\\b(?:air\\s*tags?|i\\s*phones?|i\\s*pads?|macbooks?|airpods?|apple\\s+(?:watch|pencil|tv)|bluetooth\\s+(?:item\\s+|key\\s+)?trackers?|smart\\s*watches?)\\b",
+    "reason": "The product name identifies an electronic device or accessory."
+  }
+]

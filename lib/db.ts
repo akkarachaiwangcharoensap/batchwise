@@ -3,12 +3,24 @@ import fs from "node:fs";
 import path from "node:path";
 import { flyerDay } from "./flyer-history";
 import { offerPayload } from "./offer-duplicates";
+import { identityCategory } from "./product-identity";
+import {
+  refreshSharedComparisons,
+  sharedComparison,
+  sharedComparisonIds,
+} from "./shared-comparisons";
 import {
   refreshPriceSeeds,
   manualPrice,
   correctedBenchmark,
 } from "./price-overrides";
 import { refreshCategorySeeds, manualCategory } from "./category-overrides";
+import {
+  productBenchmark,
+  productPatch,
+  productPatchIds,
+  refreshProductDetails,
+} from "./product-details";
 
 export class DbUnavailable extends Error {
   constructor(
@@ -45,8 +57,36 @@ const g = globalThis as unknown as {
     identity: string;
     db: Database.Database;
     attached: Set<string>;
+    callbacks?: unknown[];
   };
 };
+
+const callbacks = [
+  flyerDay,
+  offerPayload,
+  manualCategory,
+  identityCategory,
+  manualPrice,
+  correctedBenchmark,
+  productPatch,
+  productPatchIds,
+  productBenchmark,
+  sharedComparison,
+  sharedComparisonIds,
+];
+function bindFunctions(db: Database.Database) {
+  db.function("flyer_day", { deterministic: true }, flyerDay);
+  db.function("offer_payload", { deterministic: true }, offerPayload);
+  db.function("manual_category", manualCategory);
+  db.function("identity_category", { deterministic: true }, identityCategory);
+  db.function("manual_price", manualPrice);
+  db.function("corrected_benchmark", correctedBenchmark);
+  db.function("product_patch", productPatch);
+  db.function("product_patch_ids", productPatchIds);
+  db.function("product_benchmark", productBenchmark);
+  db.function("shared_comparison", sharedComparison);
+  db.function("shared_comparison_ids", sharedComparisonIds);
+}
 
 /** Source exploration does not require flyers or a matcher snapshot. */
 export function getStatscanDb(): Database.Database {
@@ -91,12 +131,22 @@ export function getStatscanDb(): Database.Database {
 export function getDb(): Database.Database {
   refreshCategorySeeds();
   refreshPriceSeeds();
+  refreshProductDetails();
+  refreshSharedComparisons();
   const file = dbPath();
   const key =
     [file, datasetPath("statscan"), datasetPath("benchmark")]
       .map(identity)
-      .join("|") + "|weekly-calendar-v2|offer-copies-v1";
-  if (g.__sourceDb?.identity === key) return g.__sourceDb.db;
+      .join("|") + "|weekly-calendar-v2|offer-copies-v1|product-details-v5";
+  if (g.__sourceDb?.identity === key) {
+    if (
+      !callbacks.every((fn, index) => fn === g.__sourceDb?.callbacks?.[index])
+    ) {
+      bindFunctions(g.__sourceDb.db);
+      g.__sourceDb.callbacks = callbacks;
+    }
+    return g.__sourceDb.db;
+  }
   g.__sourceDb?.db.close();
   g.__sourceDb = undefined;
   if (!fs.existsSync(/*turbopackIgnore: true*/ file))
@@ -109,11 +159,7 @@ export function getDb(): Database.Database {
     fileMustExist: true,
   });
   db.pragma("busy_timeout = 5000");
-  db.function("flyer_day", { deterministic: true }, flyerDay);
-  db.function("offer_payload", { deterministic: true }, offerPayload);
-  db.function("manual_category", manualCategory);
-  db.function("manual_price", manualPrice);
-  db.function("corrected_benchmark", correctedBenchmark);
+  bindFunctions(db);
   if (
     !db
       .prepare(
@@ -158,7 +204,7 @@ export function getDb(): Database.Database {
     }
   }
   db.pragma("query_only = ON");
-  g.__sourceDb = { identity: key, db, attached };
+  g.__sourceDb = { identity: key, db, attached, callbacks };
   return db;
 }
 export function hasDataset(name: string): boolean {

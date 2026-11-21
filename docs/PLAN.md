@@ -3569,3 +3569,828 @@ fresh reconciliation, old cache upgrade with no extra inference, and existing
 weekly cancellation/error handling. Screenshots were inspected. The production
 webpack build passes after retrying its startup notice; no package/build-setting
 changes, commit or deployment were performed.
+
+## 46. Product corrections, AI analysis tab and comparison summary — November 18, 2026
+
+### Phase 1 — Findings
+
+- The item page renders offer details, comparison, the correction editor and
+  analysis activity in one view. The pencil action can reuse the existing
+  **Edit item** entry point, which currently exposes shared price and category
+  corrections and personal comparison settings. There is no shared editor for
+  product name, brand, description or package quantity.
+- The analysis worker verifies the Flipp item and flyer IDs, title, merchant,
+  dates and any existing source price before capturing the offer. Its model
+  returns product, category, quantity text, price text and purchase conditions.
+  The worker retains original model fields and corroborates selected fields
+  with OCR, but saves proposals only. In particular, capture rejects a changed
+  live price when a stored price exists, and validation flags model prices that
+  disagree with the stored value. A missing ingest price can be checked against
+  verified popup metadata and visible screenshot text. The popup explicitly
+  marks its condition evidence as incomplete.
+- A read-only scan of saved per-item audit results found 1,145 records with
+  completed proposals: 9 recorded as passing checks and 1,136 needing review.
+  Frequent issues included ambiguous/unsupported quantity text (931), title
+  disagreement (854) and price disagreement (466). These are counts of stored
+  results, including older validator versions and possibly stale offers.
+  They do not measure current-model accuracy or automatic-apply coverage.
+- The matcher precomputes StatCan decisions from original flyer data. Analyze
+  can enable a unique, compatible personal Custom reference after StatCan,
+  and the existing explicit reanalysis path can restore suggestions after
+  removal. Current user selections, quantities and assumptions are stored
+  against an offer-specific key that includes mutable display inputs. Changes
+  to those inputs need a compatibility path for previously saved choices.
+- Shared price/category changes have protected atomic seed writers with their
+  own audit rows. The item audit also stores OCR/LLM lifecycle events. Its
+  current clear action hides existing manual rows and clears listed automatic
+  events. It does not support deleting individual entries or showing a field
+  diff. The comparison currently renders the chart and display-unit controls
+  alongside the main result and clears the quote during reference changes.
+
+### Phase 2 — Proposed implementation
+
+1. Add a protected shared correction overlay scoped to the existing flyer/item
+   identity and current source fingerprint. The Python worker will commit
+   editable values and their before/after audit event together under a lock,
+   reject stale revisions, and avoid writing duplicate events on retries.
+   Expose effective display values with additive provenance and stable source
+   keys. Reuse the existing shared price/category correction contracts and
+   precedence. The pencil will open a focused form for product name, brand,
+   description, price and explicit package quantity or advertised pricing unit.
+   Keep personal comparison inputs available under comparison settings.
+2. Use deterministic, per-field evidence checks on fresh and cached analysis
+   for explicit item runs. A usable result needs a current verified offer, and
+   each automatic field needs its own corroborating screenshot text and
+   structured source evidence. Start with single explicit mass, volume or
+   count expressions and distinguish package size from an advertised rate.
+   If the stored price is missing, apply a single supported price only when
+   the verified popup amount and visible current price agree. A conflict with
+   a populated price, a competing amount or quantity, or a credible purchase
+   restriction goes to review. Preserve the capture identity checks and offer
+   manual correction for disagreements. Names and categories need direct
+   corroboration, and model probability alone cannot authorize a change.
+   Manual corrections take precedence field by field. Weekly runs continue
+   producing proposals. Keep the original OCR/model evidence and record the
+   reason and provenance for every applied value.
+3. Expose **Overview**, **AI analysis** and **Change history** on the item page.
+   Preserve the item URL and postal/province selections, and map existing
+   analysis/edit links to the appropriate controls. The AI tab owns start,
+   resume, cancel, progress and a compact after-run summary of applied fields
+   and fields needing review. History presents timestamp, actor and old → new
+   values per field, including legacy shared price/category changes where
+   that information exists. Protect individual deletion and clear-all.
+   Confirm destructive user actions in the UI and keep current corrections,
+   saved evidence, and events arriving after the confirmed snapshot available.
+4. Make **How this price compares** a compact overview with the selected
+   reference, comparable amounts and one clear result or next action.
+   Put history, unit display controls and methodology behind explicit
+   disclosures. Keep reference changes in a single, predictable editor
+   with local loading feedback and consistent focus. Preserve the personal
+   selection/removal rules, automatic suggestions and older saved keys.
+   Keep comparison units, basis, reference month, geography, confidence and
+   attribution visible where needed, including the sales-and-promotions
+   caveat. For corrected offers, reuse canonical unit conversion only when
+   the evidence supports it. Use a verified current match for the displayed
+   product, or leave the comparison empty when identity or units conflict.
+   Retain the existing StatCan/Custom selection rules and original matcher
+   data ownership. Never use an LLM-supplied name as a reference ID.
+
+### Verification
+
+- Baseline measured offline: 28 Python extraction/reconciliation/item tests
+  and 17 Node item-action, provenance, reference and preview tests passed.
+- Implementation gates: replay saved and synthetic captures with missing
+  source price and clear quantity, plus wrong IDs, changed source, conflicting
+  amounts, ranges, decimal commas, ambiguous multipacks, membership terms,
+  multilingual text and incompatible units. Exercise manual precedence,
+  stale writes, retries, history deletion and clear with concurrent writes.
+- Run the full offline suites and check mobile/desktop item tabs, direct links
+  and Browse back-navigation, single-offer analysis and its diff, price and
+  quantity edits, reference change/removal/restoration, and chart disclosures.
+  Record measured eligibility and outcomes from the replay independently of
+  any future accuracy evaluation. This checkpoint changes documentation only.
+
+### Authorized implementation
+
+- The item page has Overview, AI analysis and Change history tabs. Tab
+  changes preserve the Browse back destination and the selected region.
+  The pencil opens the existing editor with a shared name, brand,
+  description and explicit quantity form. It reuses shared price and
+  category editing and keeps personal comparison inputs available.
+- The product correction worker validates the exact source revision and
+  commits overlay fields and their before/after event atomically. Reads
+  apply these values to detail, Browse, planner and cart results. Active
+  corrections and edit history use `PIPELINE_STATE_DIR/product-details.json`.
+  The history includes legacy price/category changes. Deletion removes the
+  selected event from the product timeline. Clearing uses the displayed
+  timestamp cutoff, preserving later events, current values and diagnostic
+  evidence. The protected API uses the existing local/token authorization.
+- Explicit item analysis applies supported missing prices and quantities.
+  The current price needs an unambiguous amount corroborated by verified
+  popup metadata and OCR. A corroborated savings line is recognized when
+  the original amount, reduction and percentage agree with the current
+  price. Quantity requires one supported package size or rate corroborated
+  by the popup and OCR. Conflicts with populated prices or quantities,
+  uncertain quantities and detected restrictions remain for review. Weekly
+  analysis continues producing proposals. The AI tab shows the applied
+  changes, evidence and compatible reference suggestion while preserving
+  manual corrections and explicit comparison selections.
+- The comparison shows the selected product, basis, two prices and
+  calculated difference first. Chart, display units and methodology open
+  on demand. Editing the reference stays in one panel, and a refresh of the
+  same quote retains the visible result while loading. Existing reference
+  settings carry forward across product overlays and stale cached quotes
+  are recalculated. Edited identity or incompatible units suppress the old
+  shared comparison.
+
+### Measured results
+
+- Read-only replay of 1,522 saved offer/source-revision results yielded
+  seven corroborated quantity candidates and zero missing-price candidates.
+  These checks precede current-source and manual-override gates. The Garlic
+  offer (95833) yielded one 115 g package candidate with no review warnings.
+  Its $4.99 price already agrees with the source. A synthetic capture with
+  a missing price exercised actual atomic publication of both price and size.
+  This replay measures eligibility, not model accuracy. No live analysis job
+  was started and the saved production evidence was read only.
+- A warm weekly Browse query on 7,403 retained results returned 48 items.
+  Fifteen direct DAL calls after one warmup measured 431 ms median and
+  469 ms p95 at the prior commit, 863/1,070 ms before optimization, and
+  479/542 ms after restricting correction lookup to known source item IDs.
+  These are local query timings, not HTTP timings or production targets.
+- Full offline Python and Node suites passed with 251 and 105 tests.
+  TypeScript, ESLint, Ruff, Prettier and whitespace checks passed. The
+  production webpack build passed. The full browser suite passed 132 of
+  133 checks on its last run. The existing weekly button-color check also
+  passed on an isolated rerun. The browser verification used an isolated
+  fixture and exercised phone and desktop views, including editing,
+  deletion, back-navigation, keyboard focus and reference selection.
+
+## 47. Potato reference selection, detailed evidence and the flyer editor — November 18, 2026
+
+### Phases 1–2 checkpoint
+
+- Item 133019 is Giant Tiger’s **10 lb bagged russet potatoes**, a fresh
+  Produce offer at $3.94. Both the Ontario and default matcher rows recognized
+  the potato family and recorded a tie. The viable StatCan series are
+  **Potatoes, 4.54 kilograms** (30) and **Potatoes, per kilogram** (46).
+  They have the same display name and canonical mass unit but distinct
+  observations. September 2026 Ontario values in the local dataset are $3.56
+  for series 30 and $5.38 per kg for series 46. The existing matcher does not
+  rank the nominal package sizes for this family. The flyer’s 10 lb package is
+  approximately 4.536 kg, so series 30 is the better-supported comparison.
+- The saved popup verifies the title `10 lb bagged russet potatoes` and $3.94.
+  The OCR text reads `10 Ib bagged russet potatoes` with a capital I in the
+  first unit, shows a separate `10` / `LB` on the bag, and includes the SKU
+  `1286624`. The model selected that SKU as the product title and returned
+  `10` as the quantity. Existing title reconciliation requires the full
+  verified title in OCR and leaves the disagreement visible. All eight
+  original condition entries were copies of the flyer validity date, so the
+  reconciled list is empty. The capture marks purchase-condition coverage
+  incomplete. The current pane shows the warning and generic cleanup note
+  without these evidence values.
+- The item data layer returns the name, price and `package size '10 lb'` as the
+  stored calculation basis. The listing description and structured quantity
+  correction are null. The verified popup description separately contains
+  country of origin, grade and product codes. The editor preloads text
+  fields from the item payload and fetches price through the existing price
+  endpoint. Its quantity input reads only the correction overlay, and the
+  shared fields and legacy price autosave render as separate form sections.
+
+### Proposed implementation
+
+1. Resolve ties between verified series for the same product family using
+   hard compatibility checks and the nominal offer basis. An explicit
+   unambiguous package size can favor a unique matching published package
+   series within conversion rounding. An explicit advertised rate can favor
+   the corresponding per-unit series. Ambiguous sizes and distinct product
+   identities still require review. Apply this to the shared matcher with a
+   version bump and regression cases for russet potatoes, sweet potatoes,
+   frozen fries, mismatched or ambiguous packages, and fixture series
+   without a valid current observation.
+2. Reuse the pinned small local text model in the explicit item analysis
+   workflow. Give it the verified offer name and a bounded catalog shortlist
+   after category, qualifier, preparation and unit checks. Require an
+   allowlisted candidate or an abstention. Validate the proposed identity
+   against the source title and check package/rate compatibility
+   deterministically. Record the proposed reference, the evidence and the
+   decision. Do not use SKU-like OCR fields as product identity, infer a
+   package from a bare number, or let the model choose between observation
+   series with materially different price bases. Keep historical and shared
+   comparison statistics grounded in the matcher. Preserve manually chosen
+   references and the existing explicit removal/restoration behavior.
+3. Render **Suggested details** as a short field-level comparison of model
+   output, verified flyer facts and relevant OCR excerpts. For conditions,
+   identify exact retained terms and excluded validity dates with deduplicated
+   counts, and state when the capture could not establish all purchase
+   conditions. Persist a bounded, sanitized evidence summary for new runs.
+   Recover older evidence when the existing saved capture and result can be
+   verified for the current offer revision. Label stored API facts separately
+   when verified capture evidence is unavailable.
+4. Put price alongside name, brand, description and quantity in one
+   **Flyer details** section. Prefill the effective values from the item API
+   and use the existing explicit, unambiguous source basis for the quantity
+   input when a correction has not been saved. Preserve the distinction
+   between a package and an advertised rate. Keep missing source descriptions
+   empty and show any verified popup text as an explicitly sourced suggestion.
+   Preserve shared edit protection and history, source resets, existing price
+   API compatibility and personal comparison controls.
+
+Verify the item’s attached StatCan series with point-in-time Ontario prices in
+an isolated matcher build. Replay the saved OCR and audit, exercise model
+abstention and invalid selections, and verify source-prefilled forms, edit
+history and personal comparison precedence on phone and desktop. During this
+checkpoint the source records, reference databases and saved analysis were
+read only. The related offline baseline passed 21 Python and 13 Node
+checks. Implementation follows authorization.
+
+### Implementation and verification
+
+- Version 1.2.0 of the matcher resolves same-family ties with a unique
+  nominal package or per-unit basis after the existing identity and unit
+  checks. The normal local matcher rebuild published a new derived snapshot.
+  The item detail data layer now returns series 30 for item 133019 in
+  Ontario, with September 2026 as the reference month. The 60-case golden
+  set retained 100% precision across its 25 matches. This is fixture
+  precision, independent of model accuracy.
+- The explicit item worker asks the pinned local text model for a product
+  family using the verified title and up to eight eligible catalog families.
+  The model's result is recorded with analysis evidence. The existing
+  matcher remains responsible for assigning the published series and its
+  basis. The installed model classified this saved offer name as
+  **Potatoes**, and the series check confirmed **Potatoes, 4.54 kilograms**.
+- Suggested details displays the verified title, original model title,
+  captured price, recorded quantity basis, OCR excerpt and condition
+  decisions. New analysis stores bounded evidence in the source-scoped
+  audit. The item page also recovered this offer's older evidence from the
+  saved capture and verified the eight duplicate date entries.
+- Flyer details groups the price and shared product fields in one editor.
+  It preloads the recorded 10 lb package size using the source basis.
+  Verified popup description text is available separately when the listing
+  has no description.
+- Verification passed 253 Python tests, 105 Node tests, six focused
+  mobile/desktop Chromium checks, TypeScript, ESLint, Ruff and the
+  production webpack build. Source
+  flyer and StatCan data and the saved analysis record were read only.
+
+### Follow-up — Readable checks for the saved potato analysis
+
+The analysis tab now separates the price reference from changes saved to the
+offer. Suggested details puts the flyer facts beside the model readings when
+they differ, with the image text and original offer link close by. It lists
+purchase conditions and explains why date entries were excluded. Older
+validation activity is displayed in plain language.
+
+For a verified offer beginning with a pound quantity, the checks accept an
+`Ib` OCR title reading only when the remainder of the title agrees and a
+separate OCR line confirms the same weight with `LB`. The corrected reading
+can supply the unit for a bare model quantity. The raw OCR and model fields
+remain visible. Product codes are excluded from the quantity-ambiguity check.
+
+Resumed item 133019 using one intact cached analysis. The refreshed result
+has zero validation issues and confirms the original title, 10 lb package and
+$3.94 price. No offer values needed editing. The comparison still uses
+Potatoes, 4.54 kilograms. Existing activity remains available and the
+recheck adds a successful validation event.
+
+## 48. Apply verified item analysis to the offer and its reference — November 18, 2026
+
+### Phases 1–2 checkpoint
+
+- Explicit item analysis currently writes missing prices and quantities. It
+  skips populated prices and quantities even when it can verify them. It has
+  no automatic write path for name, description or brand. The item worker
+  also records a confirmed reference family and series as analysis evidence.
+  The comparison reads the shared matcher snapshot and personal reference
+  data, with the existing Custom fallback. It does not consume the confirmed
+  reference as an active automatic selection.
+- For item 133019, the saved run has zero issues. The displayed title, $3.94
+  price, 10 lb package basis and existing series 30 already agree with the
+  result. The listing description is null. The current verified popup
+  description contains “Product of Canada”, “Canada No. 1 Grade” and
+  “#1286624/18085801”. The saved OCR contains the same text with line-break
+  differences. The description is a concrete eligible update. The published
+  reference already points to the confirmed 4.54 kg potato series.
+
+### Proposed implementation
+
+1. Apply verified changes on explicit item runs through the current
+   revision-scoped correction worker. Evaluate supported fields individually.
+   Save a missing or changed value when the current verified offer and image
+   support it and there is no manual correction. Start with the corroborated
+   description, explicit package quantity or advertised rate, clearly
+   evidenced product text and unambiguous price. For a conflicting advertised
+   amount, require a current exact-offer capture and positive evidence for
+   its price and terms. A stale capture, unidentified conditions or ambiguous
+   alternatives leave that field for review. Keep brand and other model-only
+   guesses for review until they have a corroborating source. Leave the
+   original ingest values available and leave weekly runs in proposal mode.
+2. Resolve the automatic reference from the effective, verified offer
+   after changes. Persist the catalog identifier, compatibility evidence
+   and source revision with the analysis decision. Apply it in automatic
+   mode through the existing item/Browse comparison path after catalog,
+   units and reference generation checks. Preserve explicit manual reference
+   choices and the existing removal/restoration flow. Reuse matcher rules
+   for identity and nominal package selection and keep matcher ownership of
+   its shared benchmark snapshot. A current equivalent reference remains
+   selected and a conflicting or unverified reference stays for review.
+3. Return a dated outcome for each evaluated field and the reference:
+   updated, already correct, kept manual, or needs review. Record before
+   and after for actual changes in the product history and refresh the
+   Overview, editor and Browse when the application finishes. A repeated
+   run with identical evidence keeps the same effective values and creates
+   no duplicate changes.
+
+Verify the actual potato capture against an isolated copy before replaying
+it on the current item. The expected measurable change for item 133019 is
+adding the verified description. Its current price, size and matched series
+should be recognized as already correct. Add cases where a different
+supported quantity or reference really changes the active display, and
+check manual precedence, stale capture, changed catalog, conflicts and
+idempotency. No production values were changed during this checkpoint.
+
+### Implementation and verification
+
+- Explicit item analysis now saves a corroborated description and corrects
+  recorded quantities when the verified offer supports a different basis.
+  It checks purchase terms before saving monetary changes and requires a
+  recent, terms-complete capture for a conflicting existing price. The
+  current capture adapter marks term coverage incomplete. Such price
+  conflicts remain in review. Manual corrections keep priority.
+- Applied details and a compatible, model-confirmed catalog reference are
+  published together under the source revision lock. The item and Browse
+  use the applied reference in automatic mode after verifying the StatCan
+  generation, unit, geography and observation. Shared matcher snapshots,
+  filters and sorting retain their existing ownership. The comparison
+  editor keeps personal reference choices. History records genuine field
+  or reference changes. The outcome lists already-correct fields separately.
+- Replayed the real saved capture against an isolated SQLite copy. The first
+  replay wrote one description change and selected the existing series 30.
+  The repeat produced no additional history entries. Then resumed the real
+  item from its cached analysis. Both item detail and Browse now return
+  “Product of Canada / Canada No. 1 Grade / #1286624/18085801” and use the
+  confirmed **Potatoes, 4.54 kilograms** reference. The product title, $3.94
+  price and 10 lb package were confirmed as already correct. Source databases
+  were read only.
+- Regression cases cover changed stored quantity, a different compatible
+  reference, stale catalog generation, manual precedence, recent price
+  evidence, ambiguous offer terms and repeated application.
+- Verification passed 256 Python tests, 106 Node tests, six browser
+  cases, TypeScript, ESLint, Ruff and the production webpack build.
+  Browser coverage verified that a completed analysis repopulates an
+  already-open editor and updates the visible comparison.
+
+## 49. Let Analyze again replace a saved reference after verification — November 18, 2026
+
+### Phases 1–2 checkpoint
+
+- Item 133019's latest explicit run at 17:27 UTC verified the title, 10 lb
+  package, $3.94 price and description. It confirmed StatCan series 30,
+  **Potatoes, 4.54 kilograms**. The item API returns a current September 2026
+  Ontario observation from that series. The benchmark carries the existing
+  approximate confidence label for the generic potato comparison.
+- The shared analysis and personal selection are separate. The current
+  Analyze again handler restores automatic mode for a removed reference
+  only. An existing manual Custom or StatCan selection stays active
+  regardless of what the completed worker verifies. This follows the
+  previous precedence rule and explains the reported behavior. Weekly
+  analysis does not change anyone's selection.
+
+### Proposed implementation
+
+1. Treat **Analyze again** on a single item as an instruction to replace
+   that item's existing reference if the job verifies a compatible
+   replacement. Bind the request to the initiating profile, offer revision,
+   selected area and job ID. Keep the current selection during the run.
+   Apply on successful completion, including after reload, and preserve a
+   selection edited after the run started. Use the existing reanalysis
+   behavior for a removed reference. A failed, cancelled or inconclusive
+   run keeps the previous reference.
+2. Require a current verified offer, a corroborated model family,
+   a unique compatible series selected by deterministic identity and
+   quantity rules, and a usable current observation for the selected
+   area. Treat the confirmed nominal package fit as series-selection
+   evidence, with the published product relationship and approximate
+   comparison confidence still shown. Update the item’s personal selection
+   through the existing profile store. Keep the Custom library record
+   available for other products and keep changes private to the requesting
+   profile. Leave shared benchmark filters and weekly behavior in their
+   current ownership.
+3. Keep applying verified listing corrections through the existing atomic
+   product overlay. Show the before and after for the reference alongside
+   the product results, with the source and reason when the current choice
+   was kept. Report equal product fields as already verified. Continue
+   checking manual product corrections, conflicting prices and purchase
+   terms through the existing field-level gates.
+
+Verify Custom → confirmed StatCan for the potato fixture and the real
+offer evidence. Cover weak evidence, cancelled and failed runs, reload,
+concurrent edits, a later removal, updated catalog data, a changed area, and
+two profiles using the same item. Verify that Overview and Browse use the
+saved replacement and that product changes still appear in history.
+This checkpoint used read-only item and evidence checks.
+
+### Implementation
+
+- Explicit item restarts record the requesting profile's saved reference
+  version, area version, source offer identity, and job ID. The verified
+  result is applied through the personal-data API when the profile next
+  loads or refreshes. The analysis tab refreshes the profile when the worker
+  finishes and shows the named reference change or the reason it was kept.
+- Applying a replacement requires the completed run's audit snapshot, a
+  verified compatible catalog series, and a usable observation from the
+  current catalog. The saved comparison uses the verified flyer quantity.
+  Existing comparison confidence and attribution remain visible.
+- The read-only replay for item 133019 reported no outstanding validation
+  issues and confirmed that its 10 lb bag qualifies for series 30
+  (Potatoes, 4.54 kilograms). This check used the saved flyer evidence and
+  current local catalog.
+
+### Verification
+
+- All 115 Node tests passed with concurrency limited to two after a
+  higher-concurrency run hit the activity-clearing subprocess timeout.
+  The new tests cover the restart route, reload, Browse, profile
+  isolation, Custom library preservation, weak and stale evidence,
+  failure and cancellation, and newer reference or area edits.
+- The worker tests verified that the result and item audit share the
+  restart snapshot and that the nominal potato package selects series 30.
+- The relevant Python tests passed (82 together and the matcher worker
+  test on a separate retry after its first attempt exceeded the polling
+  deadline). The full Python run was stopped at the slow compaction suite.
+- Type checking, ESLint, Ruff, formatting for the touched TypeScript files,
+  and the diff whitespace check passed.
+- In the six-case Playwright run, the AI evidence presentation case
+  passed. Four reference scenarios exceeded their browser time limits
+  during Browse or item navigation, and the product editor save was
+  still in progress when its assertion timed out.
+  The isolated garlic retry reached analysis polling and exceeded its
+  one-minute limit while fetching the completed status.
+
+## 50. Show saved changes in Change history and evidence in AI analysis
+
+- The item analysis tab presents source capture, OCR, model output, reference
+  classification, and final validation in run order. It keeps the original
+  model values, reconciliation notes, purchase conditions, and dated run
+  activity available. Manual changes are shown in Change history.
+- Shared flyer edits use the existing product change store. Personal reference
+  changes are recorded in the same transaction as the saved selection and
+  appear only for that profile. The change log supports deleting individual
+  entries and clearing entries through the displayed cutoff. An earlier saved
+  reference outcome can be recovered when its timestamp is available.
+- Verification passed for 117 Node tests, 256 Python tests, and all 12
+  targeted Playwright scenarios. TypeScript, ESLint, Ruff, formatting, and
+  the diff whitespace check passed.
+
+## 51. Record manual edits from the item page in Change history
+
+- Shared flyer edits and verified analysis changes use the existing offer
+  history. Applying or removing an override also produces an entry when
+  the displayed value stays the same.
+- The item editor records manual reference selections, removals, resets,
+  match types, comparison quantities and units, pricing bases, assumptions,
+  and reference areas in the requesting profile's history. These entries
+  commit with their preference write. Legacy imports and automatic cache
+  updates do not create edit entries.
+- The log refreshes after pending comparison edits save. Individual and
+  bulk deletion use the existing history controls and preserve saved values.
+- Verification passed for 118 Node tests, 257 Python tests, and seven
+  targeted Playwright scenarios. TypeScript, ESLint, Ruff, formatting, and
+  the diff whitespace check passed.
+
+## 52. Load the saved item values whenever the editor opens
+
+- A browser test found that a successful product edit could return stale
+  values even though the correction file contained the new text. The
+  process-wide SQLite connection kept SQL callbacks from one route module
+  while another module refreshed its own correction index. Product details
+  now share that index, as price and category corrections already do.
+- Reopening the editor reads the latest name, brand, description,
+  quantity, pricing basis, flyer price and category. Product details keep
+  their saved revision while a draft is unsaved so that concurrent edits
+  are rejected safely. Description line breaks are preserved.
+- Tests cover the write response and a fresh read, including clearing and
+  restoring fields, reusing the SQLite connection across route modules,
+  reopening after an independent update, and handling an overlapping
+  description edit with an unsaved draft.
+- Verification passed for all 120 Node tests and five targeted editor
+  browser scenarios across two runs. The initial broader browser run
+  was interrupted after a cold category request timed out. TypeScript,
+  ESLint, formatting, and the diff whitespace check passed.
+
+## 53. Keep the item editor in sync with its link and the item tabs
+
+- On the live item page, opening an editor link could leave the form
+  below the viewport. Changing item tabs cleared the editor fragment
+  while leaving the form open. The comparison link could also reopen on
+  Price & size after reload.
+- The Price & size and Comparison links now open and focus their
+  respective panels. Editor links take precedence over a conflicting
+  item-tab query. Switching item tabs closes the editor while retaining
+  its unsaved draft.
+- Verified on the live item at 390 px and 1280 px without saving
+  edits. All 28 targeted browser regressions passed, covering item
+  editing, product details, analysis, price, category, and reference
+  selection. All 120 Node tests, TypeScript, ESLint, formatting, and
+  the diff whitespace check passed.
+
+## 54. Evidence-based analysis and shared item editing — November 20, 2026
+
+### Phases 1–2 checkpoint
+
+- Read the existing README, benchmark guidelines, ownership decisions and recent
+  correction/analysis work before changing code. Preserve the existing dirty
+  checkout and its additive product overlay; source databases remain read-only
+  in the web app. The user explicitly requested investigation and implementation.
+- Read-only inspection of the real records confirms item 133013 is `227 g whole
+  white mushrooms`, $1.44, with an explicit 227 g package. StatCan series 38 is
+  `Mushrooms, 227 grams`. The generic restricted-modifier check rejects `whole`
+  and `white`. Allow these qualifiers only for plain mushrooms, retaining
+  restrictive checks for other products and prepared/organic/frozen mushrooms.
+- Item 135113 is `AIRTAG APPLE 2E GÉNÉRATION, PQT DE 4`, $99, at Provigo.
+  Ingest has no AirTag rule, labels it high-confidence Produce on `APPLE`, and
+  the matcher accepts the apple token even without a compatible quantity.
+  Add electronics identity rules and block contradictory identities independently
+  of stale stored categories. Correct the effective listing without rewriting
+  source facts. Rebuild only the matcher-owned derived snapshot after verification.
+- Weekly and individual analysis share `run_weekly`, but final model reference
+  classification and application are conditional on an individual item ID.
+  Remove that difference; use the same capture/OCR/small-model/reference/evidence
+  gates in both scopes. Support all product categories so incorrect source
+  categories do not prevent explicit reanalysis. Weekly processing must preserve
+  manual edits; explicit replacement must use a start-of-run revision check.
+- Existing product/category/price corrections are shared and durable. Comparison
+  selections still use profile records; make listing reference changes shared
+  without moving private shopping lists or account preferences. Keep legacy data
+  and source ownership intact and retain concurrency checks.
+- Reuse InfoTip for secondary copy, show the source retailer as Store, shorten
+  labels, add compact reference removal, reduce excess control spacing/focus
+  offset, and animate section navigation with reduced-motion support.
+
+### Verification plan
+
+Run offline classification/matcher/analysis/editing regressions and TypeScript
+checks. Exercise both real item URLs read-only in local preview plus representative
+produce, electronics, uncertain, quantity, reference-removal and persistent-edit
+fixtures. Record actual results and limitations below; do not claim live model
+accuracy from mocked evidence tests.
+
+### Implemented changes
+
+- The mushroom qualifier exception permits only `whole`/`white` for the generic
+  mushroom family. Organic, frozen, stuffed, sauce and other restrictive variants
+  remain excluded. Electronics identity patterns are shared by ingestion, the
+  matcher and the read-only web facade. They override grocery keyword overlap
+  even when an older source row still says Produce. Identity seed changes now
+  invalidate matcher builds and analysis snapshots.
+- A second mushroom blocker was its existing AI-added `Product of Canada`/SKU
+  description. The product overlay discarded every text-edited reference.
+  Corroborated origin, grade and SKU metadata can now preserve the original
+  matcher identity. Other text edits still invalidate it. Updated database
+  callbacks and the overlay index also refresh across development route modules;
+  an already-running server no longer keeps the old callback implementation.
+- Weekly and individual runs use the same original-offer capture, OCR, model
+  extraction, catalog-family verification and field application stages for all
+  eligible categories. An unavailable reference classifier is retried on Resume.
+  Ambiguous quantities and unsupported changes stay in review. No external
+  ingestion invocation or schedule was changed.
+- `ENRICHMENT_TEXT_MODEL=auto` prefers an installed, checksummed Qwen 2B text
+  model and falls back to the installed 500M model. Explicit choices are supported;
+  analysis does not download models. On the two stored source titles/prices, the
+  500M smoke test still called AirTag Produce and hallucinated conditions. The 2B
+  test returned Produce/227 g for mushrooms and General merchandise for AirTag.
+  Its bare `4` quantity for AirTag remains unsupported. These tests took 3.60 s
+  and 10.12 s respectively, including startup. They used stored metadata, not new
+  screenshots or OCR, and do not establish a general model accuracy rate.
+- Weekly work preserves manual edits. Explicit analysis captures the product
+  revision and individual category/price seed entries at the start, keeps that
+  boundary on Resume, and replaces only corroborated fields. Newer edits are
+  retained. Superseded seed entries remain intact for history; later explicit
+  edits can become active again, including selecting the same prior value.
+  Removed references remain removed until a completed run verifies a replacement.
+  Verified non-food identity can clear an inappropriate grocery reference.
+- Canonical listing reference choices use a shared namespace in the existing app
+  database, with the existing transactional revision checks. Existing private
+  records remain as a fallback; new shared records supersede them without moving
+  shopping lists, filter/area preferences or complete Custom libraries. Only the
+  selected Custom point is shared. Editing/deleting that private library point
+  updates a linked shared snapshot only while it still agrees with the prior
+  point, preserving intervening listing changes.
+- Shared reference snapshots/removals are read in one indexed batch and used by
+  item responses, Browse comparisons, filters and sorting. Private preference
+  writes do not change the shared comparison generation. Source connections stay
+  read-only; product corrections still publish through the worker-owned atomic
+  overlay. Source databases are unchanged by editing.
+- Store replaces the brand input and comes from the original retailer. The
+  editor no longer presents Personal/Shared headings. Compact reference removal,
+  smaller focus offsets, inset select carets, hover/click/Escape information
+  controls and reduced-motion-aware section transitions simplify interaction.
+  Browse retains history-based list restoration. Next's smooth-scroll marker
+  preserves its normal route/back scroll handling.
+
+### Measured verification and limits
+
+- Rebuilt the actual matcher-owned snapshot: **2,134 / 19,982** retained offers
+  matched, **255** comparable. The 60-item golden set retained **25 / 25 correct
+  predictions**, or 100% precision on those predictions and 41.7% fixture coverage.
+  A repeat rebuild reported up to date. These are matcher measurements, not LLM
+  accuracy claims.
+- Both supplied URLs were read in Chromium at **390 px** and **1280 px**. Mushroom
+  now displays **Mushrooms, 227 grams**, Ontario, September 2026, with the existing
+  low-confidence/approximate relationship. AirTag displays **General merchandise**
+  and no grocery reference. Store shows Giant Tiger/Provigo respectively. Neither
+  page overflowed horizontally. No product edits were saved during this review.
+- Browser suites passed **29/29**, **38/38**, and a final **12/12** analysis/editor
+  regression run. The generated browser fixtures now clear only shared listing
+  state between scenarios; separate browser contexts within a scenario continue
+  to verify shared persistence. Early runs exposed obsolete profile-isolation and
+  old-copy assertions. Several starts were interrupted by the installed Next
+  launcher reminder; fresh isolated retries completed successfully.
+- Offline Python suite: **274 passed**; Node suite: **124 passed**. TypeScript,
+  ESLint, Ruff and the production webpack build passed. The final formatting
+  check corrected one long assertion in the quota regression test and passed.
+  The diff whitespace check passed.
+- Current native DAL timings on the real retained dataset (three calls, including
+  the first cold call): default Browse **407.9 / 383.2 / 377.6 ms**; mushroom search
+  **361.3 / 346.1 / 348.6 ms**; benchmark filter **594.2 / 579.7 / 587.3 ms**.
+  No comparable pre-change timing was captured for this task.
+- A full weekly capture/model run was not launched. Source-page availability and
+  OCR quality remain external constraints. Both small models can make mistakes;
+  deterministic identity, source evidence, quantity, catalog and concurrency
+  gates remain necessary. Earlier private choices are retained until a shared
+  change supersedes them; no conflicting legacy choices were globally promoted.
+
+## 55. Apply the strongest verified field and reference decision — November 20, 2026
+
+### Phases 1–2 checkpoint
+
+- Inspected the current implementation and actual saved runs for 133013 and
+  135113. The mushroom run has no issues, confirms series 38, and confirms its
+  227 g quantity. Replacement still reports kept because nominal package evidence
+  is only recorded when resolving multiple candidate series; the single matching
+  mushroom series retains low generic relationship confidence and fails the
+  replacement eligibility gate.
+- AirTag's saved Qwen result says Personal care and emits an unsupported quantity.
+  Its exact captured title contains `GÉNÉRATION`, while OCR reads `GENERATION`.
+  Accent-sensitive comparison prevents restoring the verified source title.
+  The model-category conflict then blocks every application field, even though
+  the verified title independently identifies an electronic device.
+- Apply a narrow fix: recognize an explicit nominal package fit for a single
+  eligible series without upgrading the published relationship confidence;
+  normalize diacritics in evidence comparisons while retaining word boundaries;
+  reconcile specific curated identities only when the captured title and OCR
+  corroborate them, preserving raw model output and recording the reason. Keep
+  price, conditions, quantity, source revision and concurrent-edit gates intact.
+- Verify replacement and explicit clearing through the complete saved-result
+  application/reconciliation path, including a manually selected Apple reference
+  for AirTag. Reuse saved real evidence in isolated tests before applying the fix
+  to the actual items. The user explicitly requests implementation and updates
+  from completed analysis; no source schema or ingestion schedule changes.
+
+### Implementation and measured results
+
+- Nominal package evidence is now recorded for a single eligible series as well
+  as for competing series. The source needs a published label, explicit quantity,
+  matching basis and compatible units; ambiguous/multiple sizes remain excluded.
+  The generic product relationship keeps its existing approximate confidence.
+- Evidence comparisons fold diacritics while preserving punctuation and word
+  boundaries. Reconciliation restores the full verified AirTag title and applies
+  its specific curated electronics identity only when that title also appears
+  in OCR and the source IDs agree. Original model fields remain in the audit,
+  with a dated explanation of the category correction.
+- Field application no longer discards independently corroborated text, price
+  or quantity merely because category needs review. Category conflicts still
+  prevent reference replacement; original price/terms and quantity checks remain
+  unchanged. Supported non-food identity can clear a reference even while an
+  unrelated quantity needs review.
+- Added a small fixture containing the reported captures' OCR/model failure
+  shapes and a full offline worker replay. Node integration tests run that worker
+  and then the actual saved-reference reconciliation API: removed mushroom
+  reference becomes series 38, and manually selected Apple for AirTag becomes
+  empty. Other tests cover French accents, missing/wrong source evidence,
+  substring boundaries, mismatched package sizes and independently applied fields.
+- Ran fresh original-page capture/OCR/2B-model analysis on both real items.
+  Mushroom completed without issues and changed its saved reference from empty
+  to **Mushrooms, 227 grams**. AirTag's raw model still said Personal care, but
+  verified source/OCR identity corrected it to General merchandise, saved
+  `APPLE AIR TAG` as the corroborated description, and completed with reference
+  status **excluded** and an empty saved reference. Its unsupported quantity and
+  purchase conditions remain flagged; no unsupported monetary/quantity changes
+  were applied. The real AirTag reference was already empty when this run started;
+  the manual Apple → empty transition is verified by the offline full-worker test.
+- The matcher-owned 1.3.1 snapshot rebuilt successfully with unchanged measured
+  coverage: 2,134/19,982 matched, 255 comparable, 25/25 golden predictions correct
+  across 60 fixtures. Source flyer/StatCan schemas and external schedules were
+  unchanged.
+- Offline suites passed **278 Python tests** and **127 Node tests**, including
+  clearing an incompatible Custom snapshot without leaving invalid saved data.
+  TypeScript, ESLint, Ruff,
+  formatting and the diff whitespace checks passed. All **11 focused browser
+  cases** and the production webpack build passed. One browser start was
+  interrupted by the installed framework's launcher reminder; the retry passed.
+
+## 56. Restrict AI analysis to active Produce offers
+
+### Phases 1–2 checkpoint
+
+- Weekly selection currently uses shopping-week overlap, which admits ended and
+  upcoming offers. Individual selection bypasses dates entirely. Category scope
+  expanded to all categories in the earlier shared-pipeline work, and neither
+  the item API nor its controls enforce the newly requested restriction.
+- Restrict the shared worker to canonical Produce products whose offer and
+  parent flyer are active at the current instant. Missing or invalid validity
+  bounds cannot establish eligibility. Respect saved category corrections and
+  specific electronic identities; an item-level date cannot revive an expired
+  parent flyer. Recheck before expensive processing and before saving results.
+- Reject ineligible individual requests before queueing or reference changes,
+  disable their analysis controls, and update weekly help. Keep Browse's weekly
+  grouping and retained item/history access unchanged. Version the analysis
+  scope so older all-category snapshots cannot resume under the new policy.
+- This scope supersedes the earlier ability to analyze retained/non-Produce
+  offers, including AirTag. Preserve existing saved corrections and history.
+  The user explicitly requests the fix; proceed with implementation and offline
+  regression coverage without changing source schemas or external jobs.
+
+### Implementation
+
+- Weekly inventory now checks exact current timestamps for both offer and parent
+  flyer dates. Individual runs use the same eligibility gate, including queued,
+  restart and resume actions. Unknown/invalid bounds and upcoming/expired flyers
+  are excluded. Browse's shopping-week selection remains unchanged.
+- Selection uses the canonical category precedence: current manual category
+  seed, current shared product corrections, specific identity rules, then source
+  category. Corrections from a different source revision are ignored. Only
+  Produce enters capture/OCR/model processing; the new analysis-scope version
+  prevents resuming older all-category snapshots.
+- Recheck the source/category/dates before capture, OCR/model calls and saving.
+  The capture browser also checks the analysis-specific validity bounds before
+  navigating each offer, covering expiry while a batch waits. This optional
+  contract leaves standalone screenshot-pilot selection unchanged. Offers that
+  become ineligible are recorded as skipped without applying extracted fields.
+- Item responses add parent flyer dates and an analysis ineligibility reason.
+  The POST route rejects ineligible offers with 409 before queueing or preparing
+  reference replacement. Analyze/Resume controls show the concise reason and
+  remain disabled; cancellation and retained activity remain available.
+- Read-only verification of the current source snapshot found 695 eligible active
+  Produce offers, 12,891 inactive records, 6,761 active non-Produce records and nine
+  unpriced annotations. Item 133013 remains eligible; the canonical AirTag item
+  135113 is excluded as non-Produce. No live AI job or source refresh was started.
+
+### Verification before the requested category expansion
+
+- The full offline suite passed 293 Python tests and 130 Node tests. Final focused
+  runs passed 65 worker tests, 16 scope tests and seven Node eligibility/capture
+  tests. TypeScript, ESLint, Ruff, formatting and the production webpack build
+  passed. Actual web-query checks agree with Python: Mushroom is eligible and
+  AirTag is General merchandise and excluded.
+- Browser verification remains in progress: the initial development run hit slow
+  profile startup and an outdated copy expectation (corrected); another server
+  exited during the framework launcher interruption. These are not reported as
+  passing browser runs. Use the completed production bundle for the next run.
+
+## 57. Expand active-flyer analysis to the requested grocery categories
+
+### Phases 1–2 checkpoint
+
+- The user now explicitly adds Meat and poultry (`meat`), Seafood (`seafood`),
+  Dairy and eggs (`dairy_eggs`) and Canned and jarred (`canned_jarred`) alongside
+  Produce. Keep all current offer/parent flyer validity and evidence checks.
+- Move the allowlist and analysis scope version into the existing shared curated
+  extraction policy so Python, API/UI eligibility and the browser capture guard
+  agree. Reuse the same worker, local model and reference verification for all
+  five categories. Bakery, pantry staples and non-food categories remain outside
+  this scope. Update help, regression coverage and snapshot settings; preserve
+  existing result fields additively. This request authorizes implementation.
+
+### Implementation and measured verification
+
+- The existing curated extraction policy now owns the five-category allowlist and
+  `active-grocery-2` scope version. Worker selection, API/UI eligibility and the
+  capture browser read that same policy. All categories use the existing original
+  offer capture, OCR, small-model extraction/classification, catalog shortlist,
+  evidence validation and field application pipeline.
+- Effective saved categories still determine eligibility. All five categories
+  require active offer and parent flyer dates, including on queued restarts and
+  resumes. The browser receives the actual effective category; no Produce label
+  is substituted for the newly supported offers. Outside categories remain
+  blocked and uncertain references remain unmatched.
+- Snapshot settings include the complete sorted allowlist. Reports add
+  `excluded_category_count` and retain the legacy exclusion counter additively.
+  Weekly help lists the supported categories; unrelated browsing and edits are
+  unchanged.
+- Read-only current-source verification found 2,110 eligible offers: Produce 695,
+  Meat and poultry 570, Dairy and eggs 429, Canned and jarred 226, Seafood 190.
+  This verifies selection only; no live weekly analysis job was started.
+- The final offline suites passed **314 Python tests** and **132 Node tests**.
+  Coverage includes representative chicken, salmon, cheddar and canned beans in
+  both weekly and individual workflows, plus expired start/restart/resume for
+  every supported category. TypeScript, ESLint, Ruff, formatting and the updated
+  production webpack build passed. An initial standalone TypeScript invocation
+  overlapped build-generated type replacement; its post-build rerun passed.
+- Production-browser verification passed all **15 focused cases**: 12 existing
+  weekly/individual progress, cancellation, resume, history and help cases, plus
+  three new category/expiry cases. The new checks were corrected to open the AI
+  analysis tab before asserting controls; their clean rerun passed. Development
+  startup interruptions were avoided by testing the completed production bundle
+  against isolated fixtures. Unknown dates and unsupported/uncertain references
+  remain deliberately ineligible; no catalog match is forced.

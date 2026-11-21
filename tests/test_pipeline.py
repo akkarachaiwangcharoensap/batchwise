@@ -436,3 +436,31 @@ def test_kg_package_and_per_kg_price_agree():
     package = calc_unit({"price": 4.98, "name": "Chicken breasts 1 kg"})[0]
     assert per_kg == package == pytest.approx(0.498)
     assert per_kg * 10 * 0.45359237 == pytest.approx(2.258889999)
+
+
+def test_potato_series_uses_explicit_offer_basis():
+    amount = {
+        "category": "produce", "category_confidence": "high", "storage": "fresh",
+        "price": 3.94, "calc_unit": "per_100g", "calc_unit_price": 0.0869,
+        "name": "10 lb bagged russet potatoes", "calc_basis": "package size '10 lb'",
+    }
+    products = [
+        {
+            "product_id": pid, "display_name": name, "original_label": f"{name}, {label}",
+            "canonical_unit": "per_100g", "unit_quantity": units, "category": "produce",
+        }
+        for pid, name, label, units in [
+            ("30", "Potatoes", "4.54 kilograms", 45.4),
+            ("46", "Potatoes", "per kilogram", 10),
+            ("47", "Sweet potatoes", "per kilogram", 10),
+            ("50", "Frozen french fried potatoes", "750 grams", 7.5),
+        ]
+    ]
+    bag = choose(amount, products, {})
+    assert bag["product_id"] == "30"
+    assert bag["package_match"] is True
+    assert choose({**amount, "name": "Russet potatoes", "calc_basis": "priced per 1 kg"}, products, {})["product_id"] == "46"
+    assert choose({**amount, "name": "10 lb or 5 lb russet potatoes"}, products, {})["product_id"] is None
+    assert choose({**amount, "name": "5 lb russet potatoes", "calc_basis": "package size '5 lb'"}, products, {})["product_id"] is None
+    assert choose({**amount, "name": "Sweet potatoes"}, products, {})["product_id"] == "47"
+    assert choose({**amount, "name": "Frozen french fried potatoes", "storage": "frozen"}, products, {})["product_id"] == "50"

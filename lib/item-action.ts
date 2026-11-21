@@ -11,7 +11,11 @@ export async function actionItem(context: ItemActionContext) {
   return item;
 }
 
-export async function actionBody(req: Request, keys: string[]) {
+export async function actionBody(
+  req: Request,
+  keys: string[],
+  optional: string[] = [],
+) {
   if (!req.headers.get("content-type")?.startsWith("application/json"))
     throw new RequestError(400, "Use a JSON item action.");
   const reader = req.body?.getReader();
@@ -38,7 +42,10 @@ export async function actionBody(req: Request, keys: string[]) {
     !body ||
     Array.isArray(body) ||
     typeof body !== "object" ||
-    Object.keys(body).sort().join(",") !== [...keys].sort().join(",") ||
+    Object.keys(body).some(
+      (key) => !keys.includes(key) && !optional.includes(key),
+    ) ||
+    keys.some((key) => !Object.hasOwn(body, key)) ||
     typeof body.key !== "string" ||
     body.key.length > 4096
   )

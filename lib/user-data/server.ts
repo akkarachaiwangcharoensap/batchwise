@@ -3,8 +3,20 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { dbPath, datasetPath } from "../db";
-import type { UserChange, UserRecord, UserSnapshot } from "./contract";
+import {
+  CHOICE_PREFIX,
+  SHARED_ITEM_PROFILE,
+  type UserChange,
+  type UserRecord,
+  type UserSnapshot,
+} from "./contract";
+export { SHARED_ITEM_PROFILE } from "./contract";
 import { validateUserValue } from "./validation";
+import {
+  CUSTOM_REFERENCES_KEY,
+  parseCustomReferences,
+} from "../custom-references";
+import type { PersonalChoice } from "../benchmark-display";
 
 const USER_SCHEMA_SQL = `
       CREATE TABLE IF NOT EXISTS user_profiles (
@@ -20,6 +32,32 @@ const USER_SCHEMA_SQL = `
         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY(profile_id, key)
       );
+`;
+const REFERENCE_REPLACEMENT_SQL = `
+  CREATE TABLE IF NOT EXISTS reference_replacements (
+    profile_id TEXT NOT NULL REFERENCES user_profiles(id),
+    item_id INTEGER NOT NULL,
+    job_id TEXT NOT NULL,
+    offer_identity TEXT NOT NULL,
+    choice_key TEXT NOT NULL,
+    choice_version INTEGER NOT NULL,
+    area_version INTEGER NOT NULL,
+    province TEXT NOT NULL,
+    postal TEXT NOT NULL,
+    before_label TEXT NOT NULL,
+    outcome TEXT,
+    PRIMARY KEY(profile_id, item_id)
+  );
+`;
+const REFERENCE_HISTORY_SQL = `
+  CREATE TABLE IF NOT EXISTS analysis_reference_history (
+    profile_id TEXT NOT NULL REFERENCES user_profiles(id),
+    offer_identity TEXT NOT NULL,
+    id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    changes TEXT NOT NULL,
+    PRIMARY KEY(profile_id, offer_identity, id)
+  );
 `;
 
 /** Older personal databases had the v1 schema without an application marker. */
@@ -42,13 +80,19 @@ function isUnmarkedPersonalDb(db: Database.Database): boolean {
           };
           return { ...entry, sql: entry.sql.replace(/\s+/g, " ").trim() };
         });
-    return JSON.stringify(schema(db)) === JSON.stringify(schema(reference));
+    const actual = JSON.stringify(schema(db));
+    if (actual === JSON.stringify(schema(reference))) return true;
+    reference.exec(REFERENCE_REPLACEMENT_SQL);
+    if (actual === JSON.stringify(schema(reference))) return true;
+    reference.exec(REFERENCE_HISTORY_SQL);
+    return actual === JSON.stringify(schema(reference));
   } finally {
     reference.close();
   }
 }
 
 export const PROFILE_COOKIE = "flyer_profile";
+// Listing comparisons are canonical. Browser preferences and lists keep their profile.
 export class UserDataError extends Error {
   constructor(
     public status: number,
@@ -121,6 +165,8 @@ export function openUserDb(): Database.Database {
       )
         throw new Error("USER_DB points to an existing unrelated database.");
       db.exec(USER_SCHEMA_SQL);
+      db.exec(REFERENCE_REPLACEMENT_SQL);
+      db.exec(REFERENCE_HISTORY_SQL);
       db.pragma("user_version = 1");
       db.pragma("application_id = 1179408722");
     }).immediate();
@@ -154,18 +200,33 @@ export function knownProfile(
 }
 export function readUserData(db: Database.Database, id: string): UserSnapshot {
   return db
-    .transaction(() => ({
-      records: db
+    .transaction(() => {
+      const records = db
         .prepare(
           "SELECT key,value,version FROM user_records WHERE profile_id=? ORDER BY key",
         )
-        .all(id) as UserRecord[],
-      migrated: !!(
-        db.prepare("SELECT migrated FROM user_profiles WHERE id=?").get(id) as {
-          migrated: number;
-        }
-      ).migrated,
-    }))
+        .all(id) as UserRecord[];
+      const merged = new Map(records.map((row) => [row.key, row]));
+      for (const row of db
+        .prepare(
+          "SELECT key,value,version FROM user_records WHERE profile_id=?",
+        )
+        .all(SHARED_ITEM_PROFILE) as UserRecord[]) {
+        if (row.key.startsWith(CHOICE_PREFIX)) merged.set(row.key, row);
+      }
+      return {
+        records: [...merged.values()].sort((a, b) =>
+          a.key.localeCompare(b.key),
+        ),
+        migrated: !!(
+          db
+            .prepare("SELECT migrated FROM user_profiles WHERE id=?")
+            .get(id) as {
+            migrated: number;
+          }
+        ).migrated,
+      };
+    })
     .deferred();
 }
 function checkChanges(input: unknown): UserChange[] {
@@ -205,11 +266,68 @@ function checkQuota(db: Database.Database, id: string): void {
       "Your saved data exceeds the profile limit. Export it for recovery and reduce the import or saved list size.",
     );
 }
+
+function syncCustomSelections(
+  db: Database.Database,
+  previous: string | null,
+  next: string | null,
+) {
+  const before = new Map(
+    parseCustomReferences(previous).map((ref) => [ref.id, ref]),
+  );
+  const after = new Map(
+    parseCustomReferences(next).map((ref) => [ref.id, ref]),
+  );
+  const stable = (value: object) =>
+    JSON.stringify(
+      Object.entries(value).sort(([a], [b]) => a.localeCompare(b)),
+    );
+  const rows = db
+    .prepare(
+      "SELECT key,value FROM user_records WHERE profile_id=? AND value IS NOT NULL",
+    )
+    .all(SHARED_ITEM_PROFILE) as { key: string; value: string }[];
+  for (const row of rows) {
+    if (!row.key.startsWith(CHOICE_PREFIX)) continue;
+    const choice: PersonalChoice = JSON.parse(row.value);
+    const original = before.get(choice.productId);
+    if (
+      !original ||
+      !choice.customReference ||
+      stable(original) !== stable(choice.customReference)
+    )
+      continue;
+    const reference = after.get(choice.productId);
+    if (reference && stable(reference) === stable(original)) continue;
+    const updated = reference
+      ? {
+          ...choice,
+          customReference: reference,
+          benchmark: null,
+          generation: "",
+        }
+      : {
+          ...choice,
+          referenceMode: "manual",
+          source: "none",
+          productId: "",
+          customReference: undefined,
+          benchmark: null,
+          generation: "",
+        };
+    const value = JSON.stringify(updated);
+    validateUserValue(row.key, value);
+    db.prepare(
+      "UPDATE user_records SET value=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE profile_id=? AND key=?",
+    ).run(value, SHARED_ITEM_PROFILE, row.key);
+  }
+}
 export function writeUserData(
   db: Database.Database,
   id: string,
   input: unknown,
   migrate = false,
+  onChange?: (change: UserChange, previous: string | null) => void,
 ): UserSnapshot {
   const changes = checkChanges(input);
   return db
@@ -227,12 +345,24 @@ export function writeUserData(
             409,
             "This data changed in another tab. Export unsaved changes or load the saved version before editing again.",
           );
+        const target =
+          !migrate && change.key.startsWith(CHOICE_PREFIX)
+            ? SHARED_ITEM_PROFILE
+            : id;
+        if (target === SHARED_ITEM_PROFILE)
+          db.prepare(
+            "INSERT OR IGNORE INTO user_profiles(id,migrated) VALUES (?,1)",
+          ).run(target);
         db.prepare(
-          `INSERT INTO user_records(profile_id,key,value,version) VALUES (?,?,?,1)
+          `INSERT INTO user_records(profile_id,key,value,version) VALUES (?,?,?,?)
         ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,version=user_records.version+1,updated_at=CURRENT_TIMESTAMP`,
-        ).run(id, change.key, change.value);
+        ).run(target, change.key, change.value, (existing?.version ?? 0) + 1);
+        onChange?.(change, existing?.value ?? null);
+        if (!migrate && change.key === CUSTOM_REFERENCES_KEY)
+          syncCustomSelections(db, existing?.value ?? null, change.value);
       }
       checkQuota(db, id);
+      checkQuota(db, SHARED_ITEM_PROFILE);
       if (migrate)
         db.prepare("UPDATE user_profiles SET migrated=1 WHERE id=?").run(id);
       return readUserData(db, id);

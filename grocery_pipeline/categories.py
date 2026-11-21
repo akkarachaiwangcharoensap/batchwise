@@ -33,7 +33,7 @@ def update_category(flyer: Path, destination: Path, request: dict) -> dict:
         with lock(Path(str(flyer) + ".lock")):
             with readonly(flyer) as conn:
                 row = conn.execute(
-                    f"SELECT {KEY_SQL} AS key FROM items i JOIN flyers f ON f.id=i.flyer_id JOIN merchants m ON m.id=f.merchant_id WHERE i.id=?",
+                    f"SELECT {KEY_SQL} AS key, i.category AS source_category, i.content_hash FROM items i JOIN flyers f ON f.id=i.flyer_id JOIN merchants m ON m.id=f.merchant_id WHERE i.id=?",
                     (request["id"],),
                 ).fetchone()
             if not row or row["key"] != request["key"]:
@@ -67,7 +67,12 @@ def update_category(flyer: Path, destination: Path, request: dict) -> dict:
                 entries[entry["key"]] = entry
             key, category = request["key"], request["category"]
             existing = entries.get(key, {}).get("category")
-            if existing == category:
+            from grocery_pipeline.product_details import seed_superseded, analysis_field
+
+            superseded = seed_superseded(Config.env(), "category", entries.get(key), key, row["content_hash"])
+            applied_category = analysis_field(Config.env(), "category", key, row["content_hash"])
+            source_category = applied_category if applied_category is not None else row["source_category"]
+            if existing == category and not superseded:
                 return {"saved": True, "changed": False}
             if existing != request["expected"]:
                 raise CategoryConflict("Another user changed this category. Reload before saving.")
@@ -82,7 +87,11 @@ def update_category(flyer: Path, destination: Path, request: dict) -> dict:
             payload = {
                 "version": 1,
                 "entries": sorted(entries.values(), key=lambda e: e["key"]),
-                "history": [*data.get("history", []), {"key": key, "at": now(), "category": category}],
+                "history": [*data.get("history", []), {
+                    "key": key, "at": now(), "category": category,
+                    "before": existing if existing is not None and not superseded else source_category,
+                    "after": category if category is not None else source_category,
+                }],
             }
             if (
                 not isinstance(data.get("history", []), list)

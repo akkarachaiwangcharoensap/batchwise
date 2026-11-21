@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { openItemEditor } from "./item-editor";
 
 for (const [label, unit] of [
@@ -65,12 +65,12 @@ for (const [label, unit] of [
     ).toContainText(`Alternative ${label}`);
     await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
     await expect(page.getByText("Saved.", { exact: true })).toHaveCount(1);
-    await expect(page.locator(".price-context-card--flyer strong")).toHaveText(
-      "$2.00",
-    );
-    await expect(page.locator(".price-context-card--flyer")).not.toContainText(
-      "Unavailable",
-    );
+    await expect(
+      page.locator(".reference-quote > div:first-child dd:first-of-type"),
+    ).toHaveText("$2.00");
+    await expect(
+      page.locator(".reference-quote > div:first-child"),
+    ).not.toContainText("Unavailable");
     await expect(page.locator(".user-data-status")).toHaveCount(0);
     expect(errors).toEqual([]);
     expect(writes - before).toBe(1);

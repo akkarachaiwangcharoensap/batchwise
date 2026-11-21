@@ -5,8 +5,10 @@ import { categorySeedPath } from "./category-overrides";
 import { priceSeedPath } from "./price-overrides";
 import type { FlyerItem, ItemProvenance, ItemHistoryEvent } from "./types";
 import captureFailures from "../data/curated/capture-failures.json";
+import { withProductDetails } from "./product-details";
 
 const captureMessages = new Map(Object.entries(captureFailures));
+type Proposal = NonNullable<ItemProvenance["proposal"]>;
 
 const cache = new Map<
   string,
@@ -71,14 +73,78 @@ function manualHistory(
   return events;
 }
 
+function legacyEvidence(
+  root: string,
+  itemId: number,
+  sourceHash: string | null | undefined,
+  sourceKey: string,
+  extractedAt: string | undefined,
+): Proposal["evidence"] {
+  if (!sourceHash || !extractedAt || !Number.isSafeInteger(itemId)) return;
+  const folder = path.join(root, "enrichment", "item-runs", String(itemId));
+  const snapshot = read(path.join(folder, "latest.json"))?.snapshot;
+  if (typeof snapshot !== "string" || !/^[a-f0-9]{64}$/.test(snapshot)) return;
+  const base = path.join(folder, snapshot);
+  try {
+    const items = path.join(base, "items");
+    const names = fs
+      .readdirSync(/*turbopackIgnore: true*/ items)
+      .filter((name) => /^[a-f0-9]{64}\.json$/.test(name));
+    if (names.length !== 1) return;
+    const report = read(path.join(items, names[0]));
+    const evidence = report?.evidence as
+      { capture_run?: string; source_fingerprint?: string } | undefined;
+    if (
+      report?.item_id !== itemId ||
+      report.extracted_at !== extractedAt ||
+      typeof evidence?.capture_run !== "string" ||
+      !/^[a-f0-9-]{36}$/.test(evidence.capture_run) ||
+      !evidence.source_fingerprint
+    )
+      return;
+    const manifest = read(
+      path.join(base, "captures", evidence.capture_run, "manifest.json"),
+    );
+    if (!Array.isArray(manifest?.items)) return;
+    const [flyer, offer, , title] = JSON.parse(sourceKey);
+    const captured = manifest.items.find(
+      (row) =>
+        row?.item_id === itemId &&
+        row.content_hash === sourceHash &&
+        row.fingerprint === evidence.source_fingerprint &&
+        row.evidence?.source === "flipp_item_popup" &&
+        String(row.evidence.source_item_id) === String(offer) &&
+        String(row.evidence.source_flyer_id) === String(flyer) &&
+        row.evidence.title === title,
+    )?.evidence;
+    if (!captured) return;
+    const ocr = report.ocr as { text?: string } | undefined;
+    return {
+      verified_title: captured.title.slice(0, 300),
+      verified_description:
+        typeof captured.description === "string"
+          ? captured.description.slice(0, 600)
+          : null,
+      verified_price:
+        typeof captured.price === "string" || typeof captured.price === "number"
+          ? String(captured.price).slice(0, 32)
+          : null,
+      ocr_excerpt: typeof ocr?.text === "string" ? ocr.text.slice(0, 1200) : "",
+      model_fields: report.model_fields as Record<string, unknown> | undefined,
+      conditions_complete: captured.conditions_complete === true,
+    };
+  } catch {
+    return;
+  }
+}
+
 /** Add source-scoped metadata without changing prices, categories or matches. */
 export function withItemProvenance<T extends FlyerItem>(
   row: T,
   detailed = false,
 ): T {
-  const { extraction_source_hash: sourceHash, ...item } = row as T & {
-    extraction_source_hash?: string | null;
-  };
+  const corrected = withProductDetails(row, detailed);
+  const { extraction_source_hash: sourceHash, ...item } = corrected;
   const manual: ("price" | "category")[] = [];
   if (item.price_basis === "manual") manual.push("price");
   if (item.category_basis === "manual") manual.push("category");
@@ -112,9 +178,15 @@ export function withItemProvenance<T extends FlyerItem>(
             code?: string;
             phase?: string;
             extracted_at?: string;
+            analysis_snapshot?: string;
             fields?: Record<string, unknown>;
             field_origins?: Record<string, string>;
             issues?: string[];
+            application?: NonNullable<
+              ItemProvenance["proposal"]
+            >["application"];
+            detail_evidence?: Proposal["evidence"];
+            reference_classification?: Proposal["reference"];
           }
         | undefined;
       const outcome = String(audit.outcome);
@@ -128,6 +200,9 @@ export function withItemProvenance<T extends FlyerItem>(
         item.category === "produce" &&
         result?.fields?.category === "produce" &&
         !!item.name.trim() &&
+        !item.product_correction?.manual_fields.some((field) =>
+          ["name", "brand", "description"].includes(field),
+        ) &&
         Array.isArray(result.issues) &&
         !result.issues.some(
           (issue) => typeof issue !== "string" || /category/i.test(issue),
@@ -168,6 +243,9 @@ export function withItemProvenance<T extends FlyerItem>(
         stage: String(audit.stage),
         updated_at: String(audit.updated_at),
         extracted_at: result?.extracted_at,
+        ...(detailed && result?.analysis_snapshot
+          ? { analysis_snapshot: result.analysis_snapshot }
+          : {}),
         issues_count: result?.issues?.length ?? 0,
         ...(referenceEligible ? { reference_eligible: true } : {}),
       };
@@ -199,7 +277,16 @@ export function withItemProvenance<T extends FlyerItem>(
                 ? String(event.message)
                 : undefined,
         }));
-        if (result?.fields)
+        if (result?.fields) {
+          const evidence =
+            result.detail_evidence ??
+            legacyEvidence(
+              root,
+              item.item_id,
+              sourceHash,
+              item.category_key,
+              result.extracted_at,
+            );
           provenance.proposal = {
             ...(result.field_origins
               ? { field_origins: result.field_origins }
@@ -207,7 +294,13 @@ export function withItemProvenance<T extends FlyerItem>(
             fields: result.fields,
             issues: result.issues ?? [],
             extracted_at: result.extracted_at,
+            ...(result.application ? { application: result.application } : {}),
+            ...(evidence ? { evidence } : {}),
+            ...(result.reference_classification
+              ? { reference: result.reference_classification }
+              : {}),
           };
+        }
       }
     }
   }

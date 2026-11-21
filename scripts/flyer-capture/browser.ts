@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Browser, Page } from "@playwright/test";
 import offerPolicy from "../../data/curated/extraction-policy.json";
+import { analysisIneligibility } from "../../lib/analysis-eligibility";
 
 export const ADAPTER = "capture-4";
 export const VIEWPORT = { width: 1440, height: 1200 };
@@ -31,6 +32,8 @@ export interface CaptureItem {
   name: string;
   merchant: string;
   price: number | null;
+  allow_price_change?: boolean;
+  analysis_offer?: Parameters<typeof analysisIneligibility>[0];
   item_url: string | null;
   source_dates: { valid_from: string; valid_to: string };
 }
@@ -177,7 +180,8 @@ export function verifyDetails(item: CaptureItem, details: SourceDetails): void {
     (details.currentPrice === null ||
       details.currentPrice === "" ||
       !Number.isFinite(Number(details.currentPrice)) ||
-      Math.abs(Number(details.currentPrice) - item.price) > 0.00001)
+      (!item.allow_price_change &&
+        Math.abs(Number(details.currentPrice) - item.price) > 0.00001))
   )
     throw new CaptureError(
       "source_changed",
@@ -490,6 +494,15 @@ export async function captureOffer(
   progress: (stage: string) => void,
 ) {
   const started = performance.now();
+  const ineligible =
+    item.analysis_offer && analysisIneligibility(item.analysis_offer);
+  if (ineligible)
+    return {
+      status: "failed",
+      code: "analysis_ineligible",
+      message: ineligible,
+      duration_ms: 0,
+    };
   const context = await browser.newContext({
     viewport: VIEWPORT,
     deviceScaleFactor: 2,
@@ -542,6 +555,11 @@ export async function captureOffer(
     await page.routeWebSocket("**/*", (socket) => socket.close());
     const result = await Promise.race([
       (async () => {
+        if (item.analysis_offer && analysisIneligibility(item.analysis_offer))
+          throw new CaptureError(
+            "analysis_ineligible",
+            "This offer is no longer eligible for analysis.",
+          );
         progress("opening");
         const response = await page.goto(sourceUrl(item), {
           waitUntil: "domcontentloaded",

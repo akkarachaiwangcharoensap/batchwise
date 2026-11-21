@@ -1,11 +1,23 @@
-import { referencePreviews } from "./reference-preview";
+import { appliedReferences, referencePreviews } from "./reference-preview";
 import { withItemProvenance } from "./item-provenance";
+import { PRICE_KEY_SQL, MANUAL_PRICE_SQL } from "./price-overrides";
 import {
-  PRICE_KEY_SQL,
-  MANUAL_PRICE_SQL,
-  EFFECTIVE_PRICE_SQL,
-  EFFECTIVE_UNIT_PRICE_SQL,
-} from "./price-overrides";
+  PRODUCT_NAME_SQL,
+  PRODUCT_BRAND_SQL,
+  PRODUCT_DESCRIPTION_SQL,
+  PRODUCT_PRICE_SQL,
+  PRODUCT_PRICE_BASIS_SQL,
+  PRODUCT_DISPLAY_SQL,
+  PRODUCT_UNIT_PRICE_SQL,
+  PRODUCT_UNIT_SQL,
+  PRODUCT_BASIS_SQL,
+  PRODUCT_POST_SQL,
+  PRODUCT_PATCH_SQL,
+  PRODUCT_CHOICE_SQL,
+  PRODUCT_CATEGORY_SQL,
+  PRODUCT_CATEGORY_BASIS_SQL,
+  PRODUCT_IDENTITY_SQL,
+} from "./product-details";
 import {
   comparisonSql,
   decodeBenchmark,
@@ -112,19 +124,35 @@ export function parseFilters(sp: URLSearchParams): Filters {
 // "Current" = the flyer (or the item) is valid right now. Timestamps are stored in UTC.
 // These queries read the base tables directly so they don't depend on the ingest views.
 const COLS = `i.id AS item_id, m.name AS merchant, f.id AS flyer_id, f.name AS flyer_name, f.flyer_url,
-  i.name, i.brand, i.description, ${EFFECTIVE_PRICE_SQL} AS price, i.price AS source_price, ${PRICE_KEY_SQL} AS price_key, CASE WHEN ${MANUAL_PRICE_SQL} IS NULL THEN 'source' ELSE 'manual' END AS price_basis, i.original_price, i.pre_price_text, i.post_price_text,
-  i.sale_story, CASE WHEN ${MANUAL_PRICE_SQL} IS NULL THEN i.price_display ELSE NULL END AS price_display, i.price_display AS source_price_display, i.source_category,
-  COALESCE(${MANUAL_CATEGORY_SQL},i.category) AS category,
-  CASE WHEN ${MANUAL_CATEGORY_SQL} IS NOT NULL THEN 'manual' ELSE i.category_basis END AS category_basis,
-  i.category_rule, i.category_confidence, i.category_note, i.content_hash AS extraction_source_hash,
-  i.category AS suggested_category, ${CATEGORY_KEY_SQL} AS category_key, i.storage, i.storage_basis, ${EFFECTIVE_UNIT_PRICE_SQL} AS calc_unit_price, i.calc_unit,
-  i.calc_basis, i.image_url, i.cutout_image_url, i.item_url, i.link_source,
+  ${PRODUCT_NAME_SQL} AS name, ${PRODUCT_BRAND_SQL} AS brand, ${PRODUCT_DESCRIPTION_SQL} AS description, ${PRODUCT_PRICE_SQL} AS price, i.price AS source_price, ${PRICE_KEY_SQL} AS price_key, ${PRODUCT_PRICE_BASIS_SQL} AS price_basis, i.original_price, i.pre_price_text, ${PRODUCT_POST_SQL} AS post_price_text,
+  i.sale_story, ${PRODUCT_DISPLAY_SQL} AS price_display, i.price_display AS source_price_display, i.source_category,
+  ${MANUAL_PRICE_SQL} AS price_override, ${MANUAL_CATEGORY_SQL} AS category_override,
+  ${PRODUCT_CATEGORY_SQL} AS category,
+  ${PRODUCT_CATEGORY_BASIS_SQL} AS category_basis,
+  CASE WHEN ${PRODUCT_IDENTITY_SQL} IS NOT NULL THEN 'electronic product identity' ELSE i.category_rule END AS category_rule,
+  CASE WHEN ${PRODUCT_IDENTITY_SQL} IS NOT NULL THEN 'high' ELSE i.category_confidence END AS category_confidence,
+  CASE WHEN ${PRODUCT_IDENTITY_SQL} IS NOT NULL THEN 'The product name identifies an electronic device or accessory.' ELSE i.category_note END AS category_note, i.content_hash AS extraction_source_hash,
+  COALESCE(${PRODUCT_IDENTITY_SQL},i.category) AS suggested_category, ${CATEGORY_KEY_SQL} AS category_key,
+  CASE WHEN ${PRODUCT_IDENTITY_SQL} IS NOT NULL THEN 'unknown' ELSE i.storage END AS storage,
+  CASE WHEN ${PRODUCT_IDENTITY_SQL} IS NOT NULL THEN 'none' ELSE i.storage_basis END AS storage_basis,
+  ${PRODUCT_UNIT_PRICE_SQL} AS calc_unit_price, ${PRODUCT_UNIT_SQL} AS calc_unit,
+  ${PRODUCT_BASIS_SQL} AS calc_basis, i.image_url, i.cutout_image_url, i.item_url, i.link_source,
+  ${PRODUCT_PATCH_SQL} AS product_patch, ${PRODUCT_CHOICE_SQL} AS product_choice_inputs,
+  f.valid_from AS flyer_valid_from, f.valid_to AS flyer_valid_to,
   COALESCE(i.valid_from, f.valid_from) AS valid_from, COALESCE(i.valid_to, f.valid_to) AS valid_to,
   CASE WHEN COALESCE(i.valid_to,f.valid_to) < datetime('now') THEN 'ended'
     WHEN COALESCE(i.valid_from,f.valid_from) > datetime('now') THEN 'upcoming'
     WHEN COALESCE(i.valid_from,f.valid_from) IS NULL AND COALESCE(i.valid_to,f.valid_to) IS NULL THEN 'unknown'
     ELSE 'active' END AS offer_status`;
 const FROM = `FROM items i JOIN flyers f ON f.id = i.flyer_id JOIN merchants m ON m.id = f.merchant_id`;
+export function productEditIdentity(id: number) {
+  return getDb()
+    .prepare(
+      `SELECT ${CATEGORY_KEY_SQL} AS key, ${PRICE_KEY_SQL} AS price_key, i.content_hash AS source_hash ${FROM} WHERE i.id=?`,
+    )
+    .get(id) as
+    { key: string; price_key: string; source_hash: string | null } | undefined;
+}
 const IS_CURRENT = `(COALESCE(i.valid_from, f.valid_from) IS NULL OR COALESCE(i.valid_from, f.valid_from) <= datetime('now'))
   AND (COALESCE(i.valid_to, f.valid_to) IS NULL OR COALESCE(i.valid_to, f.valid_to) >= datetime('now'))`;
 function currentCte(
@@ -418,9 +446,16 @@ export function getItem(
     .get(id) as
     (Omit<ItemDetail, "is_current"> & { is_current: number }) | undefined;
   if (!row) return null;
-  return withItemProvenance(
-    decodeBenchmark(withIsoDates({ ...row, is_current: row.is_current === 1 })),
-    true,
+  return appliedReferences(
+    postal,
+    referenceProvince,
+  )(
+    withItemProvenance(
+      decodeBenchmark(
+        withIsoDates({ ...row, is_current: row.is_current === 1 }),
+      ),
+      true,
+    ),
   );
 }
 
@@ -514,7 +549,7 @@ export function plannerOffers(
         }
         for (const t of tokens.slice(0, 12)) {
           clauses.push(
-            "(COALESCE(i.name,'')||' '||COALESCE(i.brand,'')) LIKE ? ESCAPE '\\'",
+            `(COALESCE(${PRODUCT_NAME_SQL},'')||' '||COALESCE(${PRODUCT_BRAND_SQL},'')) LIKE ? ESCAPE '\\'`,
           );
           args.push(`%${t.replace(/[\\%_]/g, "\\$&")}%`);
         }
@@ -531,7 +566,7 @@ export function plannerOffers(
       }
       const rows = db
         .prepare(
-          `WITH ${VISIBLE_OFFERS_CTES} SELECT ${COLS} ${FROM} WHERE ${clauses.join(" AND ")} ORDER BY ${EFFECTIVE_UNIT_PRICE_SQL} IS NULL,${EFFECTIVE_UNIT_PRICE_SQL},${EFFECTIVE_PRICE_SQL},i.id LIMIT 501`,
+          `WITH ${VISIBLE_OFFERS_CTES} SELECT ${COLS} ${FROM} WHERE ${clauses.join(" AND ")} ORDER BY calc_unit_price IS NULL,calc_unit_price,price,i.id LIMIT 501`,
         )
         .all(...args);
       results[r.key] = {

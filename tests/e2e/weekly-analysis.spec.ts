@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import type { Job } from "../../lib/types";
 import { currentFlyerWeek } from "../../lib/flyer-history";
 
@@ -67,7 +67,7 @@ test("weekly action shows live counts, logs, pause/resume and downloads", async 
     name: "Analyze weekly flyer offers",
   });
   await expect(panel).toContainText(
-    "Only items categorized as Produce are analyzed.",
+    "Read active grocery offers, verify product details and check references.",
   );
   await panel
     .getByRole("button", { name: "Start analysis", exact: true })
@@ -198,7 +198,9 @@ test("cancel keeps the named offer visible, confirms stopping and offers resume 
     panel.getByRole("link", { name: "Fresh gala apples 1 kg", exact: false }),
   ).toBeVisible();
   await expect(panel).toContainText("Fixture Grocery");
-  await expect(panel).toContainText("can be inaccurate or wrong");
+  await expect(
+    panel.getByRole("button", { name: "About weekly analysis", exact: true }),
+  ).toBeVisible();
   await page.screenshot({
     path: "test-results/weekly-analysis-waiting-390.png",
     fullPage: true,
@@ -230,19 +232,19 @@ test("cancel keeps the named offer visible, confirms stopping and offers resume 
   ).toHaveCount(0);
   await expect(panel).toContainText("12 / 121 processed");
   await panel
-    .getByText("Scope, timing & saved results", { exact: true })
+    .getByRole("button", { name: "About weekly analysis", exact: true })
     .click();
-  await expect(panel).toContainText(
-    "Analysis continues until all eligible offers are processed or you click Cancel analysis",
+  await expect(panel.getByRole("note")).toContainText(
+    "Cancel keeps completed work",
   );
   await expect(panel).not.toContainText("15 minutes");
-  await expect(panel).toContainText("No GPU is required");
-  await expect(panel).toContainText("Resume retries failed offers");
+  await expect(panel).toContainText("Runs locally on CPU");
+  await expect(panel).toContainText("retries unfinished or failed offers");
   await expect(panel).toContainText(
-    "Non-produce and unclassified items are excluded before capture or OCR",
+    "Meat and poultry, Seafood, Dairy and eggs, Canned and jarred",
   );
   await expect(panel).toContainText(
-    "Older all-category runs require Restart analysis",
+    "Weekly runs preserve manual edits and references.",
   );
   expect(cancels).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(

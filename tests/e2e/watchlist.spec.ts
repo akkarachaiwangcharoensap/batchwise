@@ -1,6 +1,6 @@
 import { savedPlan, editSavedPlan } from "./personal-data";
 import { openItemEditor } from "./item-editor";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 for (const width of [390, 1280]) {
   test(`watchlist groups, checklist, persistence and recovery at ${width}px`, async ({
     page,
@@ -99,7 +99,7 @@ test("location save launches one refresh with postal code and retains filters", 
     page.getByText("Location saved: K1A0B1. Your watchlist stays saved."),
   ).toBeVisible();
   expect(calls).toBe(1);
-  await page.getByRole("link", { name: "Browse", exact: true }).click();
+  await page.getByRole("link", { name: "Browse", exact: true }).first().click();
   await expect(page).toHaveURL(/postal=K1A0B1/);
   await expect(page).toHaveURL(/sort=price/);
 });
@@ -159,7 +159,7 @@ test("Browse saves directly into a chosen group and confirms the destination", a
   await page.getByText("New group", { exact: true }).click();
   await page.getByLabel("New group name").fill("Stock up");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("link", { name: "Browse", exact: true }).click();
+  await page.getByRole("link", { name: "Browse", exact: true }).first().click();
   const tile = page.locator(".tile").first();
   await tile
     .getByRole("combobox", { name: /^Save .* to group$/ })

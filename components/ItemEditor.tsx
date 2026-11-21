@@ -14,7 +14,22 @@ const TABS = [
   { id: "category", label: "Category" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
+const EDIT_HASHES = {
+  price: "#edit-item",
+  reference: "#edit-reference",
+} as const;
+
+export function itemEditorTab(hash: string) {
+  if (hash === EDIT_HASHES.price) return "price";
+  if (hash === EDIT_HASHES.reference) return "reference";
+}
+
 const EditorTab = createContext<Tab>("price");
+const EditorOpen = createContext(true);
+
+export function useItemEditorOpen() {
+  return useContext(EditorOpen);
+}
 
 export function ItemEditLink({
   children = "Edit item",
@@ -23,37 +38,37 @@ export function ItemEditLink({
 }: {
   children?: React.ReactNode;
   className?: string;
-  tab?: Tab;
+  tab?: keyof typeof EDIT_HASHES;
 }) {
   const triggerId = useId();
+  const hash = EDIT_HASHES[tab ?? "price"];
   return (
     <a
       id={triggerId}
       className={className}
-      href="#edit-item"
+      href={hash}
       aria-controls="edit-item"
       onClick={(event) => {
-        event.preventDefault();
-        history.replaceState(
-          history.state,
-          "",
-          location.pathname + location.search + "#edit-item",
-        );
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
         const editor = document.getElementById("edit-item");
-        if (editor instanceof HTMLDetailsElement) {
-          editor.dataset.triggerId = triggerId;
-          editor.open = true;
-        }
-        editor?.scrollIntoView({ block: "start" });
-        requestAnimationFrame(() => {
-          const target = tab
-            ? document.getElementById(`item-editor-tab-${tab}`)
-            : editor?.querySelector<HTMLButtonElement>(
-                '[role="tab"][aria-selected="true"]',
-              );
-          if (tab) target?.click();
-          target?.focus({ preventScroll: true });
-        });
+        if (!(editor instanceof HTMLDetailsElement)) return;
+        event.preventDefault();
+        editor.dataset.triggerId = triggerId;
+        const oldURL = location.href;
+        history.replaceState(null, "", hash);
+        window.dispatchEvent(
+          new HashChangeEvent("hashchange", {
+            oldURL,
+            newURL: location.href,
+          }),
+        );
       }}
     >
       {children}
@@ -75,7 +90,6 @@ export function ItemEditorPanel({
       role="tabpanel"
       aria-labelledby={`item-editor-tab-${tab}`}
       hidden={active !== tab}
-      tabIndex={0}
     >
       {children}
     </div>
@@ -89,39 +103,65 @@ export default function ItemEditor({
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const [tab, setTab] = useState<Tab>("price");
+  const [open, setOpen] = useState(false);
   useEffect(() => {
+    let frame = 0;
     const reveal = () => {
-      if (
-        ["#edit-item", "#edit-reference"].includes(location.hash) &&
-        ref.current
-      ) {
-        ref.current.open = true;
-        if (location.hash === "#edit-reference") setTab("reference");
-      }
+      cancelAnimationFrame(frame);
+      const editor = ref.current;
+      if (!editor) return;
+      const selected = itemEditorTab(location.hash);
+      editor.open = !!selected;
+      if (!selected) return;
+      setTab(selected);
+      // The outer tab can be hidden until it has handled the same URL change.
+      frame = requestAnimationFrame(() => {
+        editor.scrollIntoView({
+          block: "start",
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+            ? "instant"
+            : "smooth",
+        });
+        document.getElementById(`item-editor-tab-${selected}`)?.focus({
+          preventScroll: true,
+        });
+      });
     };
     reveal();
     window.addEventListener("hashchange", reveal);
-    return () => window.removeEventListener("hashchange", reveal);
+    window.addEventListener("popstate", reveal);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", reveal);
+      window.removeEventListener("popstate", reveal);
+    };
   }, []);
   function close() {
+    const hash = location.hash;
     if (ref.current) ref.current.open = false;
-    if (["#edit-item", "#edit-reference"].includes(location.hash))
-      history.replaceState(
-        history.state,
-        "",
-        location.pathname + location.search,
-      );
+    if (itemEditorTab(hash))
+      history.replaceState(null, "", location.pathname + location.search);
     const trigger = ref.current?.dataset.triggerId;
-    const target = trigger
-      ? document.getElementById(trigger)
-      : document.querySelector<HTMLElement>('a[href="#edit-item"]');
-    target?.focus();
+    const target =
+      (trigger && document.getElementById(trigger)) ||
+      (itemEditorTab(hash) &&
+        document.querySelector<HTMLElement>(`a[href="${hash}"]`)) ||
+      document.querySelector<HTMLElement>('a[href="#edit-item"]');
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({
+      block: "nearest",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
   }
   return (
     <details
       id="edit-item"
       ref={ref}
       className="item-editor"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
           event.preventDefault();
@@ -133,7 +173,6 @@ export default function ItemEditor({
       <div className="item-editor__header">
         <div>
           <h2>Edit item</h2>
-          <p>Correct the flyer details or adjust your comparison.</p>
         </div>
         <button
           type="button"
@@ -179,7 +218,9 @@ export default function ItemEditor({
         ))}
       </div>
       <EditorTab.Provider value={tab}>
-        <div className="item-editor__fields">{children}</div>
+        <EditorOpen.Provider value={open}>
+          <div className="item-editor__fields">{children}</div>
+        </EditorOpen.Provider>
       </EditorTab.Provider>
     </details>
   );

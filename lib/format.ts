@@ -52,7 +52,7 @@ export function unitPriceText(item: FlyerItem): string | null {
   return displayedPrice(item.calc_unit_price, basis);
 }
 
-/** How we describe freshness. Anything we only guessed says so in words. */
+/** Freshness certainty remains available separately from the compact label. */
 export function storageLabel(item: FlyerItem): {
   text: string;
   certain: boolean;
@@ -65,7 +65,7 @@ export function storageLabel(item: FlyerItem): {
         : { text: "Frozen", certain: true };
     case "fresh":
       return basis === "assumed"
-        ? { text: "Fresh (assumed)", certain: false }
+        ? { text: "Fresh", certain: false }
         : { text: "Fresh", certain: true };
     case "shelf_stable":
       return { text: "Shelf-stable", certain: false };

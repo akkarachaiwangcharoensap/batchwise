@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
@@ -97,24 +97,30 @@ for (const width of [390, 1280])
           .evaluate((node) => getComputedStyle(node).backgroundColor),
       ).not.toBe(manualColor);
       await tile.locator("a.tile__link").click();
+      await page.getByRole("tab", { name: "AI analysis" }).click();
       const history = page.getByRole("region", {
         name: "AI results & activity",
       });
-      await expect(history).toContainText("can make mistakes");
+      await expect(history).toContainText("Review uncertain details");
       await expect(history).toContainText(
         "AI suggestions are ready. Check the notes below.",
       );
-      await history.getByText("Activity (4)", { exact: true }).click();
+      await history.getByText("Activity (3)", { exact: true }).click();
       const events = history.getByRole("list", {
         name: "Item activity",
       });
       await expect(events).toContainText("AI analysis");
-      await expect(events).toContainText("Manual category saved: bakery");
-      await expect(events.locator(`time[datetime="${at}"]`)).toHaveCount(4);
+      await expect(events).not.toContainText("Manual category saved: bakery");
+      await expect(events.locator(`time[datetime="${at}"]`)).toHaveCount(3);
+      await page.getByRole("tab", { name: "Change history" }).click();
+      await expect(
+        page.getByRole("region", { name: "Product changes" }),
+      ).toContainText("Bakery");
+      await page.getByRole("tab", { name: "AI analysis" }).click();
       await history.getByText("Suggested details", { exact: true }).click();
       await expect(history).toContainText("$999");
       await expect(history).toContainText("Price disagrees with source.");
-      await expect(history).toContainText("Not applied automatically");
+      await expect(history).toContainText("1 detail needs review.");
       await history
         .getByRole("button", { name: "Clear activity", exact: true })
         .click();
@@ -138,7 +144,7 @@ for (const width of [390, 1280])
         fullPage: true,
       });
       await page
-        .getByRole("link", { name: "Back", exact: false })
+        .getByRole("link", { name: "Browse", exact: false })
         .first()
         .click();
       await expect(page).toHaveURL(new RegExp("q="));

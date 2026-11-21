@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import Database from "better-sqlite3";
 
 const now = new Date();
@@ -86,7 +86,10 @@ for (const width of [390, 1280]) {
     await expect(page.locator(".detail__info .notice")).toContainText(
       "no longer valid",
     );
-    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Browse", exact: true })
+      .first()
+      .click();
     await expect(page.locator(".tile")).toHaveCount(66);
     await expect(page).toHaveURL(/period=past/);
     await page.getByText("Other date options", { exact: true }).click();
@@ -239,7 +242,10 @@ for (const width of [390, 1280]) {
     await expect(page.locator(".detail__info .notice")).toContainText(
       "no longer valid",
     );
-    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Browse", exact: true })
+      .first()
+      .click();
     await expect(page).toHaveURL(before);
     await expect(page.locator(".count")).toContainText(`${last.items} items`);
     await page.screenshot({

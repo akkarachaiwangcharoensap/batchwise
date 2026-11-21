@@ -1,6 +1,7 @@
 "use client";
 import DisclosureTitle from "@/components/DisclosureTitle";
 import Link from "next/link";
+import InfoTip from "./InfoTip";
 
 import { useSyncExternalStore } from "react";
 import {
@@ -43,6 +44,7 @@ import ProvinceSelect from "./ProvinceSelect";
 import ReferenceTrend from "./ReferenceTrend";
 import ItemEditor, { ItemEditLink, ItemEditorPanel } from "./ItemEditor";
 import PriceEditor from "./PriceEditor";
+import ProductEditor, { type ProductWriteMode } from "./ProductEditor";
 import CategoryEditor from "./CategoryEditor";
 import ReferenceSelection from "./ReferenceSelection";
 import { useCustomReferences } from "./CustomReferences";
@@ -67,10 +69,12 @@ export default function BenchmarkLookup({
   item,
   postal,
   referenceProvince = "",
+  writeMode,
 }: {
   item: ItemDetail;
   postal: string;
   referenceProvince?: string;
+  writeMode: ProductWriteMode;
 }) {
   const key = choiceKey(item);
   const saveStatus = useSyncExternalStore(
@@ -94,14 +98,20 @@ export default function BenchmarkLookup({
     storedQuantityProblem(item) ? "rate" : "stored";
   const [pricingMode, setPricingMode] = useState<PricingMode>(defaultMode);
   const [massUnit, setMassUnit] = useState<"series" | "kg" | "lb">("series");
-  const [sourceLookup, setLookup] = useState<Lookup | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [sourceLookup, setLookup] = useState<{
+    key: string;
+    value: Lookup;
+  } | null>(null);
   const { references: customReferences } = useCustomReferences();
   const automaticMatch = analyzedCustomMatch(item, customReferences);
   const automaticCustom = automaticMatch?.reference;
   const defaultProduct =
     automaticCustom?.id ?? item.benchmark?.product_id ?? "";
   const customMode = product.startsWith(CUSTOM_PREFIX);
-  const customReference = customReferences.find((r) => r.id === product);
+  const customReference =
+    customReferences.find((r) => r.id === product) ??
+    loadChoice(key)?.customReference;
   const localLookup = useMemo(
     () => ({
       ...customLookup(customReference),
@@ -118,7 +128,12 @@ export default function BenchmarkLookup({
     }),
     [customReference, item],
   );
-  const lookup = customMode ? localLookup : sourceLookup;
+  const lookupKey = JSON.stringify([item.item_id, product, postal, area]);
+  const lookup = customMode
+    ? localLookup
+    : sourceLookup?.key === lookupKey
+      ? sourceLookup.value
+      : null;
   const [catalog, setCatalog] = useState<BenchmarkProduct[]>([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -131,7 +146,7 @@ export default function BenchmarkLookup({
   );
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
-  const [searchOpen, setSearchOpen] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [pickerSource, setPickerSource] = useState<"statscan" | "custom">(
     "statscan",
   );
@@ -144,16 +159,29 @@ export default function BenchmarkLookup({
   const [active, setActive] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingSave = useRef(false);
+  const manualEdit = useRef(false);
+  const editScope = item.product_correction?.identity
+    ? { itemId: item.item_id, identity: item.product_correction.identity }
+    : undefined;
   const localWrite = useRef<{ key: string; raw: string | null } | null>(null);
-  function persistChoice(value: PersonalChoice) {
+  function persistChoice(value: PersonalChoice, audit = manualEdit.current) {
+    value = {
+      ...value,
+      offerRevision: item.offer_revision,
+      ...(customMode && value.productId === customReference?.id
+        ? { customReference }
+        : {}),
+    };
     const previous = localWrite.current;
     localWrite.current = { key, raw: JSON.stringify(value) };
-    const saved = saveChoice(key, value);
+    const saved = saveChoice(key, value, audit ? editScope : undefined);
+    if (saved) manualEdit.current = false;
     if (!saved) localWrite.current = previous;
     return saved;
   }
   const priceEdited = useRef(false);
   function edited(price = true) {
+    manualEdit.current = true;
     if (!price) setAutomaticSelection(false);
     pendingSave.current = true;
     priceEdited.current = price;
@@ -168,6 +196,7 @@ export default function BenchmarkLookup({
     )
       return;
     localWrite.current = null;
+    manualEdit.current = false;
     const saved = loadChoice(key);
     if (saved && saved.referenceMode !== "automatic") {
       setAutomaticSelection(false);
@@ -185,7 +214,10 @@ export default function BenchmarkLookup({
       setPricingMode(choicePricingMode(saved));
       // A null calculated price is a completed, not-comparable decision.
       // Only a missing comparison cache (e.g. after a price edit) needs rebuilding.
-      pendingSave.current = !!saved.productId && saved.benchmark === null;
+      pendingSave.current =
+        !!saved.productId &&
+        (saved.benchmark === null ||
+          saved.offerRevision !== item.offer_revision);
     } else {
       setAutomaticSelection(true);
       setAssumed(saved?.assumed ?? false);
@@ -204,7 +236,9 @@ export default function BenchmarkLookup({
       pendingSave.current =
         !!saved &&
         !!defaultProduct &&
-        (saved.productId !== defaultProduct || saved.benchmark === null);
+        (saved.productId !== defaultProduct ||
+          saved.benchmark === null ||
+          saved.offerRevision !== item.offer_revision);
     }
     if (!referenceProvince) {
       try {
@@ -214,7 +248,7 @@ export default function BenchmarkLookup({
       }
     }
     setRestored(true);
-  }, [key, savedChoice, defaultProduct]);
+  }, [key, savedChoice, defaultProduct, item.offer_revision]);
   useEffect(() => {
     if (referenceProvince) setArea(referenceArea(referenceProvince));
   }, [referenceProvince]);
@@ -229,12 +263,10 @@ export default function BenchmarkLookup({
     if (customMode) {
       setLoading(false);
       setError("");
-      setLookup(null);
       return () => ac.abort();
     }
     setLoading(true);
     setError("");
-    setLookup(null);
     const qs = new URLSearchParams({ product: product || "none" });
     if (postal) qs.set("postal", postal);
     if (area) qs.set("province", area);
@@ -249,7 +281,7 @@ export default function BenchmarkLookup({
       })
       .then((body) => {
         if (ac.signal.aborted) return;
-        setLookup(body);
+        setLookup({ key: lookupKey, value: body });
         setCatalog(body.products);
       })
       .catch((e) => {
@@ -259,10 +291,17 @@ export default function BenchmarkLookup({
         if (!ac.signal.aborted) setLoading(false);
       });
     return () => ac.abort();
-  }, [restored, key, item.item_id, product, postal, area, revision]);
-  useEffect(() => {
-    if (searchOpen) searchRef.current?.focus();
-  }, [searchOpen]);
+  }, [
+    restored,
+    key,
+    item.item_id,
+    item.offer_revision,
+    product,
+    postal,
+    area,
+    revision,
+    lookupKey,
+  ]);
   useEffect(() => {
     if (!customMode || pickerSource !== "statscan") return;
     const ac = new AbortController();
@@ -341,17 +380,17 @@ export default function BenchmarkLookup({
     difference != null && observation
       ? (difference / observation.canonical_price) * 100
       : null;
-  const enteredBasis = effectiveQuantity
-    ? `$${item.price?.toFixed(2)} for ${effectiveQuantity} ${effectiveUnit}`
-    : null;
   const statedPrice =
     item.price == null ? "the listed price" : `$${item.price.toFixed(2)}`;
   function changeArea(value: string) {
     setArea(value);
     pendingSave.current = !!loadChoice(key);
     try {
-      if (value) writeUserValue(PROVINCE_PREF, value);
-      else writeUserValue(PROVINCE_PREF, null);
+      writeUserValue(
+        PROVINCE_PREF,
+        value || null,
+        editScope ? { ...editScope, previousArea: area } : undefined,
+      );
     } catch {
       /* Browser storage may be unavailable. */
     }
@@ -366,29 +405,36 @@ export default function BenchmarkLookup({
     pendingSave.current = false;
     priceEdited.current = false;
     if (
-      persistChoice({
-        referenceMode: "manual",
-        source: "none",
-        productId: "",
-        kind: "approximate",
-        quantity,
-        quantityUnit,
-        generation: "",
-        benchmark: null,
-        pricingMode,
-        assumed,
-      })
+      persistChoice(
+        {
+          referenceMode: "manual",
+          source: "none",
+          productId: "",
+          kind: "approximate",
+          quantity,
+          quantityUnit,
+          generation: "",
+          benchmark: null,
+          pricingMode,
+          assumed,
+        },
+        true,
+      )
     ) {
       setAutomaticSelection(false);
       setProduct("");
       setSearchOpen(false);
       setMessage("Reference cleared.");
+      document
+        .getElementById("item-editor-tab-reference")
+        ?.focus({ preventScroll: true });
     } else
       setMessage(
         "Could not remove reference. Your profile is unavailable or has conflicting changes.",
       );
   }
   function choose(id: string) {
+    manualEdit.current = true;
     setAutomaticSelection(false);
     setProduct(id);
     setPickerSource(id.startsWith(CUSTOM_PREFIX) ? "custom" : "statscan");
@@ -423,18 +469,6 @@ export default function BenchmarkLookup({
       terms.every((word) => p.original_label.toLowerCase().includes(word)),
     )
     .slice(0, 8);
-  useEffect(() => {
-    if (customOpen && customResults[customActive])
-      document
-        .getElementById(`custom-option-${customResults[customActive].id}`)
-        ?.scrollIntoView({ block: "nearest" });
-  }, [customActive, customQuery, customOpen]);
-  useEffect(() => {
-    if (searchOpen && results[active])
-      document
-        .getElementById(`series-${results[active].product_id}`)
-        ?.scrollIntoView({ block: "nearest" });
-  }, [active, query, searchOpen]);
   function confirm() {
     if (!lookup) return;
     if (!product) {
@@ -544,44 +578,39 @@ export default function BenchmarkLookup({
           >
             {product ? "Change reference" : "Choose reference"}
           </ItemEditLink>
-          {product ? (
+          {product && (
             <button
-              className="reference-action reference-action--danger"
               type="button"
+              className="icon-button"
+              aria-label="Remove reference"
+              title="Remove reference"
               onClick={removeReference}
             >
-              Remove reference
+              ×
             </button>
-          ) : null}
+          )}
         </div>
       </header>
-      {automaticSelection && automaticCustom?.id === product && (
-        <p className="fineprint">
-          Automatically selected your matching Custom reference after analysis.
-          No Statistics Canada product was matched. Check this personal estimate
-          against the flyer. {automaticMatch?.note}
-        </p>
-      )}
       <ItemEditor>
         <ItemEditorPanel tab="price">
           <section
             className="item-editor__section"
-            aria-label="Edit flyer price"
+            aria-labelledby="flyer-details-heading"
           >
-            <h3>
-              Flyer price <span>Shared</span>
-            </h3>
-            <p className="fineprint">
-              Correct the price for this flyer listing.
-            </p>
+            <h3 id="flyer-details-heading">Flyer details</h3>
             <PriceEditor item={item} />
+            <ProductEditor item={item} mode={writeMode} />
           </section>
           <section
             className="item-editor__section item-editor__section--wide quantity-adjustment"
             aria-label="Edit quantity and pricing basis"
           >
             <h3>
-              Package size or price unit <span>Personal</span>
+              Comparison quantity{" "}
+              <InfoTip label="About comparison quantity">
+                Use the flyer quantity above to correct this product everywhere.
+                These settings control how the selected reference is calculated.
+              </InfoTip>
             </h3>{" "}
             <fieldset className="flyer-pricing-options">
               <legend>How is {statedPrice} listed in the flyer?</legend>
@@ -652,6 +681,7 @@ export default function BenchmarkLookup({
                 <label>
                   Package weight or count
                   <input
+                    className="input w-full"
                     type="number"
                     min="0"
                     step="any"
@@ -669,7 +699,7 @@ export default function BenchmarkLookup({
                 <label>
                   {pricingMode === "rate" ? "Priced per" : "Package unit"}
                   <select
-                    className="select"
+                    className="select w-full"
                     aria-label={
                       pricingMode === "rate" ? "Priced per" : "Package unit"
                     }
@@ -712,10 +742,6 @@ export default function BenchmarkLookup({
                 (calculated)
               </p>
             ) : null}
-            <p className="fineprint">
-              Changes save automatically to your profile for this item’s
-              comparison.
-            </p>
           </section>
         </ItemEditorPanel>
         <ItemEditorPanel tab="reference">
@@ -723,9 +749,7 @@ export default function BenchmarkLookup({
             className="item-editor__section item-editor__section--wide"
             aria-label="Edit market reference"
           >
-            <h3>
-              Market reference <span>Personal</span>
-            </h3>
+            <h3>Market reference</h3>
             <ReferenceSelection
               product={selected ?? null}
               observation={observation}
@@ -734,6 +758,17 @@ export default function BenchmarkLookup({
               custom={customMode}
               customReference={customReference}
             />
+            {product && (
+              <button
+                className="icon-button"
+                type="button"
+                aria-label="Remove reference"
+                title="Remove reference"
+                onClick={removeReference}
+              >
+                ×
+              </button>
+            )}
             <div
               className="reference-source"
               role="group"
@@ -782,6 +817,7 @@ export default function BenchmarkLookup({
                     Search custom references
                   </label>
                   <input
+                    className="input w-full"
                     id="custom-reference-search"
                     ref={customSearchRef}
                     type="search"
@@ -897,33 +933,39 @@ export default function BenchmarkLookup({
                     Search reference products
                   </label>
                   <input
+                    className="input w-full"
                     ref={searchRef}
                     id="reference-search"
                     type="search"
                     role="combobox"
                     aria-autocomplete="list"
-                    aria-expanded="true"
+                    aria-expanded={searchOpen}
                     aria-controls="reference-results"
                     aria-activedescendant={
-                      results[active]
+                      searchOpen && results[active]
                         ? `series-${results[active].product_id}`
                         : undefined
                     }
                     placeholder="Try chicken, milk, apples…"
                     value={query}
+                    onFocus={() => setSearchOpen(true)}
+                    onBlur={() => setSearchOpen(false)}
                     onChange={(e) => {
                       setQuery(e.target.value);
                       setActive(0);
+                      setSearchOpen(true);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === "Escape") {
                         e.preventDefault();
+                        e.stopPropagation();
                         setSearchOpen(false);
                         changeRef.current?.focus();
                         return;
                       }
                       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                         e.preventDefault();
+                        setSearchOpen(true);
                         setActive((v) =>
                           Math.max(
                             0,
@@ -934,51 +976,54 @@ export default function BenchmarkLookup({
                           ),
                         );
                       }
-                      if (e.key === "Enter" && results[active]) {
+                      if (e.key === "Enter" && searchOpen && results[active]) {
                         e.preventDefault();
                         choose(results[active].product_id);
                       }
                     }}
                   />
-                  <ul
-                    id="reference-results"
-                    role="listbox"
-                    aria-label="Reference products"
-                  >
-                    {results.map((p, index) => (
-                      <li
-                        role="option"
-                        aria-selected={index === active}
-                        id={`series-${p.product_id}`}
-                        key={p.product_id}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => choose(p.product_id)}
-                      >
-                        <strong>{p.display_name}</strong>
-                        <span>{p.original_label}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {!results.length ? (
-                    <p role="status">
-                      No reference products match that search. Try a broader
-                      product name.
-                    </p>
-                  ) : (
-                    <p className="fineprint">
-                      {terms.length
-                        ? "Closest results"
-                        : "Start typing to narrow the list"}{" "}
-                      · use ↑ ↓ and Enter to select.
-                    </p>
+                  {searchOpen && (
+                    <ul
+                      id="reference-results"
+                      role="listbox"
+                      aria-label="Reference products"
+                    >
+                      {results.map((p, index) => (
+                        <li
+                          role="option"
+                          aria-selected={index === active}
+                          id={`series-${p.product_id}`}
+                          key={p.product_id}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => choose(p.product_id)}
+                        >
+                          <strong>{p.display_name}</strong>
+                          <span>{p.original_label}</span>
+                        </li>
+                      ))}
+                    </ul>
                   )}
+                  {searchOpen &&
+                    (!results.length ? (
+                      <p role="status">
+                        No reference products match that search. Try a broader
+                        product name.
+                      </p>
+                    ) : (
+                      <p className="fineprint">
+                        {terms.length
+                          ? "Closest results"
+                          : "Start typing to narrow the list"}{" "}
+                        · use ↑ ↓ and Enter to select.
+                      </p>
+                    ))}
                 </div>
               </>
             )}
             <label>
               Product relationship
               <select
-                className="select"
+                className="select w-full"
                 value={kind}
                 onChange={(e) => {
                   edited(false);
@@ -989,21 +1034,18 @@ export default function BenchmarkLookup({
                 <option value="approximate">Approximate category</option>
               </select>
             </label>
-            <p>
-              Reference choices stay in your profile. Browse filters and sorting
-              use shared automatic and curated comparisons.
-            </p>
             <button
               className="link-btn"
               type="button"
               onClick={() => {
-                if (!saveChoice(key, null)) {
+                if (!saveChoice(key, null, editScope)) {
                   setMessage(
                     "Changes could not be saved because your database profile is unavailable.",
                   );
                   return;
                 }
                 pendingSave.current = false;
+                manualEdit.current = false;
                 priceEdited.current = false;
                 setProduct(defaultProduct);
                 setAutomaticSelection(true);
@@ -1021,12 +1063,7 @@ export default function BenchmarkLookup({
         </ItemEditorPanel>
         <ItemEditorPanel tab="category">
           <section className="item-editor__section" aria-label="Edit category">
-            <h3>
-              Category <span>Shared</span>
-            </h3>
-            <p className="fineprint">
-              Correct the category for this flyer listing.
-            </p>
+            <h3>Category</h3>
             <CategoryEditor item={item} />
           </section>
         </ItemEditorPanel>
@@ -1041,69 +1078,60 @@ export default function BenchmarkLookup({
           ) : null}
         </div>
       </ItemEditor>
-      {customMode && !customReference ? (
-        <p className="notice">
-          This custom reference was deleted. Choose another reference or reset
-          to the suggestion.
+      {product && loading && !selected ? (
+        <p className="reference-loading" role="status">
+          Updating comparison…
         </p>
-      ) : null}
-      <ReferenceSelection
-        product={selected ?? null}
-        observation={observation}
-        loading={loading}
-        kind={kind}
-        custom={customMode}
-        customReference={customReference}
-      />
-      {item.price_basis === "manual" && (
-        <p className="fineprint">Uses the manually corrected flyer price.</p>
-      )}
-      {selected || loading ? (
-        <div className="reference-series">
-          <div>
-            {selected ? (
-              <p>
-                {kind === "approximate"
-                  ? "Approximate product comparison"
-                  : "Product comparison"}{" "}
-                ·{" "}
-                {product === item.benchmark?.product_id
-                  ? `${item.benchmark?.confidence ?? "low"} confidence`
-                  : automaticSelection && automaticCustom?.id === product
-                    ? "Automatic Custom reference · not independently verified"
-                    : "Personal reference · not independently verified"}
-                {observation
-                  ? customMode
-                    ? ` · Custom · Your estimate${customReference?.date ? ` · ${customReference.date}` : ""}`
-                    : ` · ${observation.geography} · ${referenceMonth(observation.ref_month)}`
-                  : ""}
-              </p>
-            ) : (
-              <p>Loading monthly average…</p>
+      ) : selected && basis ? (
+        <>
+          <div className="reference-summary">
+            <h3>{selected.original_label}</h3>
+            <p>
+              {customMode
+                ? `Custom estimate · ${customReference?.area || "Area not specified"} · ${customReference?.date || "Date not specified"}`
+                : `Statistics Canada${observation ? ` · ${observation.geography} · ${referenceMonth(observation.ref_month)}` : ""}`}
+              {" · "}
+              {product === item.benchmark?.product_id
+                ? `${item.benchmark.confidence} confidence`
+                : customMode
+                  ? "Approximate comparison"
+                  : "Selected reference"}
+            </p>
+            {automaticSelection && automaticCustom?.id === product && (
+              <p>Automatic Custom reference. {automaticMatch?.note}</p>
             )}
           </div>
-        </div>
-      ) : null}
-      {loading ? (
-        <div className="reference-loading" role="status">
-          Updating reference prices…
-        </div>
-      ) : basis && selected ? (
-        <>
+          <dl className="reference-quote">
+            <div>
+              <dt>{item.merchant} flyer</dt>
+              <dd>
+                {canonical == null && item.price != null
+                  ? money(item.price)
+                  : displayedPrice(canonical, basis)}
+              </dd>
+              {effectiveQuantity && !isAssumed && (
+                <dd className="reference-quote-basis">
+                  {statedPrice} for {effectiveQuantity} {effectiveUnit}
+                </dd>
+              )}
+            </div>
+            <div>
+              <dt>
+                {customMode ? "Custom estimate" : "Statistics Canada average"}
+              </dt>
+              <dd>
+                {displayedPrice(observation?.canonical_price ?? null, basis)}
+              </dd>
+            </div>
+          </dl>
           {pct != null && difference != null ? (
             <p
               className={`reference-difference${pct > 3 ? " is-above" : Math.abs(pct) <= 3 ? " is-near" : ""}`}
             >
-              <small>
-                {isAssumed
-                  ? "Estimated price difference"
-                  : customMode
-                    ? "Compared with your custom estimate"
-                    : "Compared with the monthly average"}
-              </small>
               <strong>
                 {Math.abs(pct).toFixed(1)}%{" "}
-                {pct < 0 ? "below" : pct > 0 ? "above" : "equal to"} average
+                {pct < 0 ? "below" : pct > 0 ? "above" : "equal to"}{" "}
+                {customMode ? "your estimate" : "average"}
               </strong>
               <span>
                 {displayedPrice(Math.abs(difference), basis)}{" "}
@@ -1115,142 +1143,100 @@ export default function BenchmarkLookup({
             <p className="notice">
               {pricing?.reason ??
                 lookup?.reason ??
-                "A comparable flyer unit price is unavailable."}{" "}
-              {customMode
-                ? "Enter the package size or pricing unit to compare."
-                : "You can still explore the reference trend."}
+                "A comparable price is unavailable for this reference."}
             </p>
           )}
-          {selected.canonical_unit === "per_100g" ? (
-            <div className="mass-display-controls">
-              <span>Compare weight prices in</span>
-              <div
-                className="seg"
-                role="group"
-                aria-label="Weight price display unit"
-              >
-                {(
-                  [
-                    ...(nativeBasis?.label !== "per kg" ? ["series"] : []),
-                    "kg",
-                    "lb",
-                  ] as ("series" | "kg" | "lb")[]
-                ).map((unit) => (
-                  <button
-                    type="button"
-                    key={unit}
-                    aria-pressed={
-                      unit === massUnit ||
-                      (massUnit === "series" &&
-                        unit === "kg" &&
-                        nativeBasis?.label === "per kg")
-                    }
-                    onClick={() => setMassUnit(unit)}
-                  >
-                    {unit === "series"
-                      ? `Series unit (${nativeBasis?.label})`
-                      : `per ${unit}`}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <div className="price-context-cards">
-            <div className="price-context-card price-context-card--flyer">
-              <span>{item.merchant} · flyer</span>
-              <strong>
-                {canonical == null
-                  ? item.price == null
-                    ? "Not stated"
-                    : money(item.price)
-                  : displayedPrice(canonical, basis)}
-              </strong>
-              <small>
-                {canonical == null
-                  ? (pricing?.reason ??
-                    "Set the weight or pricing unit in Edit item to compare.")
-                  : isAssumed
-                    ? `Assuming ${statedPrice} per ${effectiveUnit} (calculated)`
-                    : enteredBasis
-                      ? `${enteredBasis} → normalized price (calculated)`
-                      : "Normalized from the flyer price (calculated)"}
-              </small>
-            </div>
-            <div className="price-context-card">
-              <span>
-                {customMode
-                  ? "Custom · Your estimate"
-                  : "Statistics Canada average"}
-              </span>
-              <strong>
-                {isAssumed ? "Estimate · " : ""}
-                {displayedPrice(observation?.canonical_price ?? null, basis)}
-              </strong>
-              <small>
-                {observation
-                  ? customMode
-                    ? `${customReference?.area || "Area not specified"}${customReference?.date ? ` · ${customReference.date}` : ""}`
-                    : `${observation.geography} · ${referenceMonth(observation.ref_month)}`
-                  : "No published average for this period"}
-              </small>
-            </div>
-          </div>
-          {!customMode &&
-          observation &&
-          observation.province_code !== lookup?.scope ? (
+          {isAssumed && (
             <p className="fineprint">
-              A provincial observation is unavailable for this month. Showing
-              the Canada average and its history.
+              Assuming {statedPrice} per {effectiveUnit}. Check the flyer for
+              the advertised pricing unit.
             </p>
-          ) : null}
-          {lookup?.stale ? (
-            <p className="notice">
+          )}
+          {lookup?.conditional && (
+            <p className="fineprint">
+              Purchase conditions apply. Check the original flyer.
+            </p>
+          )}
+          {lookup?.stale && (
+            <p className="fineprint">
               This reference is older than the configured freshness threshold.
-              Check the month before comparing.
             </p>
-          ) : null}
-          {lookup?.conditional ? (
+          )}
+          {item.price_basis === "manual" && (
             <p className="fineprint">
-              The flyer has purchase conditions. Check the retailer’s terms.
+              Uses the manually corrected flyer price.
             </p>
-          ) : null}
-          {isAssumed ? (
-            <p className="notice">
-              The pricing unit is assumed. Check the flyer and edit its price
-              details before relying on this estimate.
-            </p>
-          ) : null}
-          {customMode ? (
+          )}
+          {!customMode && (
             <p className="fineprint">
-              Custom reference entered by you. This approximate value is not
-              independently verified or a published monthly average.
+              Statistics Canada averages include sales and promotions.
             </p>
-          ) : (
-            <>
-              <p className="fineprint">
-                StatCan averages include sales and promotions. This historical
-                comparison is not guaranteed savings.
-              </p>
-              <ReferenceTrend
-                history={lookup?.history ?? []}
-                basis={basis}
-                flyerPrice={canonical}
-              />
-            </>
+          )}
+          {(!customMode || selected.canonical_unit === "per_100g") && (
+            <details
+              className="quiet-details reference-history"
+              onToggle={(event) => setHistoryOpen(event.currentTarget.open)}
+            >
+              <summary className="disclosure-trigger">
+                <DisclosureTitle>
+                  {customMode ? "Display units" : "View monthly price history"}
+                </DisclosureTitle>
+              </summary>
+              {selected.canonical_unit === "per_100g" && (
+                <div className="mass-display-controls">
+                  <span>Display weight prices</span>
+                  <div
+                    className="seg"
+                    role="group"
+                    aria-label="Weight price display unit"
+                  >
+                    {(
+                      [
+                        ...(nativeBasis?.label !== "per kg" ? ["series"] : []),
+                        "kg",
+                        "lb",
+                      ] as const
+                    ).map((unit) => (
+                      <button
+                        type="button"
+                        key={unit}
+                        aria-pressed={
+                          unit === massUnit ||
+                          (massUnit === "series" &&
+                            unit === "kg" &&
+                            nativeBasis?.label === "per kg")
+                        }
+                        onClick={() =>
+                          setMassUnit(unit as "series" | "kg" | "lb")
+                        }
+                      >
+                        {unit === "series"
+                          ? `Series unit (${nativeBasis?.label})`
+                          : `per ${unit}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {!customMode && historyOpen && (
+                <ReferenceTrend
+                  history={lookup?.history ?? []}
+                  basis={basis}
+                  flyerPrice={canonical}
+                />
+              )}
+            </details>
           )}
         </>
-      ) : !error || !product || customMode ? (
-        <div className="trend-empty">
-          <h3>No comparable reference selected</h3>
-          <p>
-            {customMode
-              ? "Choose another custom reference or a Statistics Canada product to compare prices."
-              : "Choose a matching product to compare prices and see its monthly history."}
-          </p>
-        </div>
-      ) : null}
+      ) : (
+        <p className="muted">
+          {customMode
+            ? "This Custom reference was deleted. Choose another reference to compare prices."
+            : "Choose a reference to compare prices."}
+        </p>
+      )}
 
-      {!customMode ? (
+      {!customMode && selected ? (
         <>
           <details className="quiet-details">
             <summary className="disclosure-trigger">
@@ -1293,7 +1279,7 @@ export default function BenchmarkLookup({
           </details>
         </>
       ) : null}
-      {error && pickerSource === "statscan" && (product || searchOpen) ? (
+      {error && pickerSource === "statscan" ? (
         <p role="alert">
           {error}{" "}
           <button className="link-btn" onClick={reload}>
@@ -1302,7 +1288,7 @@ export default function BenchmarkLookup({
         </p>
       ) : null}
 
-      {!customMode ? (
+      {!customMode && selected ? (
         <>
           <p className="reference-attribution">
             Adapted from{" "}

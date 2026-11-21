@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { openItemEditor } from "./item-editor";
 
 test("Custom dropdown supports filtering, Enter selection and Escape without closing the editor", async ({
@@ -31,7 +31,7 @@ test("Custom dropdown supports filtering, Enter selection and Escape without clo
   ).toHaveCount(1);
   await input.press("ArrowDown");
   await input.press("Enter");
-  await expect(page.locator(".reference-series")).toContainText("Custom");
+  await expect(page.locator(".reference-summary")).toContainText("Custom");
   await expect(input).toHaveAttribute("aria-expanded", "false");
   await input.press("ArrowDown");
   await expect(input).toHaveAttribute("aria-expanded", "true");
@@ -40,9 +40,7 @@ test("Custom dropdown supports filtering, Enter selection and Escape without clo
   await expect(page.locator("#edit-item")).toHaveAttribute("open", "");
   await expect(page.locator(".user-data-status")).toHaveCount(0);
   await page.reload();
-  await expect(
-    page.getByLabel("Selected custom reference", { exact: true }).last(),
-  ).toContainText("Blueberries");
+  await expect(page.locator(".reference-summary")).toContainText("Blueberries");
 });
 
 for (const width of [390, 1280]) {
@@ -101,7 +99,7 @@ for (const width of [390, 1280]) {
     ).toBeVisible();
     await source.getByRole("button", { name: "Custom", exact: true }).click();
     await page.getByRole("option", { name: /Berry estimate.*10/ }).click();
-    await expect(page.locator(".price-context-card").last()).toContainText(
+    await expect(page.locator(".reference-quote > div").last()).toContainText(
       "$10.00",
     );
     await expect(page.locator(".user-data-status")).toHaveCount(0);
@@ -111,7 +109,7 @@ for (const width of [390, 1280]) {
     await expect(
       page.getByRole("combobox", { name: "Search reference products" }),
     ).toBeVisible();
-    await expect(page.locator(".price-context-card").last()).toContainText(
+    await expect(page.locator(".reference-quote > div").last()).toContainText(
       "Custom",
     );
     await source.getByRole("button", { name: "Custom", exact: true }).click();
@@ -128,9 +126,8 @@ for (const width of [390, 1280]) {
         .getByRole("button", { name: "Remove reference", exact: true })
         .count(),
     ).toBe(1);
-    const a = await toolbar.getByRole("link").boundingBox(),
-      b = await toolbar.getByRole("button").boundingBox();
-    expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
+    const a = await toolbar.getByRole("link").boundingBox();
+    await expect(toolbar.getByRole("button")).toHaveCount(0);
     expect(a!.width).toBeLessThan(200);
     await page.screenshot({
       path: `/tmp/reference-picker-${width}.png`,
@@ -151,19 +148,19 @@ for (const width of [390, 1280]) {
     await expect(
       page.getByRole("tab", { name: "Comparison", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator(".price-context-card").last()).toContainText(
+    await expect(page.locator(".reference-quote > div").last()).toContainText(
       "$12.00",
     );
-    await toolbar
+    await page
       .getByRole("button", { name: "Remove reference", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "No comparable reference selected" }),
+      page.getByText("Choose a reference to compare prices.", { exact: true }),
     ).toBeVisible();
     await expect(page.locator(".user-data-status")).toHaveCount(0);
     await page.reload();
     await expect(
-      page.getByRole("heading", { name: "No comparable reference selected" }),
+      page.getByText("Choose a reference to compare prices.", { exact: true }),
     ).toBeVisible();
     await page.goto("/references");
     await page
@@ -197,10 +194,11 @@ test("custom source empty state links to management and source failure does not 
     route.fulfill({ status: 503, json: { error: "Source unavailable" } }),
   );
   await page.reload();
+  await openItemEditor(page, "Comparison");
   await page
     .getByRole("button", { name: "Remove reference", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "No comparable reference selected" }),
+    page.getByText("Choose a reference to compare prices.", { exact: true }),
   ).toBeVisible();
 });

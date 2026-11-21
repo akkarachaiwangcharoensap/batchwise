@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { openItemEditor } from "./item-editor";
 for (const width of [390, 1280]) {
   test(`shopping checklist PDF and email draft at ${width}px`, async ({
@@ -161,6 +161,7 @@ test("shopping exports include StatCan and current custom comparisons, then hono
   text = await preview();
   await expect(text).toHaveValue(/100.0% above reference/);
   await page.goto("/item/2");
+  await openItemEditor(page, "Comparison");
   await page
     .getByRole("button", { name: "Remove reference", exact: true })
     .click();

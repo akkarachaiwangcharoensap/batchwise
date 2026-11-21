@@ -270,7 +270,10 @@ test("profile quota failures roll back and hot reads use the profile-key index",
     })),
   );
   assert.throws(
-    () => writeUserData(db, id, [{ key: FILTERS_KEY, value: "", version: 0 }]),
+    () =>
+      writeUserData(db, id, [
+        { key: "flyer:benchmark-choice:v1:overflow", value, version: 0 },
+      ]),
     (error: unknown) => error instanceof UserDataError && error.status === 413,
   );
   assert.equal(readUserData(db, id).records.length, 1000);

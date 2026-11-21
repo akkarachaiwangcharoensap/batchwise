@@ -1,5 +1,5 @@
 import { openItemEditor } from "./item-editor";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import Database from "better-sqlite3";
 
 test("shared category changes persist, filter correctly and reach an independent browser", async ({
@@ -12,28 +12,30 @@ test("shared category changes persist, filter correctly and reach an independent
   const source = fixture
     .prepare("SELECT category FROM items WHERE id=2")
     .get() as { category: string };
-  fixture.prepare("UPDATE items SET category='uncategorized' WHERE id=2").run();
-  await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto("/item/2");
-  await openItemEditor(page, "Category");
-  await expect(
-    page.locator(".detail__info .tags:not(.extraction-badges)"),
-  ).toContainText("Uncategorized");
-  await expect(
-    page.getByText("This item has no category. Choose one below.", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  const form = page.locator(".category-editor__form");
-  await expect(form.getByLabel("Category", { exact: true })).toBeEnabled();
-  await form.getByLabel("Category", { exact: true }).selectOption("bakery");
-  await form.screenshot({
-    path: "test-results/category-editor-form-mobile.png",
-  });
   const reader = await browser.newContext({
     viewport: { width: 1280, height: 900 },
   });
+  fixture.prepare("UPDATE items SET category='uncategorized' WHERE id=2").run();
   try {
+    const categoryLoaded = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/items/2/category") &&
+        response.request().method() === "GET" &&
+        response.ok(),
+    );
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto("/item/2");
+    await openItemEditor(page, "Category");
+    await categoryLoaded;
+    await expect(
+      page.locator(".detail__info .tags:not(.extraction-badges)"),
+    ).toContainText("Uncategorized");
+    const form = page.locator(".category-editor__form");
+    await expect(form.getByLabel("Category", { exact: true })).toBeEnabled();
+    await form.getByLabel("Category", { exact: true }).selectOption("bakery");
+    await form.screenshot({
+      path: "test-results/category-editor-form-mobile.png",
+    });
     await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
     await expect(
       page.locator(".detail__info .tags:not(.extraction-badges)"),

@@ -9,6 +9,7 @@ import {
   UserDataError,
   writeUserData,
 } from "@/lib/user-data/server";
+import { reconcileReferenceReplacements } from "@/lib/user-data/reference-replacement";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,10 +69,28 @@ async function handle(req: NextRequest, mode: "read" | "write" | "migrate") {
       token = newProfile(db);
       id = profileHash(token);
     }
+    if (mode === "read") {
+      try {
+        await reconcileReferenceReplacements(db, id);
+      } catch (error) {
+        console.error("Could not reconcile saved reference replacement", error);
+      }
+    }
+    const scopedEdits =
+      mode === "write" && Array.isArray(changes) && changes.length <= 1000
+        ? changes.filter((entry) => entry && Object.hasOwn(entry, "itemEdit"))
+        : [];
+    const recordItemEdit = scopedEdits.length
+      ? (await import("@/lib/user-data/item-edits")).itemEditRecorder(
+          db,
+          id,
+          scopedEdits,
+        )
+      : undefined;
     const snapshot =
       mode === "read"
         ? readUserData(db, id)
-        : writeUserData(db, id, changes, mode === "migrate");
+        : writeUserData(db, id, changes, mode === "migrate", recordItemEdit);
     const response = NextResponse.json(snapshot, { headers: HEADERS });
     response.cookies.set(PROFILE_COOKIE, token!, {
       httpOnly: true,

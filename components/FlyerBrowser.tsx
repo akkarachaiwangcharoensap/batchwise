@@ -41,7 +41,7 @@ const csv = (v: string | null) => (v ? v.split(",").filter(Boolean) : []);
 
 function SkeletonGrid({ n = 12 }: { n?: number }) {
   return (
-    <ul className="grid" aria-hidden="true">
+    <ul className="flyer-grid" aria-hidden="true">
       {Array.from({ length: n }, (_, i) => (
         <li key={i} className="tile tile--skeleton">
           <div className="tile__media skeleton" />
@@ -698,7 +698,7 @@ export default function FlyerBrowser() {
               </div>
             ) : (
               <>
-                <ul className={`grid${dimmed ? " is-dimmed" : ""}`}>
+                <ul className={`flyer-grid${dimmed ? " is-dimmed" : ""}`}>
                   {data.items.map((it) => (
                     <li key={it.item_id}>
                       <ItemTile

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 
 const planKey = "flyer:shopping-plan:v1";
 async function saved(page: import("@playwright/test").Page) {

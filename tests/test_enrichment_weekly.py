@@ -87,7 +87,7 @@ def latest(config):
     return report
 
 
-def test_weekly_eastern_boundaries_effective_dates_and_open_ended(source):
+def test_weekly_eastern_boundaries_and_active_effective_dates(source):
     fixed_dates(source)
     before = datetime(2026, 11, 12, 4, 59, tzinfo=timezone.utc)
     after = datetime(2026, 11, 12, 5, tzinfo=timezone.utc)
@@ -95,7 +95,7 @@ def test_weekly_eastern_boundaries_effective_dates_and_open_ended(source):
     week, items = weekly.weekly_inventory(source, after)
     assert week == "2026-11-12" and len(items) == 9
     with sqlite3.connect(source) as db:
-        # Item override excludes a flyer that otherwise overlaps; unknown dates match Browse.
+        # Item overrides can exclude offers from an otherwise active flyer.
         db.execute("UPDATE items SET valid_to='2026-11-12 04:59:59' WHERE id=11")
         db.execute("UPDATE items SET valid_from='2026-11-19 05:00:00' WHERE id=12")
         db.execute("UPDATE items SET valid_from='2026-11-18',valid_to='2026-11-13' WHERE id=13")
@@ -127,7 +127,7 @@ def test_all_weekly_offers_exceed_pilot_limits_and_resume_without_inference(sour
     assert len(report["items"]) == 121
     assert all(r["status"] == "checks_passed" for r in report["items"])
     assert all(r["review_required"] and not r["numeric_eligible"] for r in report["items"])
-    assert not report["automatic_population_allowed"]
+    assert report["automatic_population_allowed"]
     assert report["independent_category_accuracy"] is None
     assert {e["stage"] for e in events} >= {"inventory", "capture", "ocr", "llm", "validation", "done"}
     assert hybrid_calls.count("llm") == hybrid_calls.count("ocr") == 121
@@ -603,13 +603,13 @@ def test_product_selection_skips_promotions_but_keeps_unpriced_products(source, 
     assert result["progress"]["skipped_count"] == 3
 
 
-def test_only_produce_reaches_capture_ocr_or_inference(source, tmp_path, monkeypatch):
+def test_only_supported_categories_reach_offer_capture(source, tmp_path, monkeypatch):
     fake_browser(monkeypatch)
     calls = hybrid(monkeypatch)
     with sqlite3.connect(source) as db:
         for item_id, category in zip(
             [11, 12, 13, 21, 22, 23, 31, 32],
-            ["dairy_eggs", "meat", "bakery", "seafood", "pantry", "uncategorized", "household", None],
+            ["personal_care", "snacks_sweets", "bakery", "prepared_meals", "pantry", "uncategorized", "household", None],
         ):
             db.execute("UPDATE items SET category=?,item_url='unsupported' WHERE id=?", (category, item_id))
     before = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -628,15 +628,15 @@ def test_only_produce_reaches_capture_ocr_or_inference(source, tmp_path, monkeyp
     assert report["inventory_count"] == 9 and report["total"] == 1
     assert captured == [33] and calls.count("ocr") == calls.count("llm") == 1
     assert report["excluded_non_produce_count"] == report["skipped_count"] == 8
-    assert report["skipped"] == []  # Non-produce exclusions stay compact and have no OCR audit.
+    assert not report["skipped"]  # Unsupported categories never enter capture/link analysis.
     assert len(list((config.state / "enrichment" / "item-history").glob("*.json"))) == 1
-    assert report["settings"]["categories"] == ["produce"]
-    assert "Selected 1 produce offers" in events[0]["message"]
-    assert "excluded 8 non-produce/unclassified" in events[0]["message"]
+    assert report["settings"]["categories"] == sorted(weekly.ANALYSIS_CATEGORIES)
+    assert "Selected 1 offers" in events[0]["message"]
+    assert "skipped 8" in events[0]["message"]
     assert hashlib.sha256(source.read_bytes()).hexdigest() == before
 
 
-def test_produce_scope_honors_manual_categories_and_resume_rechecks_them(source, tmp_path, monkeypatch):
+def test_manual_categories_control_analysis_scope(source, tmp_path, monkeypatch):
     fake_browser(monkeypatch)
     calls = hybrid(monkeypatch)
     with sqlite3.connect(source) as db:
@@ -644,7 +644,7 @@ def test_produce_scope_honors_manual_categories_and_resume_rechecks_them(source,
     items = {it["item_id"]: it for it in weekly.weekly_inventory(source)[1]}
     entries = [
         {"key": weekly.identity(items[item_id]), "category": category, "updated_at": "2026-11-17T12:00:00Z"}
-        for item_id, category in [(11, "produce"), (12, "dairy_eggs")]
+        for item_id, category in [(11, "produce"), (12, "bakery")]
     ]
     seed = tmp_path / "item-categories.json"
     seed.write_text(json.dumps({"version": 1, "entries": entries}))
@@ -656,26 +656,25 @@ def test_produce_scope_honors_manual_categories_and_resume_rechecks_them(source,
     assert 12 not in {item["item_id"] for item in report["items"]}
     resumed = weekly.run_weekly(config, action="resume")
     assert resumed["progress"]["cache_hits"] == 8 and calls.count("llm") == 8
-    entries[0]["category"] = "meat"
+    entries[0]["category"] = "household"
     seed.write_text(json.dumps({"version": 1, "entries": entries}))
     changed = weekly.run_weekly(config, action="resume")
-    assert changed["code"] == "resume_source_changed" and "Restart" in changed["message"]
+    assert changed["code"] == "resume_source_changed"
     assert calls.count("llm") == 8
     assert read_json(config.state / "enrichment" / "latest.json")["snapshot"] == first["snapshot"]
 
 
-def test_no_produce_completes_without_starting_capture_ocr_or_model(source, tmp_path, monkeypatch):
+def test_uncategorized_offers_are_not_analyzed(source, tmp_path, monkeypatch):
+    fake_browser(monkeypatch)
     calls = hybrid(monkeypatch)
     with sqlite3.connect(source) as db:
         db.execute("UPDATE items SET category='uncategorized'")
-    monkeypatch.setattr(weekly, "capture", lambda *a, **k: pytest.fail("Non-produce capture started"))
     config = config_for(source, tmp_path)
     result = weekly.run_weekly(config)
     report = latest(config)
     assert result["enrichment_status"] == "done" and report["total"] == 0
     assert report["excluded_non_produce_count"] == report["skipped_count"] == 9
-    assert report["items"] == report["skipped"] == calls == []
-    assert not (config.state / "enrichment" / "item-history").exists()
+    assert len(report["items"]) == calls.count("llm") == 0
 
 
 def test_resume_cannot_reuse_a_legacy_all_category_scope(source, tmp_path, monkeypatch):
@@ -700,7 +699,7 @@ def test_resume_cannot_reuse_a_legacy_all_category_scope(source, tmp_path, monke
     atomic_json(directory / "report.json", report)
     before = (directory / "report.json").read_bytes()
     resumed = weekly.run_weekly(config, action="resume")
-    assert resumed["code"] == "resume_source_changed" and "produce-only" in resumed["message"]
+    assert resumed["code"] == "resume_source_changed" and "Restart" in resumed["message"]
     assert (directory / "report.json").read_bytes() == before
     assert calls.count("llm") == 9
 

@@ -1,4 +1,4 @@
-"""Resumable weekly OCR -> CPU text model proposals; no source/benchmark writes."""
+"""Shared weekly/individual capture, OCR, small-model and verified application worker."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import time
 import uuid
@@ -15,6 +16,7 @@ import requests
 from zoneinfo import ZoneInfo
 
 from grocery_pipeline.common.config import Config, number
+from grocery_pipeline.common.identity import IDENTITIES, product_identity
 from grocery_pipeline.common.db import atomic_json, digest, lock, now, read_json
 from grocery_pipeline.categories import CATEGORIES
 from grocery_pipeline.enrichment.capture import (
@@ -24,7 +26,10 @@ from grocery_pipeline.enrichment.capture import (
     source_inventory,
 )
 from grocery_pipeline.enrichment.control import Cancellation, check_cancelled
-from grocery_pipeline.enrichment.eligibility import VERSION as POLICY_VERSION, exclusion
+from grocery_pipeline.enrichment.application import candidates as application_candidates, verified_identity
+from grocery_pipeline.product_details import apply_analysis, replacement_start
+from grocery_pipeline.enrichment.reference import classify_reference, resolve_reference, shortlist, verified_capture
+from grocery_pipeline.enrichment.eligibility import VERSION as POLICY_VERSION, ANALYSIS_SCOPE, ANALYSIS_CATEGORIES, active_dates, exclusion
 from grocery_pipeline.enrichment.history import identity, record as record_history
 from grocery_pipeline.enrichment.extract import (
     SCHEMA,
@@ -46,8 +51,17 @@ from grocery_pipeline.enrichment.errors import (
     capture_message,
 )
 
-VERSION = "weekly-produce-ocr-text-2"
+VERSION = "weekly-evidence-ocr-text-3"
 BATCH_SIZE = 16
+
+
+class OfferOutOfScope(Exception):
+    pass
+
+
+def require_current(config, item):
+    if reason := current_exclusion(config, item):
+        raise OfferOutOfScope(reason)
 
 
 def day(value: str | None) -> str | None:
@@ -72,16 +86,9 @@ def weekly_inventory(
 ) -> tuple[str, list[dict]]:
     today = (instant or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/Toronto")).date()
     start = today - timedelta(days=(today.weekday() - 3) % 7)
-    end = (start + timedelta(days=6)).isoformat()
     rows = []
     for item in source_inventory(database, [item_id] if item_id is not None else None):
-        first, last = day(item["valid_from"]), day(item["valid_to"])
-        # Same open-ended-date semantics and item-date overrides as Current flyers.
-        if item_id is not None or (
-            (first is None or first <= end)
-            and (last is None or last >= start.isoformat())
-            and (first is None or last is None or first <= last)
-        ):
+        if active_dates(item, instant):
             rows.append(item)
     return start.isoformat(), rows
 
@@ -90,7 +97,7 @@ def runtime_dir(config: Config) -> Path:
     return Path(os.environ.get("ENRICHMENT_RUNTIME_DIR", config.state / "enrichment-runtime")).resolve()
 
 
-def category_overrides() -> dict[str, str]:
+def category_overrides(*, entries=False) -> dict:
     """Read the same curated category corrections used by Browse, without writing them."""
     file = Path(os.environ.get("FLYER_CATEGORY_OVERRIDES", "data/curated/item-categories.json"))
     if not file.exists():
@@ -121,8 +128,53 @@ def category_overrides() -> dict[str, str]:
             or any(v is not None and not isinstance(v, str) for v in key)
         ):
             raise ValueError("Invalid category correction identity.")
-        result[entry["key"]] = entry["category"]
+        result[entry["key"]] = entry if entries else entry["category"]
     return result
+
+
+def scope_categories(config):
+    file = config.state / "product-details.json"
+    if file.exists() and file.stat().st_size > 10_000_000:
+        raise ValueError("Product correction storage is full.")
+    return read_json(file, {}).get("offers", {}), category_overrides(entries=True)
+
+
+def analysis_category(config, item, categories=None):
+    """Use the same correction precedence as the canonical web item."""
+    offers, seeds = categories if categories is not None else scope_categories(config)
+    key = identity(item)
+    entry = offers.get(key, {})
+    # A changed source revision invalidates saved product corrections.
+    price_key = json.loads(entry.get("price_key", "[]"))
+    if entry.get("source_hash") != item.get("content_hash") or price_key[:2] != [key, item.get("price")]:
+        entry = {}
+    fields = {**entry.get("ai", {}), **entry.get("manual", {})}
+    seed = seeds.get(key)
+    if seed and entry.get("replaced", {}).get("category") == seed:
+        seed = None
+    specific = product_identity(fields.get("name", item["name"]), fields.get("brand", item.get("brand")))
+    category = (
+        (seed or {}).get("category")
+        or fields.get("category")
+        or (specific or {}).get("category")
+        or item["category"]
+    )
+    return category
+
+
+def analysis_exclusion(config, item, categories=None):
+    if analysis_category(config, item, categories) not in ANALYSIS_CATEGORIES:
+        return "unsupported_category"
+    if not active_dates(item):
+        return "inactive_flyer"
+    return exclusion(item)
+
+
+def current_exclusion(config, item):
+    rows = source_inventory(config.flyer, [item["item_id"]])
+    if len(rows) != 1 or rows[0]["fingerprint"] != item["fingerprint"]:
+        return "source_changed"
+    return analysis_exclusion(config, rows[0])
 
 
 def preflight(runtime: Path) -> dict:
@@ -135,7 +187,8 @@ def preflight(runtime: Path) -> dict:
         raise SetupError(
             "chromium_missing", "Install Node.js and Playwright Chromium, then retry weekly analysis."
         )
-    assets = assets_for()
+    profile = text_model(runtime)
+    assets = assets_for(profile)
     verified = read_json(runtime / "verified-runtime.json", {})
     try:
         verified_binary(runtime)
@@ -147,7 +200,7 @@ def preflight(runtime: Path) -> dict:
         if not (runtime / name).is_file() or sha256(runtime / name) != checksum:
             raise SetupError(
                 "runtime_missing",
-                "Run npm run enrichment:setup to verify the model and English/French OCR data.",
+                f"Run npm run enrichment:setup -- --model {profile} to verify the model and English/French OCR data.",
             )
     tesseract = subprocess.check_output([tesseract_binary, "--version"], text=True, timeout=10).splitlines()[
         0
@@ -168,6 +221,7 @@ def preflight(runtime: Path) -> dict:
     return {
         "version": VERSION,
         "model_sha256": assets[1][2],
+        "model_profile": profile,
         "binary_sha256": verified["binary_sha256"],
         "ocr_assets": [a[2] for a in ASSETS[3:]],
         "tesseract": tesseract,
@@ -175,6 +229,15 @@ def preflight(runtime: Path) -> dict:
         "text_only": True,
         "threads": int(number("ENRICHMENT_THREADS", 2, 1, 4)),
     }
+
+
+def text_model(runtime: Path) -> str:
+    profile = os.environ.get("ENRICHMENT_TEXT_MODEL", "auto")
+    if profile == "auto":
+        return "qwen2b" if (runtime / assets_for("qwen2b")[1][0]).is_file() else "smol500m"
+    if profile not in {"smol500m", "qwen2b"}:
+        raise SetupError("runtime_missing", "Set ENRICHMENT_TEXT_MODEL to auto, qwen2b or smol500m.")
+    return profile
 
 
 def cache_read(file: Path, key: str) -> dict | None:
@@ -218,32 +281,34 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
         raise ValueError("Unknown analysis action.")
     runtime = runtime_dir(config)
     check_cancelled()
-    settings = {
-        **preflight(runtime),
-        "capture_adapter": CAPTURE_VERSION,
-        "policy_version": POLICY_VERSION,
-        "categories": ["produce"],
-    }
-    check_cancelled()
     history_root = config.state / "enrichment"
     root = history_root / "item-runs" / str(item_id) if item_id is not None else history_root
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     with lock(history_root / "weekly.lock", blocking=False):
         week, inventory = weekly_inventory(config.flyer, item_id=item_id)
+        if item_id is not None:
+            inventory = source_inventory(config.flyer, [item_id])
         if item_id is not None and (len(inventory) != 1 or identity(inventory[0]) != item_key):
             return {
                 "message": "This offer changed. Reload it before analyzing.",
                 "enrichment_status": "failed",
                 "code": "resume_item_changed",
             }
+        if item_id is not None and (reason := analysis_exclusion(config, inventory[0])):
+            return {
+                "message": "AI analysis requires a supported grocery product from an active, non-expired flyer.",
+                "enrichment_status": "failed",
+                "code": reason,
+            }
         corrections = category_overrides()
+        categories = scope_categories(config)
         inputs, skipped = [], []
         outside_scope = 0
         for item in inventory:
-            if corrections.get(identity(item), item["category"]) != "produce":
+            reason = analysis_exclusion(config, item, categories)
+            if reason == "unsupported_category":
                 outside_scope += 1
                 continue
-            reason = exclusion(item)
             if reason:
                 skipped.append(
                     {
@@ -263,6 +328,18 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                 )
             else:
                 inputs.append(item)
+        settings = {
+            **(preflight(runtime) if inputs else {}),
+            "capture_adapter": CAPTURE_VERSION,
+            "policy_version": POLICY_VERSION,
+            "categories": sorted(ANALYSIS_CATEGORIES),
+            "analysis_scope": ANALYSIS_SCOPE,
+            "identity_rules_hash": digest(IDENTITIES),
+        }
+        model_options = {"text_only": True}
+        if settings.get("model_profile"):
+            model_options["profile"] = settings["model_profile"]
+        check_cancelled()
         basis = digest(
             [
                 str(config.flyer.resolve()),
@@ -286,7 +363,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
             return {
                 "message": "This offer or its analysis settings changed. Reload the item and analyze it again."
                 if item_id is not None
-                else "The weekly offers, categories or extraction policy changed. Restart analysis to use the current produce-only scope.",
+                else "The weekly offers or analysis settings changed. Restart analysis to use the current offers.",
                 "enrichment_status": "failed",
                 "code": "resume_item_changed" if item_id is not None else "resume_source_changed",
             }
@@ -300,15 +377,21 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
         directory.mkdir(mode=0o700, exist_ok=True)
         file = directory / "report.json"
         previous = read_json(file, {})
+        replacement = (
+            previous.get("replacement_start", replacement_start(config, item_id))
+            if item_id is not None else None
+        )
         report = {
             "version": VERSION,
             "snapshot": snapshot,
             "basis": basis,
             **({"item_id": item_id} if item_id is not None else {}),
+            **({"replacement_start": replacement} if item_id is not None else {}),
             "policy_version": POLICY_VERSION,
             "skipped": skipped,
             "skipped_count": len(skipped) + outside_scope,
             "excluded_non_produce_count": outside_scope,
+            "excluded_category_count": outside_scope,
             "inventory_count": len(inventory),
             "action": action,
             "week": week,
@@ -321,7 +404,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
             "flyers": len({it["source_flyer_id"] for it in inputs}),
             "items": [],
             "batches": previous.get("batches", {}),
-            "automatic_population_allowed": False,
+            "automatic_population_allowed": True,
             "independent_category_accuracy": None,
             "reference_precision": None,
             "review_required": True,
@@ -342,13 +425,17 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
             errors = sum(r["status"] == "failed" for r in report["items"])
             flagged = sum(r["status"] == "needs_review" for r in report["items"])
             excluded_live = sum(r["status"] == "skipped" for r in report["items"])
+            skipped_count = outside_scope + len(
+                {item["item_id"] for item in skipped}
+                | {item["item_id"] for item in report["items"] if item["status"] == "skipped"}
+            )
             elapsed = round(time.monotonic() - started, 1)
             value = {
                 "stage": stage,
                 "message": message,
                 "week": week,
                 "total": len(inputs),
-                "skipped_count": len(skipped) + outside_scope,
+                "skipped_count": skipped_count,
                 "completed": done,
                 "errors": errors,
                 "flagged": flagged,
@@ -361,7 +448,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                 "snapshot": snapshot,
                 "current_item": current_item,
             }
-            report.update(progress=value, updated_at=now(), skipped_count=len(skipped) + outside_scope)
+            report.update(progress=value, updated_at=now(), skipped_count=skipped_count)
             # Keep the polled index small even for thousands of offers. Each complete
             # record is independently atomic; downloads assemble the full records.
             atomic_json(file, {k: v for k, v in report.items() if k != "items"})
@@ -375,11 +462,25 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                 last_event = signature
             progress(value)
 
+        def skip_ineligible(item, reason):
+            nonlocal settled
+            settled += 1
+            record = {k: item[k] for k in ["key", "fingerprint", "item_id", "name", "merchant", "item_url"]}
+            record.update(status="skipped", code=reason, phase="selection", processed_at=now())
+            if item_id is not None:
+                record["analysis_snapshot"] = snapshot
+            report["items"].append(record)
+            atomic_json(directory / "items" / (item["key"] + ".json"), record)
+            record_history(
+                history_root, item, "selection", "skipped", result=record,
+                message="Offer is no longer eligible for active grocery analysis.",
+            )
+
         emit(
             "inventory",
             f"Selected one offer: {inventory[0]['name']} · {inventory[0]['merchant']}."
             if item_id is not None and inputs
-            else f"Selected {len(inputs)} produce offers across {report['flyers']} flyers for {week} to {report['week_end']}; excluded {outside_scope} non-produce/unclassified entries and skipped {len(skipped)} promotion/annotation or unsupported-link entries.",
+            else f"Selected {len(inputs)} offers across {report['flyers']} flyers for {week} to {report['week_end']}; skipped {len(skipped) + outside_scope} ineligible entries.",
         )
         # Per-flyer bounded batches keep legacy pilot inventory caps intact.
         groups: dict[str, list[dict]] = {}
@@ -391,6 +492,16 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
         try:
             for batch in batches:
                 check_cancelled()
+                eligible = []
+                for item in batch:
+                    reason = current_exclusion(config, item)
+                    if reason:
+                        skip_ineligible(item, reason)
+                    else:
+                        eligible.append(item)
+                batch = eligible
+                if not batch:
+                    continue
                 current_item = None
                 signature = digest([it["fingerprint"] for it in batch])
                 identifier = report["batches"].setdefault(signature, str(uuid.uuid4()))
@@ -419,7 +530,11 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                             item,
                             "capture",
                             outcome,
-                            message=capture_message(value.get("code")) if outcome == "failed" else None,
+                            message=(
+                                capture_message(value.get("code"))
+                                if outcome == "failed"
+                                else "Found the matching offer and saved flyer evidence."
+                            ),
                         )
                         emit(
                             "capture",
@@ -430,7 +545,10 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                     config.flyer,
                     directory / "captures",
                     identifier=identifier,
-                    selected=batch,
+                    selected=[{**offer, "allow_price_change": True, "analysis_offer": {
+                        "category": analysis_category(config, offer), "valid_from": offer["valid_from"], "valid_to": offer["valid_to"],
+                        "flyer_valid_from": offer["flyer_from"], "flyer_valid_to": offer["flyer_to"],
+                    }} for offer in batch],
                     retry_failed=True,
                     timeout=30,
                     progress=captured,
@@ -451,6 +569,9 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                     server = None
                     for item in manifest["items"]:
                         check_cancelled()
+                        if reason := current_exclusion(config, by_id[item["item_id"]]):
+                            skip_ineligible(by_id[item["item_id"]], reason)
+                            continue
                         current_item = {
                             **{k: item[k] for k in ["item_id", "name", "merchant"]},
                             "source_url": item["item_url"],
@@ -513,6 +634,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                 "source_fingerprint": item["fingerprint"],
                             }
                             try:
+                                require_current(config, by_id[item["item_id"]])
                                 cache_key = digest([settings, item["fingerprint"], bundle(item)])
                                 cache_file = directory / "cache" / (cache_key + ".json")
                                 value = cache_read(cache_file, cache_key)
@@ -537,6 +659,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         text = text_cache["value"]
                                     else:
                                         try:
+                                            require_current(config, by_id[item["item_id"]])
                                             text = ocr(
                                                 [evidence_dir / p["screenshot"] for p in bundle(item)],
                                                 runtime,
@@ -552,7 +675,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         )
                                     check_cancelled()
                                     record["ocr"] = text
-                                    record_history(history_root, item, "ocr", "succeeded")
+                                    record_history(history_root, item, "ocr", "succeeded", message="Read text from the flyer capture.")
                                     if not text["text"].strip() or len(text["text"]) > 6000:
                                         result = {
                                             "status": "invalid_output",
@@ -565,10 +688,11 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         )
                                         record_history(history_root, item, "llm", "running")
                                         check_cancelled()
+                                        require_current(config, by_id[item["item_id"]])
                                         if server is None:
                                             try:
                                                 server = stack.enter_context(
-                                                    vision_server(runtime, text_only=True)
+                                                    vision_server(runtime, **model_options)
                                                 )
                                             except Exception as error:
                                                 check_cancelled()
@@ -582,6 +706,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                                     critical_error(error)
                                                     or FatalAnalysisError("runtime_start_failed")
                                                 ) from error
+                                        require_current(config, by_id[item["item_id"]])
                                         result = text_extract(text["text"], server)
                                         check_cancelled()
                                     if result["status"] != "extracted":
@@ -595,6 +720,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         value = None
                                     else:
                                         fields = validate(result["fields"])
+                                        record_history(history_root, item, "llm", "succeeded", message="The model returned structured offer details.")
                                         value = {
                                             "fields": fields,
                                             "ocr": text,
@@ -621,6 +747,49 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         "reconciliation_version": RECONCILIATION_VERSION,
                                         "issues": validate_evidence(fields, value["ocr"]["text"], item),
                                     }
+                                    evidence = verified_capture(item)
+                                    value["detail_evidence"] = {
+                                        "verified_title": evidence["title"] if evidence else None,
+                                        "verified_description": (evidence.get("description") or "")[:600] if evidence else None,
+                                        "verified_price": str(evidence.get("price") or "")[:32] if evidence else None,
+                                        "ocr_excerpt": value["ocr"]["text"][:1200],
+                                        "conditions_complete": bool(evidence and evidence.get("conditions_complete")),
+                                        "model_fields": model_fields,
+                                    }
+                                    if value.get("reference_classification", {}).get("status") in {None, "unavailable"}:
+                                        emit("reference", f"Checking the reference product family: {label}.")
+                                        try:
+                                            candidates = shortlist(config, {**item, "category": fields["category"]})
+                                            if candidates:
+                                                record_history(history_root, item, "reference", "running")
+                                                check_cancelled()
+                                                require_current(config, by_id[item["item_id"]])
+                                                if server is None:
+                                                    server = stack.enter_context(vision_server(runtime, **model_options))
+                                                require_current(config, by_id[item["item_id"]])
+                                                value["reference_classification"] = classify_reference(server, *candidates)
+                                                check_cancelled()
+                                            else:
+                                                value["reference_classification"] = {"status": "no_candidates"}
+                                        except OfferOutOfScope:
+                                            raise
+                                        except Exception:
+                                            check_cancelled()
+                                            stack.close()
+                                            server = None
+                                            value["reference_classification"] = {"status": "unavailable"}
+                                        classification = value["reference_classification"]["status"]
+                                        record_history(
+                                            history_root, item, "reference",
+                                            "failed" if classification == "unavailable" else "succeeded",
+                                            message={
+                                                "confirmed": "The model family agrees with a compatible catalog series.",
+                                                "review": "The model suggested a family. The catalog match needs review.",
+                                                "abstained": "The model found no supported product family.",
+                                                "no_candidates": "No eligible catalog family was available to classify.",
+                                                "unavailable": "Reference classification could not finish.",
+                                            }[classification],
+                                        )
                                     atomic_json(
                                         cache_file,
                                         {"key": cache_key, "value": value, "sha256": digest(value)},
@@ -628,6 +797,8 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                     record.update(
                                         value, status="needs_review" if value["issues"] else "checks_passed"
                                     )
+                            except OfferOutOfScope as error:
+                                record.update(status="skipped", code=str(error), phase="selection")
                             except requests.Timeout:
                                 check_cancelled()
                                 # An abandoned HTTP request can still be generating or queued.
@@ -673,7 +844,59 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                 )
                         if record["status"] == "failed" and record.get("phase") == "capture":
                             record["reason"] = capture_message(record.get("code"))
+                        if record["status"] in {"checks_passed", "needs_review"}:
+                            reason = current_exclusion(config, by_id[item["item_id"]])
+                            if reason:
+                                record.update(status="skipped", code=reason, phase="selection")
+                        if record["status"] in {"checks_passed", "needs_review"}:
+                            check_cancelled()
+                            emit("validation", f"Checking extracted details against the flyer: {label}.")
+                            try:
+                                proposed, reasons, review = application_candidates(
+                                    item, record["fields"], record["ocr"]["text"], replace=item_id is not None
+                                )
+                                if "price" in proposed:
+                                    record["issues"] = validate_evidence(
+                                        record["fields"], record["ocr"]["text"], {**item, "price": proposed["price"]}
+                                    )
+                                    record["issues"] = [
+                                        issue for issue in record["issues"]
+                                        if issue != "Extracted price does not unambiguously agree with the source price."
+                                    ]
+                                    record["status"] = "needs_review" if record["issues"] else "checks_passed"
+                                category_conflict = any("category conflicts" in issue.lower() for issue in record["issues"])
+                                identity_verified = verified_identity(item, record["fields"], record["ocr"]["text"])
+                                family = (
+                                    record.get("reference_classification", {}).get("family")
+                                    if identity_verified and not category_conflict else None
+                                )
+                                def select_reference(effective, original):
+                                    try:
+                                        if corrections.get(identity(item), item["category"]) == original["category"]:
+                                            return resolve_reference(config, family, effective, original)
+                                    except (OSError, ValueError, sqlite3.Error):
+                                        pass
+                                    return None, None
+
+                                require_current(config, by_id[item["item_id"]])
+                                applied = apply_analysis(
+                                    config, item, record, proposed, reasons,
+                                    resolve_reference=select_reference if family else None,
+                                    replacement=replacement,
+                                )
+                                record["application"] = {
+                                    **applied, "review": [*review, *applied["review"]],
+                                }
+                            except OfferOutOfScope as error:
+                                record.update(status="skipped", code=str(error), phase="selection")
+                            except Exception as error:
+                                print(json.dumps({"stage": "application_error", "item_id": item_id, "error": str(error)}), flush=True)
+                                record["application"] = {
+                                    "changes": [], "review": ["Could not apply corrections. Reload the offer before trying again."],
+                                }
                         record["processed_at"] = now()
+                        if item_id is not None:
+                            record["analysis_snapshot"] = snapshot
                         outcome = (
                             "skipped"
                             if record["status"] == "skipped"
@@ -688,10 +911,12 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                             if outcome == "skipped"
                             else "capture"
                             if record.get("phase") == "capture"
+                            else "llm"
+                            if outcome == "failed" and record.get("phase") == "llm"
                             else "validation",
                             outcome,
                             result=record,
-                            message="Original item page identifies non-product content; OCR was not run."
+                            message="Offer is outside the active grocery analysis scope or is non-product content."
                             if outcome == "skipped"
                             else "Critical worker error; analysis must stop."
                             if item_fatal
@@ -700,12 +925,9 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                             if outcome == "failed" and record.get("phase") == "capture"
                             else "Offer extraction failed; continuing with the remaining offers."
                             if outcome == "failed"
-                            else f"{len(record['issues'])} validation issue(s); human review required."
-                            + (
-                                " Evidence corrections: " + ", ".join(record["field_origins"]) + "."
-                                if record.get("field_origins")
-                                else ""
-                            ),
+                            else "Check the flagged flyer details."
+                            if record["issues"] or record.get("application", {}).get("review")
+                            else "Flyer checks passed.",
                         )
                         atomic_json(directory / "items" / (item["key"] + ".json"), record)
                         report["items"].append(record)
@@ -715,7 +937,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                             f"{label}: {record['reason']}"
                             + (" Continuing with the remaining offers." if item_id is None else "")
                             if outcome == "failed" and record.get("phase") == "capture"
-                            else f"{label}: {'skipped non-product content' if outcome == 'skipped' else 'critical worker error; stopping analysis' if item_fatal else 'extraction failed; continuing with remaining offers' if outcome == 'failed' else 'extracted, review needed' if record['issues'] else 'extracted, evidence checks passed'}.",
+                            else f"{label}: {'skipped ineligible offer' if outcome == 'skipped' else 'critical worker error; stopping analysis' if item_fatal else 'extraction failed; continuing with remaining offers' if outcome == 'failed' else 'extracted, review needed' if record['issues'] else 'extracted, evidence checks passed'}.",
                         )
                         if item_fatal:
                             raise item_fatal
@@ -761,7 +983,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
             if paused
             else "This offer is not eligible for AI analysis. Check its category and original offer link."
             if item_id is not None and not inputs
-            else "No eligible Produce offers were found for this shopping week. Non-produce items were excluded."
+            else "No eligible offers were found for this shopping week."
             if not inputs
             else "Item analysis couldn't extract details. Saved work is kept; Resume retries this offer."
             if item_id is not None and any(r["status"] == "failed" for r in report["items"])
@@ -769,7 +991,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
             if item_id is not None
             else f"Weekly analysis finished with {report['progress']['errors']} failed offers. Completed proposals are saved; Resume retries failed offers."
             if any(r["status"] == "failed" for r in report["items"])
-            else "Weekly analysis finished. Download results to review proposals and failed items."
+            else "Weekly analysis finished. Verified details are saved; uncertain fields need review."
         )
         current_item = None
         emit(report["status"], message)

@@ -180,3 +180,67 @@ test("personal references and explicit removals override previews, with current 
     null,
   );
 });
+
+test("applied analysis becomes the active reference on detail and Browse and expires with the catalog generation", () => {
+  const item = getItem(2, "", "ON")!;
+  const generation = lookupBenchmark(
+    item,
+    item.benchmark!.product_id,
+    "",
+    "ON",
+  )!.generation;
+  const file = path.join(dir, "state", "product-details.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const write = (version: string) =>
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        version: 1,
+        offers: {
+          [item.category_key!]: {
+            price_key: item.price_key,
+            source_hash: "assumed-reference-fixture",
+            revision: "revision-1",
+            manual: {},
+            ai: {
+              description: "Product of Canada",
+              quantity: {
+                text: "1 kg",
+                unit: "per_100g",
+                mode: "package",
+                divisor: 10,
+              },
+            },
+            reference: {
+              product_id: item.benchmark!.product_id,
+              series: "Apples, per kilogram",
+              generation: version,
+              unit: "per_100g",
+              category: item.category,
+              offer_revision: "revision-1",
+            },
+          },
+        },
+      }),
+    );
+  try {
+    write(generation);
+    const detail = getItem(2, "", "ON")!;
+    const tile = runQuery(filters).items.find((row) => row.item_id === 2)!;
+    assert.equal(detail.description, "Product of Canada");
+    assert.equal(detail.benchmark?.method, "verified_analysis");
+    assert.equal(tile.benchmark?.product_id, detail.benchmark?.product_id);
+    assert.equal(
+      tile.benchmark?.percent_difference,
+      detail.benchmark?.percent_difference,
+    );
+    assert.equal(detail.benchmark?.geography, "Ontario");
+    write("retired-catalog-generation");
+    const expired = getItem(2, "", "ON")!.benchmark;
+    assert.notEqual(expired?.method, "verified_analysis");
+    assert.equal(expired?.status, "not_comparable");
+    assert.equal(expired?.benchmark_price, null);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});

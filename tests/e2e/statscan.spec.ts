@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 
 for (const width of [320, 390, 768, 1280]) {
   test(`StatCan search, geography, monthly values and shareable years at ${width}px`, async ({
@@ -287,7 +287,7 @@ test("trends navigation retains flyer filters and shared disclosure semantics", 
   await expect(
     page.getByRole("combobox", { name: "Price geography" }),
   ).toHaveValue("6");
-  await page.getByRole("link", { name: "Browse", exact: true }).click();
+  await page.getByRole("link", { name: "Browse", exact: true }).first().click();
   await expect(page).toHaveURL(/q=Apples/);
   await expect(page).toHaveURL(/province=ON/);
   await expect(page).toHaveURL(/category=produce/);

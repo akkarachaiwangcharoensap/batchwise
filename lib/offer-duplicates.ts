@@ -1,5 +1,16 @@
 import { MANUAL_CATEGORY_SQL } from "./category-overrides";
 import { MANUAL_PRICE_SQL } from "./price-overrides";
+import {
+  PRODUCT_BASIS_SQL,
+  PRODUCT_BRAND_SQL,
+  PRODUCT_DESCRIPTION_SQL,
+  PRODUCT_NAME_SQL,
+  PRODUCT_PATCH_SQL,
+  PRODUCT_POST_SQL,
+  PRODUCT_PRICE_SQL,
+  PRODUCT_UNIT_PRICE_SQL,
+  PRODUCT_UNIT_SQL,
+} from "./product-details";
 
 /** Only delivery identities/images may differ; retain placement and every offer term. */
 export function offerPayload(raw: unknown): string | null {
@@ -72,8 +83,10 @@ export const VISIBLE_OFFERS_CTES = `offer_locations AS MATERIALIZED (
         i.category,i.category_basis,i.category_rule,i.category_confidence,i.category_note,
         i.storage,i.storage_basis,i.calc_unit_price,i.calc_unit,i.calc_basis,
         i.link_source,CASE WHEN i.link_source='constructed' THEN NULL ELSE i.item_url END,
-        COALESCE(${MANUAL_PRICE_SQL},i.price),COALESCE(${MANUAL_CATEGORY_SQL},i.category))
-    ORDER BY (${MANUAL_CATEGORY_SQL} IS NOT NULL OR ${MANUAL_PRICE_SQL} IS NOT NULL) DESC,
+        ${PRODUCT_NAME_SQL},${PRODUCT_BRAND_SQL},${PRODUCT_DESCRIPTION_SQL},
+        ${PRODUCT_PRICE_SQL},${PRODUCT_POST_SQL},${PRODUCT_UNIT_SQL},${PRODUCT_UNIT_PRICE_SQL},${PRODUCT_BASIS_SQL},
+        COALESCE(${MANUAL_CATEGORY_SQL},i.category))
+    ORDER BY (${MANUAL_CATEGORY_SQL} IS NOT NULL OR ${MANUAL_PRICE_SQL} IS NOT NULL OR ${PRODUCT_PATCH_SQL} IS NOT NULL) DESC,
       f.last_seen_at DESC,f.id DESC,i.id ASC
   ) AS copy_rank
   FROM items i JOIN flyers f ON f.id=i.flyer_id JOIN merchants m ON m.id=f.merchant_id

@@ -1,8 +1,11 @@
 "use client";
+import { ANALYSIS_CATEGORIES } from "@/lib/analysis-eligibility";
+import { categoryLabel } from "@/lib/categories";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Job } from "@/lib/types";
 import { currentFlyerWeek } from "@/lib/flyer-history";
+import InfoTip from "./InfoTip";
 
 interface AnalysisStatus {
   enabled: boolean;
@@ -177,15 +180,20 @@ export default function WeeklyAnalysis() {
       className="settings-section"
       aria-labelledby="weekly-analysis-title"
     >
-      <h2 id="weekly-analysis-title">Analyze weekly flyer offers</h2>
+      <div className="reference-picker-heading">
+        <h2 id="weekly-analysis-title">Analyze weekly flyer offers</h2>
+        <InfoTip label="About weekly analysis">
+          Reads active, non-expired offers in{" "}
+          {ANALYSIS_CATEGORIES.map(categoryLabel).join(", ")}. Verified details
+          are saved; uncertain fields need review. Weekly runs preserve manual
+          edits and references. Analyze an item again to replace supported
+          details. Runs locally on CPU; keep the app and computer running.
+          Cancel keeps completed work. Resume retries unfinished or failed
+          offers.
+        </InfoTip>
+      </div>
       <p>
-        Extract produce details from this week’s original offer pages using OCR
-        and a small local model. Only items categorized as Produce are analyzed.
-        You can keep browsing while it runs.
-      </p>
-      <p className="extraction-warning">
-        Automatic classification and OCR/LLM extraction can be inaccurate or
-        wrong. Check the original offer before using a proposal.
+        Read active grocery offers, verify product details and check references.
       </p>
       <div className="actions analysis-actions" aria-label="Analysis controls">
         <button
@@ -402,45 +410,6 @@ export default function WeeklyAnalysis() {
         </div>
       )}
 
-      <details className="quiet-details">
-        <summary>Scope, timing &amp; saved results</summary>
-        <p>
-          Selects only Produce offers with supported item links from the current
-          Thursday–Wednesday shopping week across all stores, honoring manual
-          category corrections. Non-produce and unclassified items are excluded
-          before capture or OCR. English/French OCR runs before a small CPU
-          model extracts product, category, quantity, price and conditions.
-          Promotional text, page labels and unpriced annotation entries are
-          skipped with recorded reasons. Genuine produce entries without prices
-          are retained for extraction. Older all-category runs require Restart
-          analysis to use this produce-only scope.
-        </p>
-        <p>
-          Results are suggestions to review; your prices, categories and saved
-          reference choices are unchanged. When no Statistics Canada product
-          matches, a suitable Custom reference can be used automatically.
-          Analysis continues until all eligible offers are processed or you
-          click Cancel analysis. Resume reuses completed evidence and extraction
-          after cancellation or an interruption.
-        </p>
-        <p>
-          No GPU is required. OCR and the local model run on CPU on macOS,
-          Windows or Linux. If an offer exceeds the CPU time limit, its evidence
-          is retained and the next offer continues. Resume retries failed
-          offers.
-        </p>
-        <p>
-          Individual offer failures do not stop analysis, even when several
-          offers fail in a row. Analysis stops for critical worker errors such
-          as unavailable storage, exhausted memory, or a capture/model runtime
-          that cannot start safely.
-        </p>
-        <p>
-          Thousands of offers can take hours in total on CPU. The estimate
-          covers all remaining offers. Keeping this page open is optional; keep
-          the local app and computer running.
-        </p>
-      </details>
       {(analysis || status?.run) && (
         <details className="quiet-details analysis-downloads">
           <summary>Results &amp; downloads</summary>

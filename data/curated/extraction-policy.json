@@ -8,5 +8,13 @@
     "^(?:download|téléchargez|scan|scannez|sign up|inscrivez|join|adhérez)\\b.*(?:app|application|qr|club|newsletter|infolettre|account|compte)",
     "^(?:bannière|banner|cover|couverture|table of contents|sommaire)(?:\\b|_)",
     "^(?:tous les détails|all (?:the )?details|learn more|en savoir plus|click here|cliquez ici|shop now|magasinez maintenant)(?:[.! ]|$)"
+  ],
+  "analysis_scope": "active-grocery-2",
+  "analysis_categories": [
+    "produce",
+    "meat",
+    "seafood",
+    "dairy_eggs",
+    "canned_jarred"
   ]
 }

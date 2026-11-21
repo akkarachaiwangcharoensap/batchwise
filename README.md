@@ -159,7 +159,7 @@ and their parameters remain unchanged.
 What the flyer says (name, price, dates, description, images) is shown as stored. Anything the
 ingest script worked out is labelled as such:
 
-- A dashed outline means a best guess: "Fresh (assumed)", "Frozen (from product type)",
+- A dashed outline means a best guess: "Fresh" with freshness information, "Frozen (from product type)",
   "Category uncertain".
 - "about 88¢ per 100 g (calculated)" is computed from the price and a weight or package size.
 - The item page lists the basis, the matched word and the confidence for every label.
@@ -479,13 +479,13 @@ primary/secondary actions and destructive actions retain distinct roles. Existin
 automatic option saves, explicit price/name saves, confirmation previews and
 Watchlist Undo continue to work as before.
 
-## Benchmark units and personal mappings
+## Benchmark units and listing references
 
 Normalized prices now use the matched StatCan series' published basis: per kg for meat, or the actual reference package such as 454 g butter, 2 L milk, or a dozen eggs. Unlinked mass/volume prices display per kg/per L. Original flyer-stated prices and existing per-100 g/per-100 mL API fields remain unchanged; only display values are converted. Both the flyer and benchmark use the same basis, including dollar and percentage differences.
 
 On an item page, **How this price compares** highlights the calculated dollar/percentage difference, with the flyer price beside the dated Statistics Canada average and visible monthly history. Use **Edit item → Comparison → Change reference** to search the available series. A broader category match, such as split chicken breast to Chicken breasts, is approximate. If quantity is missing or ambiguous, enter the quantity covered by the stated offer price; mass, volume and counts cannot be mixed. The lookup shows conversion, reference month, geography, fallback, quality flags and freshness. Missing observations or incompatible quantities show “No comparable benchmark”.
 
-Personal mappings are stored in your server database profile and appear on item tiles when the source generation and geography are current. Choose “No comparable reference for this item” to remove the reference, or “Reset to suggested reference” in Edit item to clear your personal choice. They do not modify shared curated seeds, source databases, server filters or savings sorting. Changed item evidence invalidates a choice; after a new StatCan release, reopen the item and confirm against the refreshed prices. The personal database and profile cookie must be available to save choices.
+Listing references are stored in a shared namespace in the server database and appear in item details, Browse comparisons, filters and sorting when the source generation and geography are current. Use **×** to remove a reference, or **Reset to suggested reference** to restore the current automatic suggestion. They do not modify source databases or curated matcher seeds. Changed source evidence invalidates stale choices. The app database and browser session must be available to save changes.
 
 `GET /api/items/:id/benchmark?product=<StatCan member ID>&postal=<postal code>` is a read-only lookup returning products, the selected series and an applicable provincial/national observation. `product=none` explicitly selects no benchmark. It remains available when automatic matching has no result; an unloaded StatCan dataset returns 503.
 
@@ -503,7 +503,7 @@ On an item, choose **Change reference → Custom**, then select a saved entry.
 Comparison tab. The library uses compact Edit/Delete row actions, with confirmation
 for deletion. Switching between Custom and Statistics Canada in the picker does
 not change the saved reference until you select a product.
-Comparisons explicitly identify **Custom · Your estimate** or **Statistics Canada**.
+Comparisons explicitly identify **Custom · Estimate** or **Statistics Canada**.
 Custom values are approximate personal points of reference, not published monthly
 averages, and have no fabricated price history. They work without StatCan access.
 Weight, volume and count must remain compatible; existing quantity corrections
@@ -513,9 +513,11 @@ Editing an entry updates all your linked items. Deleting it asks for confirmatio
 and removes their custom comparison without substituting an automatic reference.
 **Remove reference**, beside **Change reference**, removes only that item's selection and persists
 across reloads. **Reset to suggested reference** restores its automatic suggestion.
-Personal references affect display; shared comparison filters and sorting retain
-their existing source-based behavior. Custom references do not alter source data
-or other profiles.
+Selected reference snapshots and removals are shared listing settings, including
+Browse comparison filters. The rest of your Custom library remains private.
+Editing or deleting a selected library point updates its linked shared snapshot
+when that snapshot still agrees with the previous point. Source databases stay
+unchanged.
 
 Custom selection uses a searchable dropdown, like the StatCan picker. Focus the
 search to open it, type to filter, use ↑/↓ and Enter to select, and Escape to close
@@ -755,32 +757,51 @@ quantity invalidates the old correction rather than applying it blindly.
 `{price, key, expected}`: price is a valid amount or null to restore, key is the
 returned `price_key`, and expected is the previous manual price or null. Conflicting
 edits return 409. Item APIs add `source_price`, `source_price_display`, `price_key`
-and `price_basis` (`source|manual`); `price` and calculated unit prices reflect the
+and `price_basis` (`source|manual|analysis`); `price` and calculated unit prices reflect the
 applicable correction. Price-seed revisions participate in cache invalidation.
 
 
 ### One place to edit an item
 
-Use **Edit item** beside the watchlist action to edit inline. Three tabs keep each
-job focused: **Price & size**, **Comparison** (province, reference product and
-relationship), and **Category**. Shared corrections apply to this flyer listing
-for everyone; quantity and reference choices stay **On this device**. Price, quantity, category and reference changes save automatically with visible feedback.
+Use the pencil-labelled **Edit item** action on the **Overview** tab. Under
+**Price & size**, edit the name, description and explicit flyer quantity, with Store shown from the source retailer,
+then choose **Save product details**. Choose whether the quantity describes a
+package or the advertised price per unit. Shared flyer details, price and category
+corrections, comparison settings and reference choices apply to this listing
+throughout the application.
+The shared **Flyer details** section includes the price and preloads the listing's
+available fields, including an unambiguous recorded package size or rate. When
+the listing lacks a description, verified capture text can be opened separately.
 **Close** or Escape closes the panel and returns focus to its trigger.
 Arrow keys navigate the tabs. Editing preserves the Browse back destination.
 
-The selected reference card shows the full Statistics Canada product label,
-published unit, geography, reference month and monthly average. **Change comparison**
-opens the Comparison tab directly; the same card stays visible in the editor.
+**Change reference** opens the Comparison editor directly. It includes the reference
+product, region and relationship, along with the action to remove the reference.
 Profile-backed edits show Saving… followed by a brief Saved confirmation only
 after the server acknowledges them. Save errors stay visible with recovery actions.
 Price edits autosave after 600 ms or on leaving the field; invalid values stay in
 the editor with an explanation. Restore source price remains an explicit action.
 
-The calculated dollar/percentage difference leads the comparison. Monthly price
-history stays visible whenever a reference is available. Methodology, source
-evidence, original flyer links, descriptions and other-store offers remain expandable. Items
-without a reference show **Choose comparison**, which opens the relevant editor
-tab directly. Open a watchlist product by its name to access the same editor.
+**How this price compares** starts with the reference, the two prices and their
+calculated difference. Open **View monthly price history** for the chart and
+weight display units, or **About this reference & calculation** for the source
+series and conversion. Open a watchlist product by its name to access the same
+item page and editor.
+
+**Change history** shows when each manual or AI change was saved and the previous
+and new values. Choose **Delete entry** or **Clear history** to remove entries
+from this timeline while retaining the active corrections and saved AI evidence.
+New changes can appear after a clear. Legacy price and category events are
+retained in their seed files and hidden from the product timeline when deleted.
+
+The worker stores shared product details and their history in
+`PIPELINE_STATE_DIR/product-details.json`. Include it in backups with the price
+and category correction seeds. The web app reads corrections alongside the
+original flyer. Source revisions invalidate stale overlays. The protected
+`PATCH /api/items/:id/details` saves `{key, revision, fields}` using the item’s
+returned `product_correction.identity` and `product_correction.revision`.
+The protected `DELETE` route accepts `{key, event}` with an event ID or a
+`through:<timestamp>` cutoff for the listed history.
 
 ### Data overview and group settings
 
@@ -917,17 +938,24 @@ these metadata arrays locally; source/database records remain server-owned.
 ## Run weekly OCR + local model analysis
 
 Open **Settings → Manage data → Analyze weekly flyer offers**, then select
-**Start analysis**. This selects **Produce items only**, overlapping the current
-Thursday–Wednesday Eastern shopping week across every store/flyer. Saved manual
-category corrections take precedence. All other categories, including
-unclassified items, are excluded before capture, OCR or model inference and counted
-in the progress summary. They do not receive new OCR audit records. Promotion
-text, page labels, unsupported links and unpriced annotation entries are skipped
-with recorded reasons for produce candidates. Genuine produce candidates without
-prices remain eligible. It uses
-verified original offer-page screenshots, Tesseract English/French OCR, then the
-pinned 500M model as a **text-only CPU model** (no vision projector or GPU).
-Chromium closes before the model loads. The app remains usable during the job.
+**Start analysis**. Weekly and individual item analysis use the same worker:
+open the original offer, capture its title/text and screenshots, run English/French
+OCR, extract details with a small local model, verify the reference family against
+the current catalog, and apply only corroborated fields. Weekly analysis covers
+eligible offers in Produce, Meat and poultry, Seafood, Dairy and eggs, and
+Canned and jarred whose own dates and parent flyer dates are active now.
+Expired, upcoming and undated offers are excluded from weekly and individual
+analysis, even when they appear in Browse’s shopping-week grouping. Saved
+category corrections determine eligibility. Promotion text, page labels, unsupported links and unpriced
+annotations are skipped. Missing prices remain eligible for extraction.
+
+Analysis uses CPU text inference and closes Chromium before loading the model.
+`ENRICHMENT_TEXT_MODEL=auto` prefers the installed Qwen 2B model, otherwise uses
+Smol 500M. Set `qwen2b` or `smol500m` explicitly to select one. Checksums are
+verified before use; analysis never downloads a model. To install the 2B option,
+run `npm run enrichment:setup -- --model qwen2b`. Both models can make mistakes;
+identity, category, quantity, price and source evidence checks remain mandatory.
+The app stays available while analysis runs.
 
 The page polls progress every two seconds and shows processed/passed/flagged/failed
 counts, estimated remaining time and the latest 30 meaningful events. Progress names
@@ -939,13 +967,23 @@ then **Resume analysis**. Cancellation errors never imply the job has stopped.
 **Download results & log** is a compact summary of extracted fields, checks and
 activity. It omits repeated counters/settings/hashes and raw OCR from log events.
 **Results & downloads → Download evidence (larger)** retains the original diagnostic
-payload, including raw OCR and source fingerprints. Proposals always require review and never overwrite live
-prices, categories or saved reference choices. Evidence checks are not an independent
-measurement of category accuracy. Missing quantities, conflicting source prices,
-unsupported evidence and omitted purchase conditions are flagged. After completed
-analysis, the app retains an existing StatCan product match; when none exists, it
-can select a unique compatible product from your Custom library. Explicit saved
-reference choices and removals always take precedence.
+payload, including raw OCR and source fingerprints. Verified details are saved to
+the shared offer overlay; ambiguous quantities, unsupported changes and conflicting
+prices remain for review. Weekly processing preserves manual product edits and
+reference selections. **Analyze again** on an individual item explicitly replaces
+supported fields from original flyer evidence. It keeps any edits made after the
+run started and retains unsupported fields. If an eligible grocery offer is
+verified as non-food, explicit reanalysis removes its grocery reference. Offers
+classified outside the five supported categories cannot start or resume analysis. Evidence checks are not an
+independent accuracy measurement.
+
+Each parameter uses its own evidence checks. A specific electronic identity in
+the verified title and OCR takes precedence over a conflicting model category;
+French accents omitted by OCR do not prevent that verification. The original
+model values and correction reasons remain visible. An exact nominal package fit
+can support reference replacement even when the generic StatCan relationship is
+labelled approximate. Uncertain quantities or purchase terms stay flagged and do
+not block a separately verified non-food reference removal.
 
 Use `npm run dev:local` or `start:local` for local authorization. Remote persistent
 hosts require the existing refresh-token setup. The optional dependencies/runtime
@@ -967,16 +1005,16 @@ worker interruption. The old `ENRICHMENT_SESSION_SECONDS` setting is ignored.
 `ENRICHMENT_RUNTIME_DIR` defaults to `PIPELINE_STATE_DIR/enrichment-runtime`.
 Results, per-item files and full logs are in `PIPELINE_STATE_DIR/enrichment/`;
 background job metadata/logs use its existing `jobs/` directory. The weekly snapshot
-is invalidated when source fingerprints, the produce selection, week, pinned
-runtime/OCR or prompt change. Use **Restart analysis** for runs created under the
-older all-category scope; previous evidence and history remain saved.
+is invalidated when source fingerprints, week, selected model, runtime/OCR or
+prompt change. Use **Restart analysis** for older produce-only runs; previous
+evidence and history remain saved.
 
 A three-offer saved-image smoke test took 11.926 seconds including OCR/model startup,
 with 1.06 GiB peak sampled model-server RSS on the development M1 Max (32 GiB RAM).
 The model still made factual errors. This is not a 4–8 GiB whole-app measurement
 or a full-week runtime guarantee. The earlier development inventory contained
 8,076 weekly offers before the produce-only restriction. This is not a current
-produce count; runtime depends on the number of eligible Produce offers and
+offer count; runtime depends on the number of eligible offers and
 screenshot time. The background worker preserves progress and runs continuously; it does not impose
 an automatic 15-minute pause. The separate evaluation pilot retains its explicit
 `--budget` option.
@@ -1072,28 +1110,43 @@ unfinished AI attempts have no origin badge. Rules are existing keyword heuristi
 independent of OCR/LLM. AI extracted means suggested details were read; it does not
 claim independent verification or approval.
 
-On an item page, **AI results & activity** separates suggested details from the
+On an item page, the **AI analysis** tab shows applied changes and details that
+need review. **AI results & activity** keeps suggested details and the
 collapsed timestamped activity list. **Clear activity** clears the currently listed
 events after confirmation; it keeps current corrections, extracted suggestions,
 caches and raw run evidence. New events can appear afterward, including during
 analysis. Clearing works without model assets. Hidden manual events are recorded
 in the item's audit sidecar; the correction seed files stay unchanged.
+**Suggested details** shows the verified title and price, original model title
+when it differs, a collapsible OCR excerpt, and purchase-condition decisions.
+Excluded validity dates show how often the model reported them. Explicit item
+analysis also asks the pinned local model to classify the verified product name
+against a short compatible StatCan catalog list. The matcher selects the series
+using the offer's explicit basis, including package-size ties such as the 10 lb
+potato bag and the 4.54 kg StatCan series.
 
 **Use source price** appears beside the item actions when its price was manually
 changed. It reuses the protected price-reset endpoint and preserves personal
 comparison preferences. **Analyze item** / **Analyze again** runs capture, OCR,
-the CPU model and validation for that one Produce offer, even if its flyer has
+the CPU model and validation for that one offer in any category, even if its flyer has
 expired. The section shows current progress and offers Cancel and Resume. Item
 snapshots live in `PIPELINE_STATE_DIR/enrichment/item-runs/<item-id>/`; they do not
 replace weekly snapshots or downloads. Item and weekly runs share one worker/CPU
 slot. A blocking run has a link to its controls. Item actions use the existing
-local/token authorization and do not save tokens in browser storage. Suggestions
-never automatically change the displayed price or category, or overwrite saved
-reference choices. With no StatCan product match, a suitable Custom reference can
-be selected automatically after analysis; see the fallback policy below.
+local/token authorization and do not save tokens in browser storage. Explicit
+item analysis saves corroborated product details and can correct a recorded
+quantity or add the verified description. A conflicting price requires a recent
+capture and confirmed purchase terms. Explicit reanalysis replaces only supported
+fields and preserves edits made after the run started.
+The automatic comparison can use the model-confirmed StatCan family when the
+matcher identifies a compatible series and the current catalog supports it.
+Shared reference selections take precedence during weekly processing. Explicit
+reanalysis can replace them after verification; removed references stay removed
+until a supported replacement is ready. **What changed** and **Change history**
+show saved updates. Weekly analysis uses the same verified application stages.
 
 Automatic classification and OCR/LLM extraction can be inaccurate or wrong. The app
-shows this warning beside the weekly action and in each item's history. Passing
+keeps the explanation in the weekly action’s information control and in item evidence. Passing
 schema/evidence checks does not establish category accuracy or approve a match.
 Automatic audit files live in `PIPELINE_STATE_DIR/enrichment/item-history/` and
 are matched against current offer identity, source hash and source price. Changed
@@ -1173,12 +1226,22 @@ title is also present in OCR. The original model fields stay in the run evidence
 and the proposal explains evidence-based corrections. Duplicate conditions and
 OCR-confirmed validity-date-only entries are removed; purchase restrictions stay
 subject to validation. Category conflicts still block reference fallback.
-A missing quantity may still allow a product reference, but a numeric Custom
-comparison requires a reliable existing flyer quantity. OCR quantities are not
-silently applied and package weights are not guessed.
+A missing quantity may still allow a product reference. A numeric Custom
+comparison requires a reliable flyer quantity or an explicit personal input.
+An item run can supply a corroborated quantity for that comparison.
 
 The item page labels this **Automatic Custom reference**. It remains a personal,
-approximate estimate. Saved product selections take priority. **Remove reference**
+approximate estimate. A saved selection stays active until you edit it or **Analyze
+again** verifies a compatible Statistics Canada replacement for that offer and
+area. **Change history** shows the previous and new reference and other saved
+changes. Reference entries are visible to the profile that made the request.
+Manual item edits are recorded when saved, including personal comparison
+settings changed from the item editor. Refreshing a cached comparison does
+not create a history entry.
+**AI analysis** shows the run steps, model output, flyer evidence, and validation
+decisions. Failed or uncertain
+runs keep your selection, as do edits you make during analysis. Your Custom
+reference stays in your library. **Remove reference**
 stays empty while browsing or running weekly analysis. Explicitly running
 **Analyze again**/**Resume analysis** on that item restores automatic suggestions
 after a removal, while retaining your quantity/pricing settings. A failed start
@@ -1198,5 +1261,24 @@ StatCan/Custom suggestions while preserving your entered quantity. Selecting or
 removing a reference afterward takes precedence; another profile or weekly run
 cannot restore a removed reference for you. OCR/source reconciliation also runs on
 valid saved extraction caches, so old merchant-name mistakes can be repaired on
-Resume without another model call. These corrections do not change the source
-price, category or package quantity and are not independent accuracy verification.
+Resume without another model call. Applied values appear in the product’s change
+history and the original flyer records remain available.
+
+### Shared listing corrections and compact item controls (November 20, 2026)
+
+The item editor shows **Store** from the source retailer. Product name,
+description, price, quantity and category corrections are durable shared listing
+values. Reference selections, comparison settings and the compact **×** removal
+control also apply across the application, including item responses and Browse
+comparison filters. Existing source rows and ingestion invocations are preserved.
+Private shopping lists, custom-reference libraries and area/filter preferences
+retain their browser profiles. Selecting a Custom reference includes a snapshot of
+that chosen reference with the shared listing; the rest of the library stays private.
+Earlier profile-specific choices remain available until a shared choice supersedes
+them. Conflicting saves are rejected rather than silently overwriting newer edits.
+
+Freshness details and other secondary explanations use hover/click information
+controls. Item section navigation scrolls smoothly and respects reduced motion.
+**Browse** preserves the previous list's filters, loaded results and scroll position.
+The curated electronics identity rules are in `data/curated/product-identities.json`;
+they also protect against stale source classifications and brand keyword overlap.

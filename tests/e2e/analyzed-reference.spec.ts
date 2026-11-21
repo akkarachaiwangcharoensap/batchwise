@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import Database from "better-sqlite3";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -91,10 +91,10 @@ for (const scenario of ["kiwi", "garlic"] as const)
         ).toBeVisible();
         await page.goto("/item/2?province=ON");
         await expect(
-          page
-            .getByLabel("Selected Statistics Canada reference", { exact: true })
-            .last(),
-        ).toContainText("No reference selected");
+          page.getByText("Choose a reference to compare prices.", {
+            exact: true,
+          }),
+        ).toBeVisible();
         const history = path.join(root, "state", "enrichment", "item-history");
         fs.mkdirSync(history, { recursive: true });
         auditFile = path.join(
@@ -134,12 +134,10 @@ for (const scenario of ["kiwi", "garlic"] as const)
         );
         await page.reload();
         const comparison = page.locator(".reference-context");
-        await expect(comparison).toContainText(
-          "Automatically selected your matching Custom reference",
+        await expect(comparison).toContainText("Automatic Custom reference");
+        await expect(page.locator(".reference-summary")).toContainText(
+          referenceName,
         );
-        await expect(
-          page.getByLabel("Selected custom reference", { exact: true }).last(),
-        ).toContainText(referenceName);
         if (garlic) {
           await expect(comparison).toContainText(
             "Organic flyer item compared with a general Garlic reference",
@@ -150,6 +148,7 @@ for (const scenario of ["kiwi", "garlic"] as const)
           await expect(comparison).toContainText(
             "No reliable flyer quantity is available",
           );
+          await page.getByRole("tab", { name: "AI analysis" }).click();
           await page.getByText("Suggested details", { exact: true }).click();
           await expect(
             page.getByRole("region", { name: "AI results & activity" }),
@@ -170,10 +169,10 @@ for (const scenario of ["kiwi", "garlic"] as const)
         const privatePage = await other.newPage();
         await privatePage.goto("http://127.0.0.1:3101/item/2?province=ON");
         await expect(
-          privatePage
-            .getByLabel("Selected Statistics Canada reference", { exact: true })
-            .last(),
-        ).toContainText("No reference selected");
+          privatePage.getByText("Choose a reference to compare prices.", {
+            exact: true,
+          }),
+        ).toBeVisible();
         await page.goto(`/?q=${garlic ? "GARLIC" : "Kiwis"}&province=ON`);
         const tile = page
           .locator(".tile")
@@ -195,16 +194,18 @@ for (const scenario of ["kiwi", "garlic"] as const)
           );
         }
         await tile.locator("a.tile__link").click();
+        await openItemEditor(page, "Comparison");
         await page
           .getByRole("button", { name: "Remove reference", exact: true })
           .click();
         await page.reload();
         await expect(
-          page
-            .getByLabel("Selected Statistics Canada reference", { exact: true })
-            .last(),
-        ).toContainText("No reference selected");
+          page.getByText("Choose a reference to compare prices.", {
+            exact: true,
+          }),
+        ).toBeVisible();
         if (garlic) {
+          await page.getByRole("tab", { name: "AI analysis" }).click();
           const section = page.getByRole("region", {
             name: "AI results & activity",
           });
@@ -256,7 +257,7 @@ for (const scenario of ["kiwi", "garlic"] as const)
               },
             });
           });
-          await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+          await page.reload();
           await expect(
             section.getByRole("button", { name: "Analyze again", exact: true }),
           ).toBeEnabled();
@@ -267,18 +268,17 @@ for (const scenario of ["kiwi", "garlic"] as const)
             "Test worker could not start",
           );
           await expect(
-            page
-              .getByLabel("Selected Statistics Canada reference", {
-                exact: true,
-              })
-              .last(),
-          ).toContainText("No reference selected");
+            section.getByRole("button", {
+              name: "Use suggested reference",
+              exact: true,
+            }),
+          ).toBeVisible();
           reject = false;
           await section
             .getByRole("button", { name: "Analyze again", exact: true })
             .click();
           await expect(section).toContainText(
-            "Automatic reference suggestions restored",
+            "Analysis started with automatic reference suggestions",
           );
           const repaired = JSON.parse(fs.readFileSync(auditFile, "utf8"));
           repaired.updated_at = "2026-11-18T13:00:00Z";
@@ -302,36 +302,32 @@ for (const scenario of ["kiwi", "garlic"] as const)
           fs.writeFileSync(auditFile, JSON.stringify(repaired));
           runState = "done";
           await expect(section).toContainText("Item analysis finished.");
-          await expect(
-            page
-              .getByLabel("Selected custom reference", { exact: true })
-              .last(),
-          ).toContainText(referenceName);
+          await expect(page.locator(".reference-summary")).toContainText(
+            referenceName,
+          );
           await page.reload();
-          await expect(
-            page
-              .getByLabel("Selected custom reference", { exact: true })
-              .last(),
-          ).toContainText(referenceName);
+          await expect(page.locator(".reference-summary")).toContainText(
+            referenceName,
+          );
           await section.getByText("Suggested details", { exact: true }).click();
           await expect(
             section.getByRole("list", { name: "Evidence corrections" }),
           ).toContainText("verified flyer title and OCR");
           await expect(section).not.toContainText("metro");
+          await openItemEditor(page, "Comparison");
           await page
             .getByRole("button", { name: "Remove reference", exact: true })
             .click();
+          await page.getByRole("tab", { name: "AI analysis" }).click();
           await section
             .getByRole("button", {
               name: "Use suggested reference",
               exact: true,
             })
             .click();
-          await expect(
-            page
-              .getByLabel("Selected custom reference", { exact: true })
-              .last(),
-          ).toContainText(referenceName);
+          await expect(page.locator(".reference-summary")).toContainText(
+            referenceName,
+          );
         } else {
           await openItemEditor(page, "Comparison");
           await page
@@ -340,11 +336,9 @@ for (const scenario of ["kiwi", "garlic"] as const)
               exact: true,
             })
             .click();
-          await expect(
-            page
-              .getByLabel("Selected custom reference", { exact: true })
-              .last(),
-          ).toContainText(referenceName);
+          await expect(page.locator(".reference-summary")).toContainText(
+            referenceName,
+          );
           await page
             .getByRole("button", { name: "Close editor", exact: true })
             .click();
@@ -365,10 +359,10 @@ for (const scenario of ["kiwi", "garlic"] as const)
           .click();
         await page.goto("/item/2?province=ON");
         await expect(
-          page
-            .getByLabel("Selected Statistics Canada reference", { exact: true })
-            .last(),
-        ).toContainText("No reference selected");
+          page.getByText("Choose a reference to compare prices.", {
+            exact: true,
+          }),
+        ).toBeVisible();
       } finally {
         await other.close();
         if (db.open) db.close();

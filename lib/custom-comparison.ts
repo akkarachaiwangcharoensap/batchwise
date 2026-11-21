@@ -24,7 +24,7 @@ export function customLookup(
             value: reference.price,
             canonical_price: price.price,
             ref_month: reference.date ? reference.date.slice(0, 7) : "",
-            geography: reference.area || "Your estimate",
+            geography: reference.area || "Custom estimate",
             geography_id: "custom",
             status: "",
             symbol: "",
@@ -46,6 +46,7 @@ export function customComparison(
   choice: PersonalChoice,
   reference: CustomReference | undefined,
 ): Benchmark | null {
+  reference ??= choice.customReference;
   if (!reference) return null;
   const basis = customPrice(reference);
   const pricing = resolveFlyerPrice({
@@ -68,7 +69,7 @@ export function customComparison(
     confidence: "low",
     tokens: [],
     explanation:
-      "Custom reference entered by you; approximate and not independently verified.",
+      "Custom estimate selected for this listing; approximate and not independently verified.",
     unit: basis.unit,
     unit_quantity: basis.quantity,
     source_unit: customProduct(reference).source_unit,
@@ -78,8 +79,8 @@ export function customComparison(
     basis:
       pricing.from === "default" || choice.assumed
         ? "Assumed per-unit basis"
-        : "Personal price basis",
-    geography: reference.area || "Your estimate",
+        : "Selected comparison basis",
+    geography: reference.area || "Custom estimate",
     geography_id: null,
     requested_scope: "custom",
     fallback: false,
@@ -94,7 +95,8 @@ export function customComparison(
           : pct < 0
             ? "below_benchmark"
             : "above_benchmark",
-    reason: pricing.reason || "Calculated against your custom estimate.",
+    reason:
+      pricing.reason || "Calculated against the selected custom estimate.",
     conditional:
       /\b(?:members?|limit|when you buy|minimum|must buy)\b|\d\s*(?:\/|for)\s*\$/i.test(
         [

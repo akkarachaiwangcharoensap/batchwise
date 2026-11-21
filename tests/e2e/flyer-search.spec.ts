@@ -1,5 +1,5 @@
 import { savedPlan } from "./personal-data";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 
 for (const width of [390, 1280]) {
   test(`grocery suggestions save exact offers with keyboard and pointer at ${width}px`, async ({
@@ -77,7 +77,7 @@ test("header uses the same offer list and opens the selected listing with browse
   await input.press("ArrowDown");
   await input.press("Enter");
   await expect(page).toHaveURL(/\/item\/\d+\?postal=K1N7K8&province=ON/);
-  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await page.getByRole("link", { name: "Browse", exact: true }).first().click();
   await expect(page).toHaveURL(previous);
 });
 
@@ -206,7 +206,10 @@ for (const width of [320, 1280]) {
     await input.press("Enter");
     await expect(page.locator(".tile")).toHaveCount(48);
     await page.locator(".tile__link").first().click();
-    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Browse", exact: true })
+      .first()
+      .click();
     await expect(input).toHaveValue("Apples");
     await expect(page).toHaveURL(/q=Apples/);
     await form

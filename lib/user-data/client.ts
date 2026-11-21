@@ -1,6 +1,8 @@
 import {
   isUserKey,
   USER_DATA_EVENT,
+  type ItemEditScope,
+  type UserChange,
   type UserRecord,
   type UserSnapshot,
 } from "./contract";
@@ -19,7 +21,7 @@ const INITIAL: UserDataStatus = {
 };
 let status = INITIAL;
 let records = new Map<string, UserRecord>();
-const pending = new Map<string, string | null>();
+const pending = new Map<string, Pick<UserChange, "value" | "itemEdit">>();
 const listeners = new Set<() => void>();
 let initialization: Promise<void> | undefined;
 let saving: Promise<void> | undefined;
@@ -48,20 +50,24 @@ function notify(patch: Partial<UserDataStatus> = {}) {
 }
 export function readUserValue(key: string): string | null {
   return pending.has(key)
-    ? pending.get(key)!
+    ? pending.get(key)!.value
     : (records.get(key)?.value ?? null);
 }
-export function writeUserValue(key: string, value: string | null): boolean {
+export function writeUserValue(
+  key: string,
+  value: string | null,
+  itemEdit?: ItemEditScope,
+): boolean {
   if (!status.ready || status.conflict || !isUserKey(key)) return false;
   if (readUserValue(key) === value) return true;
-  pending.set(key, value);
+  pending.set(key, { value, itemEdit });
   notify();
   void flushUserData();
   return true;
 }
 async function request(
   method = "GET",
-  changes?: UserRecord[],
+  changes?: UserChange[],
 ): Promise<UserSnapshot> {
   const response = await fetch("/api/user-data", {
     method,
@@ -150,16 +156,16 @@ export function flushUserData(): Promise<void> {
       if (!status.ready || status.conflict) return;
       try {
         while (pending.size) {
-          const changes = [...pending].map(([key, value]) => ({
+          const batch = [...pending];
+          const changes = batch.map(([key, edit]) => ({
             key,
-            value,
+            ...edit,
             version: records.get(key)?.version ?? 0,
           }));
           const snapshot = await request("PATCH", changes);
           accept(snapshot);
-          for (const change of changes)
-            if (pending.get(change.key) === change.value)
-              pending.delete(change.key);
+          for (const [key, edit] of batch)
+            if (pending.get(key) === edit) pending.delete(key);
           notify({ error: "", conflict: false });
           channel?.postMessage("saved");
         }
@@ -293,7 +299,8 @@ export function restoreUserData(raw: string): number {
     )
   )
     throw new Error("The export contains unsupported data.");
-  for (const [key, value] of entries) pending.set(key, value as string | null);
+  for (const [key, value] of entries)
+    pending.set(key, { value: value as string | null });
   notify();
   void flushUserData();
   return entries.length;

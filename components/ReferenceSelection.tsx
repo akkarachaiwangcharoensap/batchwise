@@ -36,9 +36,7 @@ export default function ReferenceSelection({
       aria-busy={loading}
     >
       <p className="eyebrow">
-        {custom
-          ? "Custom · Your estimate"
-          : "Statistics Canada · Monthly average"}
+        {custom ? "Custom · Estimate" : "Statistics Canada · Monthly average"}
       </p>
       <h3>
         {loading
@@ -79,7 +77,7 @@ export default function ReferenceSelection({
           </dl>
           <p className="fineprint">
             {custom ? (
-              "Approximate personal estimate · Not independently verified"
+              "Approximate custom estimate · Not independently verified"
             ) : (
               <>
                 {kind === "exact"

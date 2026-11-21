@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import Database from "better-sqlite3";
 import {
   currentFlyerWeek,
@@ -97,7 +97,10 @@ for (const width of [390, 1280]) {
     await expect(page.locator(".detail__info .notice")).toContainText(
       "no longer valid",
     );
-    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Browse", exact: true })
+      .first()
+      .click();
     await expect(page.locator(".tile")).toHaveCount(2);
     await page
       .getByRole("button", { name: "Previous flyers", exact: true })

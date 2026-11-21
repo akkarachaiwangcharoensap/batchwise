@@ -7,10 +7,14 @@ import { invalidateResults } from "@/lib/cache";
 import type { FlyerItem } from "@/lib/types";
 import { DATA_CHANGED } from "./useDatasetRefresh";
 import SaveFeedback from "./SaveFeedback";
+import { useItemEditorOpen } from "./ItemEditor";
+import InfoTip from "./InfoTip";
 
 type Mode = "local" | "token" | "disabled";
 export default function CategoryEditor({ item }: { item: FlyerItem }) {
   const router = useRouter();
+  const open = useItemEditorOpen();
+  const loaded = useRef(false);
   const inFlight = useRef(false);
   const [current, setCurrent] = useState(item);
   const [selected, setSelected] = useState(
@@ -24,6 +28,10 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
   const [message, setMessage] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
+    if (open && loaded.current) setRetry((value) => value + 1);
+  }, [open]);
+  useEffect(() => {
+    if (inFlight.current) return;
     const controller = new AbortController();
     setChecking(true);
     setError("");
@@ -39,6 +47,7 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
       })
       .then((body) => {
         if (controller.signal.aborted) return;
+        loaded.current = true;
         setCurrent(body.item);
         setSelected(
           body.item.category_basis === "manual" ? body.item.category : "auto",
@@ -55,7 +64,13 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
         if (!controller.signal.aborted) setChecking(false);
       });
     return () => controller.abort();
-  }, [item.item_id, retry]);
+  }, [
+    item.item_id,
+    item.category,
+    item.category_basis,
+    item.category_key,
+    retry,
+  ]);
   async function save(value = selected) {
     if (inFlight.current || !mode || mode === "disabled") return;
     if (
@@ -82,7 +97,8 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
           category: value === "auto" ? null : value,
           key: current.category_key,
           expected:
-            current.category_basis === "manual" ? current.category : null,
+            current.category_override ??
+            (current.category_basis === "manual" ? current.category : null),
         }),
       });
       const body = await response.json();
@@ -112,24 +128,21 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
         }}
         aria-busy={checking || saving}
       >
-        <p className="fineprint">
-          {current.category === "uncategorized"
-            ? "This item has no category. Choose one below."
-            : "Incorrect category? Choose the right one below to override it."}
-        </p>
-        <p className="fineprint">
-          Suggested category:{" "}
-          {categoryLabel(current.suggested_category ?? current.category)}.
-          Changes save automatically for this flyer listing.
-        </p>
         {checking ? (
           <p role="status">Loading category…</p>
         ) : (
           <>
-            <label>
-              Category
+            <div>
+              <div className="inline-flex items-center gap-1">
+                <label htmlFor={`category-${item.item_id}`}>Category</label>
+                <InfoTip label="About category edits">
+                  Changes apply to this listing everywhere. Analyze the item
+                  again to check the original flyer.
+                </InfoTip>
+              </div>
               <select
-                className="select"
+                id={`category-${item.item_id}`}
+                className="select w-full"
                 aria-label="Category"
                 value={selected}
                 onChange={(event) => {
@@ -150,7 +163,7 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
             {mode === "disabled" ? (
               <p className="fineprint">
                 Shared category editing is disabled on this server.
@@ -160,7 +173,7 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
               <label>
                 Editing token
                 <input
-                  className="select"
+                  className="input w-full"
                   type="password"
                   aria-label="Editing token"
                   autoComplete="off"

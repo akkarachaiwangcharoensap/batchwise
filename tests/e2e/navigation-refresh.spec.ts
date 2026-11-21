@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 
 test("focus keeps fresh and in-flight results; explicit updates and item/back navigation still work", async ({
   page,
@@ -52,7 +52,10 @@ test("focus keeps fresh and in-flight results; explicit updates and item/back na
   for (let i = 0; i < 2; i++) {
     await page.locator(".tile__link").first().click();
     await expect(page.locator("main.detail h1")).toBeVisible();
-    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Browse", exact: true })
+      .first()
+      .click();
     await expect(page.locator(".tile")).toHaveCount(48);
     await expect(page).toHaveURL(/q=Apples/);
   }

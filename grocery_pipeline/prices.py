@@ -41,7 +41,7 @@ def update_price(flyer: Path, destination: Path, request: dict) -> dict:
         with lock(Path(str(flyer) + ".lock")):
             with readonly(flyer) as conn:
                 row = conn.execute(
-                    f"SELECT {KEY_SQL} AS key FROM items i JOIN flyers f ON f.id=i.flyer_id JOIN merchants m ON m.id=f.merchant_id WHERE i.id=?",
+                    f"SELECT {KEY_SQL} AS key, i.price AS source_price, i.content_hash, {CATEGORY_KEY_SQL} AS category_key FROM items i JOIN flyers f ON f.id=i.flyer_id JOIN merchants m ON m.id=f.merchant_id WHERE i.id=?",
                     (request["id"],),
                 ).fetchone()
             if not row or row["key"] != request["key"]:
@@ -80,7 +80,10 @@ def update_price(flyer: Path, destination: Path, request: dict) -> dict:
                 entries[entry["key"]] = entry
             key, price = request["key"], request["price"]
             existing = entries.get(key, {}).get("price")
-            if existing == price:
+            from grocery_pipeline.product_details import seed_superseded
+
+            superseded = seed_superseded(Config.env(), "price", entries.get(key), row["category_key"], row["content_hash"])
+            if existing == price and not superseded:
                 return {"saved": True, "changed": False}
             if existing != request["expected"]:
                 raise CategoryConflict("Another user changed this price. Reload before saving.")
@@ -90,10 +93,18 @@ def update_price(flyer: Path, destination: Path, request: dict) -> dict:
                 entries[key] = {"key": key, "price": price, "updated_at": now()}
             if len(entries) > 10000:
                 raise ValueError("Price correction limit reached.")
+            from grocery_pipeline.product_details import analysis_price
+
+            applied_price = analysis_price(Config.env(), row)
+            source_price = applied_price if applied_price is not None else row["source_price"]
             payload = {
                 "version": 1,
                 "entries": sorted(entries.values(), key=lambda e: e["key"]),
-                "history": [*data.get("history", []), {"key": key, "at": now(), "price": price}],
+                "history": [*data.get("history", []), {
+                    "key": key, "at": now(), "price": price,
+                    "before": existing if existing is not None and not superseded else source_price,
+                    "after": price if price is not None else source_price,
+                }],
             }
             if (
                 not isinstance(data.get("history", []), list)

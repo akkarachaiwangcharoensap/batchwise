@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 
 for (const width of [320, 390, 1280]) {
   test(`landing page explains shopping and keeps navigation usable at ${width}px`, async ({

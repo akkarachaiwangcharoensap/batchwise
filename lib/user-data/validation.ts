@@ -29,6 +29,11 @@ export function validateUserValue(
     if (value.length > 250000)
       throw new Error("Saved comparison is too large.");
     const choice = JSON.parse(value);
+    if (choice?.customReference !== undefined) {
+      parseCustomReferences(JSON.stringify([choice.customReference]));
+      if (choice.customReference.id !== choice.productId)
+        throw new Error("The custom reference does not match the selection.");
+    }
     if (
       !choice ||
       typeof choice !== "object" ||
@@ -45,6 +50,9 @@ export function validateUserValue(
       choice.quantityUnit.length > 100 ||
       typeof choice.generation !== "string" ||
       choice.generation.length > 1000 ||
+      (choice.offerRevision !== undefined &&
+        (typeof choice.offerRevision !== "string" ||
+          !/^[a-f0-9]{32}$/.test(choice.offerRevision))) ||
       (choice.pricingMode !== undefined &&
         !["stored", "rate", "package"].includes(choice.pricingMode)) ||
       (choice.assumed !== undefined && typeof choice.assumed !== "boolean") ||

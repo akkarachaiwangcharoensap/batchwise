@@ -40,7 +40,7 @@ export default function BackLink() {
           strokeLinejoin="round"
         />
       </svg>
-      Back
+      Browse
     </Link>
   );
 }

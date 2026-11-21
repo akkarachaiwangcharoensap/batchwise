@@ -23,6 +23,7 @@ export function browseComparison(
     if (
       !choice.productId ||
       !choice.benchmark ||
+      choice.offerRevision !== item.offer_revision ||
       choice.generation !== sourceGeneration
     )
       return null;
@@ -38,6 +39,7 @@ export function browseComparison(
     choice?.referenceMode === "automatic" &&
     choice.productId === item.benchmark?.product_id &&
     choice.benchmark &&
+    choice.offerRevision === item.offer_revision &&
     choice.generation === sourceGeneration &&
     choice.benchmark.requested_scope ===
       (referenceArea(area) || item.benchmark?.requested_scope)

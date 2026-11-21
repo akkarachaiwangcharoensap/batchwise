@@ -1,0 +1,37 @@
+[
+  {
+    "item_id": 2,
+    "reported_item_id": 133013,
+    "title": "227 g whole white mushrooms",
+    "price": 1.44,
+    "description": "Product of Canada\n#1286692/206603",
+    "ocr": "227 g whole white mushrooms\n\n$1.44\n\n2\n\nValid Nov 18, 2026 — Nov 24, 2026\n\nA\n\nDESCRIPTION\n\nef\n\nProduct of Canada #1286692/206603\n\n“a\n\nSKU: 1286692\n\nJe\n\n>\n\nIn the event of disagreement between the flyer and this popup, the flyer shall take\n\nprecedence.\n\n-\n",
+    "model_fields": {
+      "product": "whole white mushrooms",
+      "category": "produce",
+      "quantity_text": "227 g",
+      "price_text": "$1.44",
+      "conditions": []
+    },
+    "reference_family": "Mushrooms"
+  },
+  {
+    "item_id": 3,
+    "reported_item_id": 135113,
+    "title": "AIRTAG APPLE 2E GÉNÉRATION, PQT DE 4",
+    "price": 99.0,
+    "description": "APPLE AIR TAG",
+    "ocr": "AIRTAG APPLE 2E GENERATION, PQT DE 4\n\nProvigo\n\n$99.00\n\nMembres économisent 30$\n\nValid Nov 19, 2026 — Nov 22, 2026 - Prix Non-membres 129$\n\nDESCRIPTION\n\nAPPLE AIR TAG\n\nWd\n\nSKU: 21709160_EA\n\nIn the event of disagreement between the flyer and this popup, the flyer shall take\n\nprecedence.\n",
+    "model_fields": {
+      "product": "Apple AirTag",
+      "category": "personal_care",
+      "quantity_text": "2E GENERATION, PQT DE 4",
+      "price_text": "99.00",
+      "conditions": [
+        "Membres économisent 30$",
+        "Valid Nov 19, 2026 — Nov 22, 2026"
+      ]
+    },
+    "reference_family": null
+  }
+]

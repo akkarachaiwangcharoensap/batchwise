@@ -1,5 +1,5 @@
 import { editSavedPlan } from "./personal-data";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import type { DatasetStatus, Job } from "../../lib/types";
 
 const status: DatasetStatus = {
@@ -103,7 +103,7 @@ test("refresh asks for a transient token, preserves start errors, and recovers f
   offline = false;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(hero.getByRole("alert")).toHaveCount(0);
-  await page.getByRole("link", { name: "Browse", exact: true }).click();
+  await page.getByRole("link", { name: "Browse", exact: true }).first().click();
   await expect(page).toHaveURL(/q=milk/);
   expect(starts).toBe(1);
   expect(
@@ -176,7 +176,7 @@ for (const width of [320, 1280]) {
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(width);
     }
-    await nav.getByRole("link", { name: "Browse", exact: true }).click();
+    await nav.getByRole("link", { name: "Browse", exact: true }).first().click();
     await expect(page).toHaveURL(/q=Apples/);
     await expect(page).toHaveURL(/province=ON/);
   });
@@ -306,7 +306,7 @@ test("postal refresh needs no server default and reports completion honestly", a
     page.getByRole("button", { name: "Refresh flyers", exact: true }),
   ).toBeEnabled();
   expect(starts).toBe(1);
-  await page.getByRole("link", { name: "Browse", exact: true }).click();
+  await page.getByRole("link", { name: "Browse", exact: true }).first().click();
   await expect(page).toHaveURL(/postal=K1A0B1/);
   await expect(page).toHaveURL(/q=milk/);
   await expect(page).toHaveURL(/province=ON/);

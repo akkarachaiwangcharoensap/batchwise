@@ -4,11 +4,28 @@ import { province } from "./benchmark";
 import { storedQuantityProblem } from "./benchmark-display";
 import type { FlyerItem, BenchmarkProduct, BenchmarkLookup } from "./types";
 
+export function hasPurchaseConditions(item: FlyerItem): boolean {
+  return (
+    /\b(?:members?|membres?|limit|limite|when you buy|minimum|must buy)\b|\d\s*(?:\/|for|pour)\s*\$/i.test(
+      [
+        item.name,
+        item.description,
+        item.pre_price_text,
+        item.post_price_text,
+        item.sale_story,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ) || /\d+\s*(\/|for)/.test(item.pre_price_text ?? "")
+  );
+}
+
 export function lookupBenchmark(
   item: FlyerItem & { flyer_id: number },
   productId: string | null,
   postal: string,
   referenceProvince = "",
+  includeCatalog = true,
 ): BenchmarkLookup | null {
   if (!hasDataset("statscan")) return null;
   const db = getDb();
@@ -17,11 +34,13 @@ export function lookupBenchmark(
       "SELECT generation_id FROM statscan.ingest_runs ORDER BY id DESC LIMIT 1",
     )
     .get() as { generation_id: string };
-  const products = db
-    .prepare(
-      "SELECT product_id,display_name,original_label,canonical_unit,unit_quantity,source_unit,category FROM statscan.products ORDER BY display_name,unit_quantity",
-    )
-    .all() as BenchmarkProduct[];
+  const projection =
+    "SELECT product_id,display_name,original_label,canonical_unit,unit_quantity,source_unit,category FROM statscan.products";
+  const products = (
+    includeCatalog
+      ? db.prepare(projection + " ORDER BY display_name,unit_quantity").all()
+      : db.prepare(projection + " WHERE product_id=?").all(productId)
+  ) as BenchmarkProduct[];
   const selected = products.find((p) => p.product_id === productId) ?? null;
   const normalized = postal.replace(/\s/g, "").toUpperCase();
   const locations = db
@@ -71,22 +90,11 @@ export function lookupBenchmark(
         Date.parse(month + "-01T00:00:00Z")) /
         86400000 >
         (Number(process.env.BENCHMARK_MAX_AGE_DAYS) || 120),
-    conditional:
-      /\b(?:member|limit|when you buy|minimum|must buy)\b|\d\s*(?:\/|for)\s*\$/i.test(
-        [
-          item.name,
-          item.description,
-          item.pre_price_text,
-          item.post_price_text,
-          item.sale_story,
-        ]
-          .filter(Boolean)
-          .join(" "),
-      ) || /\d+\s*(\/|for)/.test(item.pre_price_text ?? ""),
+    conditional: hasPurchaseConditions(item),
     safeStoredQuantity: !reason,
     reason,
     history:
-      selected && month
+      includeCatalog && selected && month
         ? (db
             .prepare(
               `SELECT ref_month AS month,canonical_price AS value,status||symbol AS flags FROM statscan.prices WHERE product_id=? AND geography_id=? AND ref_month<=? ORDER BY ref_month DESC`,

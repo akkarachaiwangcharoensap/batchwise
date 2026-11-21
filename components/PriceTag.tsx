@@ -42,6 +42,9 @@ export default function PriceTag({
       {item.price_basis === "manual" && (
         <small className="price__manual">Manual price</small>
       )}
+      {item.price_basis === "analysis" && (
+        <small className="price__manual">Price from analysis</small>
+      )}
     </span>
   );
 }

@@ -1,5 +1,5 @@
 import { openItemEditor } from "./item-editor";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import Database from "better-sqlite3";
 
 test("invalid autosave input stays visible without writing a price", async ({

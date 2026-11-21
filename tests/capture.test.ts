@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  captureOffer,
   allowedHost,
   publicAddress,
   sourceUrl,
@@ -134,4 +135,30 @@ test("product verification rejects promotion/annotation entries but retains unpr
     }),
     "https://flipp.com/en-ca/item/1052936844-avocats-produit-du-mexique-mangues-rouges-ou-kiwis?postal_code=K1N7K8",
   );
+});
+
+test("analysis capture rechecks expiry before opening a queued offer", async () => {
+  const browser = {
+    newContext: () => {
+      throw new Error("Ineligible offer opened a browser context");
+    },
+  };
+  const result = await captureOffer(
+    browser as unknown as Parameters<typeof captureOffer>[0],
+    {
+      ...item,
+      analysis_offer: {
+        category: "produce",
+        valid_from: "2000-01-01",
+        valid_to: "2099-01-01",
+        flyer_valid_from: "2000-01-01",
+        flyer_valid_to: "2000-01-02",
+      },
+    },
+    "/unused",
+    5000,
+    () => assert.fail("Ineligible offer navigated"),
+  );
+  assert.equal(result.code, "analysis_ineligible");
+  assert.equal(result.status, "failed");
 });

@@ -391,6 +391,12 @@ SOURCE_MAP: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), c) for p, c in
 
 def categorize(name: str, brand: str, description: str, source_category: str) -> dict:
     """Conservative: name first, description as a weak fallback, API category last; else 'uncategorized'."""
+    from grocery_pipeline.common.identity import product_identity
+
+    if identity := product_identity(name, brand):
+        return {"category": identity["category"], "category_basis": "name",
+                "category_rule": identity["rule"], "category_confidence": "high",
+                "category_note": identity["reason"]}
     head = f"{name} {brand}"
 
     def hits(text: str) -> list[tuple[str, str]]:

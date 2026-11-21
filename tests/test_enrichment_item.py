@@ -51,11 +51,16 @@ def test_item_analysis_isolated_from_weekly_scope_and_audits_are_shared(source, 
     assert (root / "latest.json").read_bytes() == pointer
     assert (root / old["snapshot"] / "report.json").read_bytes() == old_report
     audit = root / "item-history" / (hashlib.sha256(identity(item).encode()).hexdigest() + ".json")
-    assert read_json(audit)["result"]["fields"]["product"] == "Apples 1 kg"
+    entry = read_json(audit)
+    checked = entry["result"]
+    assert checked["fields"]["product"] == "Apples 1 kg"
+    assert checked["analysis_snapshot"] == report["snapshot"] == result["snapshot"]
+    assert checked["reference_classification"] == {"status": "no_candidates"}
+    assert [event["stage"] for event in entry["events"][-3:]] == ["llm", "reference", "validation"]
     assert hashlib.sha256(source.read_bytes()).hexdigest() == before
 
 
-def test_item_analysis_allows_retained_offer_and_rejects_changed_identity(source, tmp_path, monkeypatch):
+def test_item_analysis_rejects_expired_offer_and_changed_identity(source, tmp_path, monkeypatch):
     import sqlite3
 
     fake_browser(monkeypatch)
@@ -66,25 +71,26 @@ def test_item_analysis_allows_retained_offer_and_rejects_changed_identity(source
     assert 11 not in {i["item_id"] for i in weekly.weekly_inventory(source)[1]}
     config = config_for(source, tmp_path)
     result = weekly.run_weekly(config, item_id=11, item_key=identity(item))
-    assert result["progress"]["total"] == 1 and calls.count("llm") == 1
+    assert result["code"] == "inactive_flyer" and not calls
     stale = weekly.run_weekly(config, item_id=11, item_key="stale")
-    assert stale["code"] == "resume_item_changed" and calls.count("llm") == 1
+    assert stale["code"] == "resume_item_changed" and not calls
     with sqlite3.connect(source) as db:
         db.execute("UPDATE items SET content_hash='changed' WHERE id=11")
     changed = weekly.run_weekly(config, action="resume", item_id=11, item_key=identity(item))
-    assert changed["code"] == "resume_item_changed" and calls.count("llm") == 1
+    assert changed["code"] == "inactive_flyer" and not calls
 
 
-def test_item_scope_keeps_produce_filter_and_does_not_fall_back_to_all_offers(source, tmp_path, monkeypatch):
+def test_item_scope_rejects_unsupported_category(source, tmp_path, monkeypatch):
     import sqlite3
 
+    fake_browser(monkeypatch)
     calls = hybrid(monkeypatch)
     with sqlite3.connect(source) as db:
-        db.execute("UPDATE items SET category='dairy_eggs' WHERE id=11")
+        db.execute("UPDATE items SET category='household' WHERE id=11")
     item = weekly.source_inventory(source, [11])[0]
     result = weekly.run_weekly(config_for(source, tmp_path), item_id=11, item_key=identity(item))
-    assert result["progress"]["total"] == 0 and calls == []
-    assert "not eligible" in result["message"]
+    assert result["code"] == "unsupported_category" and not calls
+    assert result["enrichment_status"] == "failed"
 
 
 def test_shared_job_lock_rejects_cross_scope_attachment(source, tmp_path, monkeypatch):

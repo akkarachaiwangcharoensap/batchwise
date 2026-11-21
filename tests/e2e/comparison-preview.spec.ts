@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import Database from "better-sqlite3";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -46,7 +46,7 @@ for (const width of [390, 1280])
         );
       source
         .prepare(
-          "UPDATE items SET name='Apples',calc_unit=NULL,calc_unit_price=NULL,calc_basis=NULL,post_price_text=NULL,description=NULL,content_hash=?,updated_at='2099-01-01 00:00:00' WHERE id=2",
+          "UPDATE items SET name='Apples',calc_unit=NULL,calc_unit_price=NULL,calc_basis=NULL,post_price_text=NULL,description=NULL,content_hash=?,updated_at=(SELECT datetime(MAX(updated_at),'+1 second') FROM items) WHERE id=2",
         )
         .run(`assumed-reference-fixture-${width}`);
       source.close();
@@ -61,7 +61,9 @@ for (const width of [390, 1280])
       await expect(badge).toContainText("Assuming $2.00 per lb");
       await expect(badge).toContainText("Ontario");
       await expect(badge).toContainText("estimate");
-      await expect(tile.locator(".origin-badge--source, .origin-badge--rules")).toHaveCount(0);
+      await expect(
+        tile.locator(".origin-badge--source, .origin-badge--rules"),
+      ).toHaveCount(0);
       await page.screenshot({
         path: `test-results/comparison-preview-${width}.png`,
         fullPage: true,
@@ -75,7 +77,7 @@ for (const width of [390, 1280])
         "Assuming $2.00 per lb",
       );
       await page
-        .getByRole("link", { name: "Back", exact: false })
+        .getByRole("link", { name: "Browse", exact: false })
         .first()
         .click();
       await expect(badge).toContainText("10% above StatCan avg");

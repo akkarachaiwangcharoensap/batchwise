@@ -13,7 +13,11 @@ export interface FlyerItem {
   source_price?: number | null;
   source_price_display?: string | null;
   price_key?: string;
-  price_basis?: "manual" | "source";
+  price_basis?: "manual" | "source" | "analysis";
+  price_override?: number | null;
+  product_correction?: ProductCorrection;
+  comparison_choice_key?: string;
+  offer_revision?: string;
   original_price: number | null;
   pre_price_text: string | null;
   post_price_text: string | null;
@@ -23,6 +27,7 @@ export interface FlyerItem {
   category: string;
   suggested_category?: string;
   category_key?: string;
+  category_override?: string | null;
   category_basis: string | null;
   category_rule: string | null;
   category_confidence: "high" | "medium" | "low" | null;
@@ -37,8 +42,49 @@ export interface FlyerItem {
   item_url: string | null;
   link_source: "api" | "constructed" | null;
   offer_status?: "active" | "ended" | "upcoming" | "unknown";
+  flyer_valid_from?: string | null;
+  flyer_valid_to?: string | null;
   valid_from: string | null; // ISO, UTC
   valid_to: string | null;
+}
+
+export interface OfferQuantity {
+  text: string;
+  mode: "package" | "rate";
+  unit: NonNullable<FlyerItem["calc_unit"]>;
+  divisor: number;
+}
+
+export interface ProductChange {
+  field: string;
+  before: string | number | null;
+  after: string | number | null;
+  reason?: string;
+}
+
+export interface ProductChangeEvent {
+  id: string;
+  at: string;
+  actor: "manual" | "ai";
+  changes: ProductChange[];
+}
+
+export interface ProductCorrection {
+  identity?: string;
+  revision: string;
+  manual_fields: string[];
+  analysis_fields: string[];
+  quantity: OfferQuantity | null;
+  reference?: {
+    product_id: string;
+    series: string;
+    generation: string;
+    unit: string;
+    category: string;
+    offer_revision: string;
+    replacement_eligible?: boolean;
+  };
+  history?: ProductChangeEvent[];
 }
 
 export interface ItemHistoryEvent {
@@ -62,6 +108,7 @@ export interface ItemProvenance {
     stage: string;
     updated_at: string;
     extracted_at?: string;
+    analysis_snapshot?: string;
     issues_count: number;
     reason?: string;
     reference_eligible?: boolean;
@@ -72,6 +119,26 @@ export interface ItemProvenance {
     fields: Record<string, unknown>;
     issues: string[];
     extracted_at?: string;
+    application?: {
+      changes: ProductChange[];
+      review: string[];
+      confirmed?: string[];
+      reference_status?: "updated" | "confirmed" | "review" | "excluded" | null;
+    };
+    evidence?: {
+      verified_title?: string | null;
+      verified_description?: string | null;
+      verified_price?: string | null;
+      ocr_excerpt?: string;
+      conditions_complete?: boolean;
+      model_fields?: Record<string, unknown>;
+    };
+    reference?: {
+      status:
+        "confirmed" | "review" | "abstained" | "unavailable" | "no_candidates";
+      family?: string;
+      series?: string;
+    };
   };
 }
 

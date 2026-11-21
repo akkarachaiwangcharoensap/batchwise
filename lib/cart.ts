@@ -202,6 +202,7 @@ export function cartBenchmark(
   }
   if (
     choice.generation !== generation ||
+    choice.offerRevision !== item.offer_revision ||
     !choice.benchmark ||
     choice.benchmark.requested_scope !== scope
   )

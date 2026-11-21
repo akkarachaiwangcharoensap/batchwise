@@ -9,13 +9,14 @@ import uuid
 import sqlite3
 from typing import Callable
 from grocery_pipeline.common.config import Config
+from grocery_pipeline.common.identity import IDENTITIES
 from grocery_pipeline.common.db import digest, migrate, now, readonly, staging
 from grocery_pipeline.common.geography import province, PROVINCES
 from grocery_pipeline.matcher.score import choose, safe_quantity, NON_FOOD
 from grocery_pipeline.matcher.evaluate import golden_report
 from grocery_pipeline.matcher.compare import compare
 
-VERSION = "1.1.0"
+VERSION = "1.3.1"
 SIGNATURE_SQL = """SELECT (SELECT COALESCE(MAX(id),0) FROM fetch_runs)||':'||COUNT(*)||':'||COALESCE(MAX(updated_at),'')||':'||COALESCE(SUM(last_seen_run_id),0)||':'||COALESCE(SUM(id),0) FROM items"""
 
 
@@ -41,7 +42,7 @@ def seeds(config: Config, product_ids: set[str]) -> dict:
             raise ValueError("Override references an unknown product")
         if "product_id" in override:
             override["product_id"] = str(override["product_id"])
-    return value
+    return {**value, "identity_rules": IDENTITIES}
 
 
 def rebuild(config: Config, progress: Callable[[str], None] = lambda _: None) -> dict:
