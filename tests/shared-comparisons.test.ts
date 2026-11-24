@@ -7,7 +7,12 @@ import path from "node:path";
 import { choiceKey, type PersonalChoice } from "../lib/benchmark-display";
 import { lookupBenchmark } from "../lib/benchmark-lookup";
 import { referenceComparison } from "../lib/reference-comparison";
-import { getItem, runQuery, parseFilters } from "../lib/query";
+import {
+  getItem,
+  runQuery,
+  parseFilters,
+  averageComparisonCacheStats,
+} from "../lib/query";
 import {
   newProfile,
   openUserDb,
@@ -188,6 +193,102 @@ test("canonical reference edits and removals reach all profiles, item API data a
       },
     ]);
     assert.equal(getItem(2, "", "ON")?.benchmark?.flyer_price, 0.4);
+  } finally {
+    db.close();
+  }
+});
+
+test("average direction uses selected Custom prices before pagination and excludes equal or removed references", () => {
+  const db = openUserDb();
+  try {
+    const owner = profileHash(newProfile(db));
+    const item = getItem(2, "", "ON")!;
+    const key = choiceKey(item);
+    const reference: CustomReference = {
+      id: "custom:direction",
+      name: "Apples",
+      price: 1,
+      quantity: 1,
+      unit: "kg",
+      date: "",
+      area: "",
+      notes: "",
+    };
+    const choice: PersonalChoice = {
+      referenceMode: "manual",
+      source: "custom",
+      productId: reference.id,
+      customReference: reference,
+      kind: "approximate",
+      quantity: "1",
+      quantityUnit: "kg",
+      pricingMode: "package",
+      generation: "",
+      benchmark: null,
+    };
+    const save = (value: PersonalChoice) => {
+      const version =
+        readUserData(db, owner).records.find((record) => record.key === key)
+          ?.version ?? 0;
+      writeUserData(db, owner, [
+        { key, version, value: JSON.stringify(value) },
+      ]);
+    };
+    save(choice);
+    const buildsBefore = averageComparisonCacheStats().builds;
+    const above = runQuery(
+      parseFilters(new URLSearchParams("average=above&province=ON&limit=1")),
+    );
+    assert.equal(above.total, 1);
+    assert.equal(above.items[0].item_id, 2);
+    assert.equal(above.items[0].benchmark?.source, "custom");
+    assert.equal(
+      runQuery(
+        parseFilters(
+          new URLSearchParams(
+            "average=above&province=ON&sort=benchmark&limit=1",
+          ),
+        ),
+      ).items[0].item_id,
+      2,
+    );
+    assert.ok(
+      !runQuery(
+        parseFilters(new URLSearchParams("average=below&province=ON")),
+      ).items.some((row) => row.item_id === 2),
+    );
+    save({ ...choice, customReference: { ...reference, price: 2.04 } });
+    assert.equal(averageComparisonCacheStats().builds, buildsBefore + 1);
+    assert.ok(
+      runQuery(
+        parseFilters(
+          new URLSearchParams("average=below&province=ON&limit=200"),
+        ),
+      ).items.some((row) => row.item_id === 2),
+    );
+    save({ ...choice, customReference: { ...reference, price: 2 } });
+    assert.equal(averageComparisonCacheStats().builds, buildsBefore + 2);
+    assert.equal(
+      runQuery(parseFilters(new URLSearchParams("average=above&province=ON")))
+        .total,
+      0,
+    );
+    save({
+      ...choice,
+      source: "none",
+      productId: "",
+      customReference: undefined,
+    });
+    assert.equal(
+      runQuery(parseFilters(new URLSearchParams("average=above&province=ON")))
+        .total,
+      0,
+    );
+    assert.ok(
+      runQuery(
+        parseFilters(new URLSearchParams("average=any&province=ON")),
+      ).items.some((row) => row.item_id === 2),
+    );
   } finally {
     db.close();
   }

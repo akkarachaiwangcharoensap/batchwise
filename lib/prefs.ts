@@ -6,6 +6,7 @@ import { FILTERS_KEY } from "./user-data/contract";
 const QUERY_KEY = "flyer:q:v1";
 
 export const FILTER_PARAMS = [
+  "average",
   "not_expired",
   "period",
   "month",

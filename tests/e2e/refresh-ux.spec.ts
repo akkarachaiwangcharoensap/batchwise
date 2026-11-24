@@ -1,5 +1,5 @@
 import { editSavedPlan } from "./personal-data";
-import { test, expect } from "./fixtures";
+import { test, expect, navigateViaHeader } from "./fixtures";
 import type { DatasetStatus, Job } from "../../lib/types";
 
 const status: DatasetStatus = {
@@ -34,9 +34,12 @@ for (const width of [320, 390, 768, 1280]) {
       expect(filters!.height).toBeGreaterThanOrEqual(44);
     }
     if (width >= 900) expect(Math.abs(search!.y - cart!.y)).toBeLessThan(2);
+    await page.locator(".nav-menu > summary").click();
     await expect(
       page.getByRole("link", { name: "Settings", exact: true }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".nav-menu > summary")).toBeFocused();
     await expect(
       page.getByRole("button", { name: "Refresh flyers", exact: true }),
     ).toHaveCount(0);
@@ -70,7 +73,7 @@ test("refresh asks for a transient token, preserves start errors, and recovers f
     });
   });
   await page.goto("/?q=milk");
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await navigateViaHeader(page, "Flyers & analysis");
   const hero = page.locator(".flyer-refresh");
   await expect(hero.getByLabel("Refresh token", { exact: true })).toHaveCount(
     0,
@@ -141,7 +144,7 @@ test("another active dataset explains disabled refresh instead of showing an old
       },
     }),
   );
-  await page.goto("/settings");
+  await page.goto("/data");
   const hero = page.locator(".flyer-refresh");
   await expect(
     hero.getByRole("button", { name: "Refresh flyers", exact: true }),
@@ -169,14 +172,19 @@ for (const width of [320, 1280]) {
       await expect(
         nav.getByRole("link", { name: /Deal watchlist/ }),
       ).toBeVisible();
+      await nav.locator(".nav-menu > summary").click();
       await expect(
         nav.getByRole("link", { name: "Settings", exact: true }),
       ).toBeVisible();
+      await page.keyboard.press("Escape");
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(width);
     }
-    await nav.getByRole("link", { name: "Browse", exact: true }).first().click();
+    await nav
+      .getByRole("link", { name: "Browse", exact: true })
+      .first()
+      .click();
     await expect(page).toHaveURL(/q=Apples/);
     await expect(page).toHaveURL(/province=ON/);
   });
@@ -275,22 +283,39 @@ test("postal refresh needs no server default and reports completion honestly", a
     "/settings?from=" + encodeURIComponent("/?q=milk&province=ON"),
   );
   await expect(
-    page.getByRole("heading", { name: "Location & flyers", exact: true }),
+    page.getByRole("heading", { name: "Location", exact: true }),
   ).toHaveCount(1);
   await expect(
     page.getByRole("link", { name: /Browse this location/ }),
   ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Refresh flyers", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await page.getByLabel("Flyer postal code").fill("invalid");
-  await page.getByRole("button", { name: "Save location & refresh" }).click();
-  await expect(page.locator(".flyer-refresh").getByRole("alert")).toContainText(
+  await page
+    .getByRole("button", { name: "Save location", exact: true })
+    .click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "valid Canadian postal code",
   );
   expect(starts).toBe(0);
   await page.getByLabel("Flyer postal code").fill("k1a 0b1");
-  await page.getByRole("button", { name: "Save location & refresh" }).click();
+  await page
+    .getByRole("button", { name: "Save location", exact: true })
+    .click();
+  await expect(
+    page.getByText(
+      "Location updated: K1A0B1. New flyers have not been downloaded.",
+    ),
+  ).toBeVisible();
+  expect(starts).toBe(0);
+  await page
+    .getByRole("link", { name: "Update flyers for this location" })
+    .click();
+  await expect(page.locator(".flyer-area")).toContainText("K1A0B1");
+  await page
+    .getByRole("button", { name: "Refresh flyers", exact: true })
+    .click();
   await expect(page.locator(".update-badge")).toHaveText("Updating flyers");
   await expect(page.getByText("Update applied", { exact: true })).toHaveCount(
     0,
@@ -329,8 +354,14 @@ test("disabled server explains why postal input cannot enable downloads", async 
   );
   await page.goto("/settings");
   await page.getByLabel("Flyer postal code").fill("K1A 0B1");
+  await page
+    .getByRole("button", { name: "Save location", exact: true })
+    .click();
+  await page
+    .getByRole("link", { name: "Update flyers for this location" })
+    .click();
   await expect(
-    page.getByRole("button", { name: "Save location & refresh" }),
+    page.getByRole("button", { name: "Refresh flyers", exact: true }),
   ).toBeDisabled();
   await expect(
     page.getByRole("status").filter({ hasText: "Start the local launcher" }),

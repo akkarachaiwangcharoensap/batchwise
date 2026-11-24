@@ -37,7 +37,7 @@ for (const width of [390, 1280]) {
     });
     await page.goto("/data");
     await expect(
-      page.getByRole("heading", { name: "Fetched data" }),
+      page.getByRole("heading", { name: "Stored data" }),
     ).toBeVisible();
     await expect(page.locator(".data-stats")).toContainText("3.0 MB");
     await page
@@ -70,7 +70,7 @@ for (const width of [390, 1280]) {
     ).toBeVisible();
     await expect(
       page.getByRole("heading", {
-        name: "Tools & source information",
+        name: "Sources & tools",
         exact: true,
       }),
     ).toBeVisible();

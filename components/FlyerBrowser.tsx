@@ -1,4 +1,6 @@
 "use client";
+import Icon from "@/components/ui/Icon";
+import Button from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 
 import { writeUserValue } from "@/lib/user-data/client";
@@ -65,6 +67,12 @@ export default function FlyerBrowser() {
 
   // ---- filters live in the URL (shareable); they are also remembered between visits
   const state: FilterState = {
+    average:
+      searchParams.get("average") === "below"
+        ? "below"
+        : searchParams.get("average") === "above"
+          ? "above"
+          : "any",
     notExpired: searchParams.get("not_expired") === "1",
     benchmarkOnly: searchParams.get("benchmark") === "1",
     comparisons: csv(searchParams.get("comparison")),
@@ -201,6 +209,16 @@ export default function FlyerBrowser() {
   const problem = !!run && run.status !== "ok";
 
   const activeChips: { id: string; label: string; remove: () => void }[] = [
+    ...(state.average && state.average !== "any"
+      ? [
+          {
+            id: "average",
+            label:
+              state.average === "below" ? "Below average" : "Above average",
+            remove: () => setParams({ average: null }),
+          },
+        ]
+      : []),
     ...(province
       ? [
           {
@@ -348,9 +366,9 @@ export default function FlyerBrowser() {
               </p>
               <Link
                 className="location-link"
-                href={`/settings?from=${encodeURIComponent("/?" + filterKey)}`}
+                href={`/data?from=${encodeURIComponent("/?" + filterKey)}#update`}
               >
-                Change location or refresh flyers →
+                Update flyers or change location
               </Link>
             </div>
           </div>
@@ -399,7 +417,7 @@ export default function FlyerBrowser() {
           <p className="archive-notice">
             {archiveWeekLabel(data?.meta.currentWeek ?? currentFlyerWeek())} ·
             Eastern time. Offers overlapping this week; check each offer’s
-            dates. Missing a new flyer? Refresh flyers in Settings.
+            dates. Missing a new flyer? Open Flyers &amp; analysis to refresh.
           </p>
         )}
 
@@ -453,9 +471,9 @@ export default function FlyerBrowser() {
               maxLength={100}
               placeholder="Product name, e.g. apples"
             />
-            <button type="submit" className="btn">
+            <Button type="submit" icon="filter">
               Filter
-            </button>
+            </Button>
             {q && (
               <button
                 type="button"
@@ -631,19 +649,7 @@ export default function FlyerBrowser() {
                     aria-label={`Remove filter ${c.label}`}
                   >
                     {c.label}
-                    <svg
-                      width="10"
-                      height="10"
-                      viewBox="0 0 10 10"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="m1.5 1.5 7 7m0-7-7 7"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                    <Icon name="close" />
                   </button>
                 ))}
                 <button type="button" className="link-btn" onClick={resetAll}>
@@ -662,9 +668,9 @@ export default function FlyerBrowser() {
               <div className="state" role="alert">
                 <h2>Can’t show flyer items</h2>
                 <p>{error.error}</p>
-                <button type="button" className="btn" onClick={retry}>
+                <Button type="button" onClick={retry}>
                   Retry
-                </button>
+                </Button>
                 {error.hint ? <p>{error.hint}</p> : null}
               </div>
             ) : !data ||
@@ -691,9 +697,9 @@ export default function FlyerBrowser() {
                         : "Try removing a filter or searching for something else."}
                 </p>
                 {hasFilters ? (
-                  <button type="button" className="btn" onClick={resetAll}>
+                  <Button type="button" onClick={resetAll}>
                     Reset filters
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             ) : (
@@ -718,9 +724,8 @@ export default function FlyerBrowser() {
                 </ul>
                 {data.items.length < data.total ? (
                   <div className="more">
-                    <button
+                    <Button
                       type="button"
-                      className="btn"
                       disabled={loading}
                       onClick={() => {
                         const next = limit + PAGE;
@@ -729,7 +734,7 @@ export default function FlyerBrowser() {
                       }}
                     >
                       Show {Math.min(PAGE, data.total - data.items.length)} more
-                    </button>
+                    </Button>
                     <p>
                       Showing {data.items.length.toLocaleString()} of{" "}
                       {data.total.toLocaleString()}
@@ -748,7 +753,8 @@ export default function FlyerBrowser() {
           <p>
             Comparisons use monthly Statistics Canada averages, including sales
             and promotions. A below-average price does not guarantee exceptional
-            savings. <Link href="/settings">Data sources & attribution</Link>
+            savings.{" "}
+            <Link href="/data#sources">Data sources & attribution</Link>
           </p>
         </footer>
       </div>

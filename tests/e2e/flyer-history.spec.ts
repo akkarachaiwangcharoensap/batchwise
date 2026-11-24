@@ -215,18 +215,14 @@ for (const width of [390, 1280]) {
     }
 
     await expect(
-      page.getByRole("button", { name: "← Newer week", exact: true }),
+      page.getByRole("button", { name: "Newer week", exact: true }),
     ).toBeDisabled();
-    await page
-      .getByRole("button", { name: "Older week →", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Older week", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`week=${weeks[1].start}`));
     await expect(page.locator(".count")).toContainText(
       `${weeks[1].items} items`,
     );
-    await page
-      .getByRole("button", { name: "← Newer week", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Newer week", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`week=${weeks[0].start}`));
     const last = weeks.at(-1)!;
     await page

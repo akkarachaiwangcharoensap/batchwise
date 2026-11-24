@@ -1,6 +1,6 @@
 import { savedPlan, editSavedPlan } from "./personal-data";
 import { openItemEditor } from "./item-editor";
-import { test, expect } from "./fixtures";
+import { test, expect, navigateViaHeader } from "./fixtures";
 for (const width of [390, 1280]) {
   test(`watchlist groups, checklist, persistence and recovery at ${width}px`, async ({
     page,
@@ -62,7 +62,7 @@ for (const width of [390, 1280]) {
     });
   });
 }
-test("location save launches one refresh with postal code and retains filters", async ({
+test("location save is independent of refresh and retains filters", async ({
   page,
 }) => {
   const status = {
@@ -92,12 +92,23 @@ test("location save launches one refresh with postal code and retains filters", 
     });
   });
   await page.goto("/?q=apples&sort=price");
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await navigateViaHeader(page, "Settings");
   await page.getByLabel("Flyer postal code").fill("K1A 0B1");
-  await page.getByRole("button", { name: "Save location & refresh" }).click();
+  await page
+    .getByRole("button", { name: "Save location", exact: true })
+    .click();
   await expect(
-    page.getByText("Location saved: K1A0B1. Your watchlist stays saved."),
+    page.getByText(
+      "Location updated: K1A0B1. New flyers have not been downloaded.",
+    ),
   ).toBeVisible();
+  expect(calls).toBe(0);
+  await page
+    .getByRole("link", { name: "Update flyers for this location" })
+    .click();
+  await page
+    .getByRole("button", { name: "Refresh flyers", exact: true })
+    .click();
   expect(calls).toBe(1);
   await page.getByRole("link", { name: "Browse", exact: true }).first().click();
   await expect(page).toHaveURL(/postal=K1A0B1/);
@@ -220,9 +231,9 @@ test("watchlist uses current edited flyer facts and saved price details, includi
   await expect(row.locator(".watch-price-line")).toContainText("$1.00 per kg");
   await expect(row.locator(".watch-cost")).toContainText("$4.00");
   await page.getByLabel("What Check prices does", { exact: true }).click();
-  await expect(
-    page.locator(".watch-check-action .info-tip__body"),
-  ).toContainText("flyer data already available");
+  await expect(page.getByRole("note")).toContainText(
+    "flyer data already available",
+  );
   // A locally revised source row should take precedence over the saved snapshot.
   await page.route("**/api/planner", async (r) => {
     const response = await r.fetch(),

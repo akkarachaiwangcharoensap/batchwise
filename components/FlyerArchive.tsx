@@ -1,4 +1,5 @@
 "use client";
+import Button from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 
 import Link from "next/link";
@@ -96,22 +97,22 @@ export default function FlyerArchive({
               role="group"
               aria-label="Navigate flyer weeks"
             >
-              <button
+              <Button
+                icon="chevronLeft"
                 type="button"
-                className="btn"
                 disabled={!newer || loading}
                 onClick={() => newer && onWeek(newer.start)}
               >
-                ← Newer week
-              </button>
-              <button
+                Newer week
+              </Button>
+              <Button
+                icon="chevronRight"
                 type="button"
-                className="btn"
                 disabled={!older || loading}
                 onClick={() => older && onWeek(older.start)}
               >
-                Older week →
-              </button>
+                Older week
+              </Button>
             </div>
           ) : null}
         </div>

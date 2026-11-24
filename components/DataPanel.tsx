@@ -1,4 +1,5 @@
 "use client";
+import Button from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 
 import { useState } from "react";
@@ -26,11 +27,16 @@ export default function DataPanel({
   } = control;
   const [force, setForce] = useState(false);
   return (
-    <section className="data-panel" aria-labelledby="data-title">
-      <h2 id="data-title">Fetched data</h2>
+    <section
+      id="stored-data"
+      className="data-panel"
+      aria-labelledby="data-title"
+    >
+      <h2 id="data-title">Stored data</h2>
       <p className="muted">
-        Each fetch or import is a group. Review its contents and confirm once to
-        delete the group.
+        Review retained flyer offers, monthly averages and calculated
+        comparisons. Deleting a group requires a preview and confirmation;
+        personal watchlists stay saved.
       </p>
       <div>
         {status ? (
@@ -54,10 +60,11 @@ export default function DataPanel({
               />
             </section>
             <section
+              id="sources"
               className="data-tools-section"
               aria-labelledby="data-tools-title"
             >
-              <h2 id="data-tools-title">Tools &amp; source information</h2>
+              <h2 id="data-tools-title">Sources &amp; tools</h2>
               <SourceDetails status={status} />
               <details className="quiet-details">
                 <summary className="disclosure-trigger">
@@ -65,12 +72,6 @@ export default function DataPanel({
                 </summary>
                 {!status.refresh.enabled ? (
                   <p className="notice">{status.refresh.reason}</p>
-                ) : null}
-                {status.refresh.enabled && !status.refresh.flyers ? (
-                  <p className="notice">
-                    Flyer refresh needs FLYER_REFRESH_ENABLED=1 and
-                    server-configured FLYER_LOCATIONS.
-                  </p>
                 ) : null}
                 {status.refresh.mode === "token" ? (
                   <label>
@@ -94,16 +95,17 @@ export default function DataPanel({
                 <div className="actions">
                   {DATASET_REGISTRY.filter(
                     (entry) => entry.id !== "flyers",
-                  ).map(({ id, action: label }) => (
-                    <button
+                  ).map(({ id }) => (
+                    <Button
                       type="button"
-                      className="btn"
                       key={id}
                       onClick={() => void refresh(id, force)}
                       disabled={busy || running || !status.refresh.enabled}
                     >
-                      {label}
-                    </button>
+                      {id === "statscan"
+                        ? "Update monthly averages"
+                        : "Rebuild comparisons"}
+                    </Button>
                   ))}
                 </div>
                 <ul aria-live="polite">

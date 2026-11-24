@@ -1,4 +1,6 @@
 "use client";
+import { IconButton } from "./ui/Button";
+import Button from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 
 import Link from "next/link";
@@ -123,15 +125,13 @@ export default function WatchlistItem({
               {item?.valid_to ? ` · Ends ${formatShortDay(item.valid_to)}` : ""}
             </p>
           </div>
-          <button
-            type="button"
+          <IconButton
+            icon="close"
             className="watch-remove"
-            aria-label={`Remove ${name}`}
+            label={`Remove ${name}`}
             title="Remove item; Undo is available"
             onClick={onRemove}
-          >
-            ×
-          </button>
+          />
         </div>
         <p className={`watch-status ${verified && current ? "is-active" : ""}`}>
           {entry.checked ? "Completed · " : ""}
@@ -317,13 +317,12 @@ export default function WatchlistItem({
                       · {candidate.post_price_text}
                     </small>
                   </span>
-                  <button
-                    className="btn"
+                  <Button
                     disabled={selected}
                     onClick={() => onEdit({ deal: snapshot(candidate) })}
                   >
                     {selected ? "Selected" : "Use this deal"}
-                  </button>
+                  </Button>
                 </div>
               );
             })

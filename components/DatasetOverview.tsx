@@ -569,7 +569,7 @@ export default function DatasetOverview({
               </>
             ) : (
               <p className="muted">
-                No active comparison data. Use Re-run matching to create it.
+                No active comparison data. Use Rebuild comparisons to create it.
               </p>
             )}
             {!!status.overview?.comparisonResults?.length && (

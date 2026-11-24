@@ -62,6 +62,14 @@ test("Browse supplies the item view’s assumed-rate estimate without promoting 
     detail?.percent_difference,
   );
   assert.equal(tile.comparison_preview?.method, "reference_preview");
+  const above = runQuery(
+    parseFilters(new URLSearchParams("province=ON&average=above&limit=200")),
+  );
+  assert.ok(above.items.some((row) => row.item_id === 2));
+  const below = runQuery(
+    parseFilters(new URLSearchParams("province=ON&average=below&limit=200")),
+  );
+  assert.ok(!below.items.some((row) => row.item_id === 2));
   assert.equal(tile.comparison_preview?.geography, "Ontario");
   assert.equal(
     tile.comparison_preview?.reference_month,

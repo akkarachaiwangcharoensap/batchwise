@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, navigateViaHeader } from "./fixtures";
 
 for (const width of [320, 390, 1280]) {
   test(`landing page explains shopping and keeps navigation usable at ${width}px`, async ({
@@ -44,6 +44,8 @@ for (const width of [320, 390, 1280]) {
     await expect(page).toHaveURL(/period=current/);
     await expect(page.locator(".tile").first()).toBeVisible();
     await page.getByRole("link", { name: "Flyers home", exact: true }).click();
+    await expect(page).toHaveURL(/period=current/);
+    await navigateViaHeader(page, "How it works");
     await expect(page).toHaveURL(/\/welcome$/);
     await page
       .getByRole("main")
@@ -61,6 +63,8 @@ for (const width of [320, 390, 1280]) {
       page.getByRole("heading", { name: "Browse by week", exact: true }),
     ).toBeVisible();
     await page.getByRole("link", { name: "Flyers home", exact: true }).click();
+    await expect(page).toHaveURL(/period=past/);
+    await navigateViaHeader(page, "How it works");
     await page
       .getByRole("main")
       .getByRole("link", { name: /Open watchlist/ })

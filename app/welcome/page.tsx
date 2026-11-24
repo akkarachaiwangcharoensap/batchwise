@@ -42,9 +42,9 @@ const features = [
   },
   {
     title: "Keep your data up to date",
-    text: "Set your postal code and refresh flyers in Settings. Manage data also lets you review saved datasets, backups and downloads.",
-    href: "/settings",
-    action: "Open settings",
+    text: "Download nearby flyers, optionally analyze active offers, and review stored datasets in Flyers & analysis. Your data keeps personal references and backups together.",
+    href: "/data",
+    action: "Open flyers & analysis",
   },
 ];
 
@@ -73,7 +73,7 @@ export default function WelcomePage() {
             <h3>Set your location</h3>
             <p>
               Enter your postal code in <Link href="/settings">Settings</Link>{" "}
-              and refresh the flyers.
+              and save it. Then <Link href="/data#update">refresh flyers</Link>.
             </p>
           </li>
           <li>
@@ -154,8 +154,8 @@ export default function WelcomePage() {
             <DisclosureTitle>How do I get new flyers?</DisclosureTitle>
           </summary>
           <p>
-            Use Settings to refresh flyers. Check prices in Watchlist looks
-            through flyers already loaded in the app.
+            Use Flyers &amp; analysis to refresh flyers. Check prices in
+            Watchlist looks through flyers already loaded in the app.
           </p>
         </details>
       </section>

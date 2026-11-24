@@ -4,7 +4,13 @@ import type { FlyerItem } from "@/lib/types";
 import InfoTip from "./InfoTip";
 
 /** Category and freshness labels. A dashed outline always means "our best guess, not the flyer's words". */
-export default function Tags({ item }: { item: FlyerItem }) {
+export default function Tags({
+  item,
+  showInfo = true,
+}: {
+  item: FlyerItem;
+  showInfo?: boolean;
+}) {
   const storage = storageLabel(item);
   const manual = item.category_basis === "manual";
   const uncertain = !manual && item.category_confidence === "low";
@@ -22,7 +28,7 @@ export default function Tags({ item }: { item: FlyerItem }) {
       >
         {storage.text}
       </span>
-      {!storage.certain && item.storage === "fresh" && (
+      {showInfo && !storage.certain && item.storage === "fresh" && (
         <InfoTip label="About freshness">
           Freshness is inferred from the product type. The flyer does not state
           it.

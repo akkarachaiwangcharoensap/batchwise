@@ -1,4 +1,6 @@
 "use client";
+import Icon from "./ui/Icon";
+import Button from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 
 import Link from "next/link";
@@ -147,22 +149,20 @@ export default function ShoppingPlanner() {
     <main className="watch-page">
       <header className="watch-heading">
         <div>
-          <h1>Deal watchlist</h1>
+          <h1>
+            <Icon name="bookmark" size="lg" /> Deal watchlist
+          </h1>
           <p>Save groceries, compare offers and check off your list.</p>
         </div>
         <div className="watch-check-action">
-          <button
-            className="btn"
-            disabled={loading}
-            onClick={() => setRevision((v) => v + 1)}
-          >
+          <Button disabled={loading} onClick={() => setRevision((v) => v + 1)}>
             {loading ? "Checking prices…" : "Check prices"}
-          </button>
+          </Button>
           <InfoTip label="What Check prices does">
             Checks the flyer data already available in this app for current
             prices and matching new offers. Includes your saved item edits. To
-            download new flyers, use Settings → Location & flyers. Your list and
-            checkmarks stay saved.
+            download new flyers, use Flyers &amp; analysis → Update flyers. Your
+            list and checkmarks stay saved.
           </InfoTip>
         </div>
       </header>
@@ -247,12 +247,9 @@ export default function ShoppingPlanner() {
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
               />
-              <button
-                className="btn"
-                disabled={!groupName.trim() || state.lists.length >= 20}
-              >
+              <Button disabled={!groupName.trim() || state.lists.length >= 20}>
                 Add
-              </button>
+              </Button>
             </form>
           </details>
         </aside>
@@ -283,8 +280,7 @@ export default function ShoppingPlanner() {
                 }
               />
               <div className="watch-manage__actions">
-                <button
-                  className="btn"
+                <Button
                   disabled={state.lists.indexOf(list) === 0}
                   onClick={() =>
                     change((p) => {
@@ -296,9 +292,10 @@ export default function ShoppingPlanner() {
                   }
                 >
                   Move group up
-                </button>
-                <button
-                  className="btn btn--danger watch-delete-group"
+                </Button>
+                <Button
+                  variant="danger"
+                  className="watch-delete-group"
                   disabled={state.lists.length < 2}
                   onClick={() =>
                     change(
@@ -308,9 +305,8 @@ export default function ShoppingPlanner() {
                   }
                 >
                   Delete group, keep items
-                </button>
-                <button
-                  className="btn"
+                </Button>
+                <Button
                   disabled={!completed}
                   onClick={() =>
                     change((p) => ({
@@ -330,7 +326,7 @@ export default function ShoppingPlanner() {
                   }
                 >
                   Uncheck all
-                </button>
+                </Button>
               </div>
               <p className="watch-help">
                 Deleting a group moves its groceries to the first remaining

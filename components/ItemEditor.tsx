@@ -1,4 +1,5 @@
 "use client";
+import Button from "./ui/Button";
 import {
   createContext,
   useContext,
@@ -174,14 +175,9 @@ export default function ItemEditor({
         <div>
           <h2>Edit item</h2>
         </div>
-        <button
-          type="button"
-          className="btn"
-          aria-label="Close editor"
-          onClick={close}
-        >
+        <Button type="button" aria-label="Close editor" onClick={close}>
           Close
-        </button>
+        </Button>
       </div>
       <div
         className="item-editor__tabs"

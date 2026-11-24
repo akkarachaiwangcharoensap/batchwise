@@ -1,5 +1,7 @@
 "use client";
 
+import Icon from "./ui/Icon";
+import Button from "./ui/Button";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -8,10 +10,9 @@ import AppLogo from "./AppLogo";
 import FlyerItemSearch from "./FlyerItemSearch";
 import { FROM_LIST_FLAG } from "./BackLink";
 import { PlannerLink } from "./PlannerActions";
+import { isBrowseHref, utilityHref } from "@/lib/navigation";
 
 const BROWSE_KEY = "flyer:navigation-browse";
-const isBrowse = (value: string | null): value is string =>
-  value === "/" || !!value?.startsWith("/?");
 
 export function NavigationBar({
   pathname = "",
@@ -22,16 +23,41 @@ export function NavigationBar({
   browseTo?: string;
   search?: React.ReactNode;
 }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const utility =
+    pathname === "/personal-data" || pathname === "/references"
+      ? "Your data"
+      : pathname === "/settings"
+        ? "Settings"
+        : pathname === "/welcome"
+          ? "How it works"
+          : "";
+  useEffect(() => {
+    if (menu.current) menu.current.open = false;
+  }, [pathname, browseTo]);
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !menu.current?.contains(event.target)
+      ) {
+        if (menu.current) menu.current.open = false;
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
   return (
     <header className="site-nav">
       <nav className="site-nav__inner" aria-label="Main navigation">
-        <Link href="/welcome" className="nav__brand" aria-label="Flyers home">
+        <Link href={browseTo} className="nav__brand" aria-label="Flyers home">
           <AppLogo />
         </Link>
         {search ?? (
           <form action="/" role="search" className="site-nav__search">
             <label className="nav__search">
               <span className="sr-only">Search products</span>
+              <Icon name="search" />
               <input
                 type="search"
                 name="q"
@@ -39,18 +65,10 @@ export function NavigationBar({
                 maxLength={100}
               />
             </label>
-            <button className="btn" type="submit">
-              Search
-            </button>
+            <Button type="submit">Search</Button>
           </form>
         )}
         <div className="site-nav__links">
-          <Link
-            href="/welcome"
-            aria-current={pathname === "/welcome" ? "page" : undefined}
-          >
-            How it works
-          </Link>
           <Link
             href={browseTo}
             aria-current={pathname === "/" ? "page" : undefined}
@@ -59,21 +77,99 @@ export function NavigationBar({
           </Link>
           <PlannerLink active={pathname === "/plan"} />
           <Link
+            className="nav-secondary"
             href="/trends"
             aria-current={pathname === "/trends" ? "page" : undefined}
           >
             Price trends
           </Link>
           <Link
-            href={`/settings?from=${encodeURIComponent(browseTo)}`}
-            aria-current={
-              ["/settings", "/data", "/references"].includes(pathname)
-                ? "page"
-                : undefined
-            }
+            className="nav-secondary"
+            href={utilityHref("/data", browseTo)}
+            aria-current={pathname === "/data" ? "page" : undefined}
           >
-            Settings
+            Flyers &amp; analysis
           </Link>
+          <details
+            ref={menu}
+            className="nav-menu"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && menu.current?.open) {
+                menu.current.open = false;
+                menu.current.querySelector("summary")?.focus();
+                event.preventDefault();
+              }
+            }}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget))
+                event.currentTarget.open = false;
+            }}
+          >
+            <summary
+              data-active={!!utility}
+              data-mobile-active={
+                !!utility || pathname === "/data" || pathname === "/trends"
+              }
+            >
+              <span className="nav-menu__desktop">{utility || "More"}</span>
+              <span className="nav-menu__mobile">
+                {utility ||
+                  (pathname === "/data"
+                    ? "Flyers"
+                    : pathname === "/trends"
+                      ? "Trends"
+                      : "Menu")}
+              </span>
+              <Icon name="chevronDown" size="sm" />
+            </summary>
+            <div
+              className="nav-menu__items"
+              onClick={(event) => {
+                if ((event.target as HTMLElement).closest("a") && menu.current)
+                  menu.current.open = false;
+              }}
+            >
+              <Link
+                className="nav-menu__primary"
+                href="/trends"
+                aria-current={pathname === "/trends" ? "page" : undefined}
+              >
+                Price trends
+              </Link>
+              <Link
+                className="nav-menu__primary"
+                href={utilityHref("/data", browseTo)}
+                aria-current={pathname === "/data" ? "page" : undefined}
+              >
+                Flyers &amp; analysis
+              </Link>
+              <Link
+                href={utilityHref("/personal-data", browseTo)}
+                aria-current={
+                  ["/personal-data", "/references"].includes(pathname)
+                    ? "page"
+                    : undefined
+                }
+              >
+                <Icon name="personal" />
+                Your data
+              </Link>
+              <Link
+                href={utilityHref("/settings", browseTo)}
+                aria-current={pathname === "/settings" ? "page" : undefined}
+              >
+                <Icon name="settings" />
+                Settings
+              </Link>
+              <Link
+                href="/welcome"
+                aria-current={pathname === "/welcome" ? "page" : undefined}
+              >
+                <Icon name="info" />
+                How it works
+              </Link>
+            </div>
+          </details>
         </div>
       </nav>
     </header>
@@ -105,7 +201,7 @@ export default function SiteNavigation() {
       ? query
         ? `/?${query}`
         : "/"
-      : isBrowse(from)
+      : isBrowseHref(from)
         ? from
         : savedBrowse;
   useEffect(() => {
@@ -116,7 +212,7 @@ export default function SiteNavigation() {
         setSavedBrowse(value);
       } else {
         const saved = sessionStorage.getItem(BROWSE_KEY);
-        if (isBrowse(saved)) setSavedBrowse(saved);
+        if (isBrowseHref(saved)) setSavedBrowse(saved);
         else {
           const prefs = loadPrefs();
           if (prefs) setSavedBrowse(`/?${prefs}`);

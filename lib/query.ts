@@ -1,7 +1,14 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { appliedReferences, referencePreviews } from "./reference-preview";
+import { browseComparison } from "./browse-comparison";
+import { sharedChoice } from "./shared-comparisons";
+import type { CustomReference } from "./custom-references";
 import { withItemProvenance } from "./item-provenance";
 import { PRICE_KEY_SQL, MANUAL_PRICE_SQL } from "./price-overrides";
 import {
+  withProductDetails,
   PRODUCT_NAME_SQL,
   PRODUCT_BRAND_SQL,
   PRODUCT_DESCRIPTION_SQL,
@@ -49,6 +56,7 @@ import browseExclusions from "../data/curated/browse-exclusions.json";
 import type { Facet, FlyerItem, ItemDetail, ItemsResponse } from "./types";
 
 export interface Filters {
+  average?: "any" | "below" | "above";
   notExpired: boolean;
   period: "current" | "past";
   weekly: boolean;
@@ -89,6 +97,12 @@ export function parseFilters(sp: URLSearchParams): Filters {
   const unit = sp.get("unit") ?? "per_100g";
   const postal = (sp.get("postal") ?? "").replace(/\s/g, "").toUpperCase();
   return {
+    average:
+      sp.get("average") === "below"
+        ? "below"
+        : sp.get("average") === "above"
+          ? "above"
+          : "any",
     notExpired: sp.get("not_expired") === "1",
     period,
     weekly: sp.get("group") === "week",
@@ -160,8 +174,9 @@ function currentCte(
   referenceProvince = "",
   period: "current" | "past" = "current",
   weekly = false,
+  cachedComparison?: ReturnType<typeof comparisonSql>,
 ): string {
-  const b = comparisonSql(postal, referenceProvince);
+  const b = cachedComparison ?? comparisonSql(postal, referenceProvince);
   // Curated, version-controlled patterns; quote SQL literals and evaluate once per materialized row.
   const excluded = browseExclusions
     .map((rule) => `lower(i.name) GLOB '${rule.pattern.replaceAll("'", "''")}'`)
@@ -243,12 +258,14 @@ function buildWhere(
       f.comparisons.some((v) =>
         ["below_benchmark", "near_benchmark", "above_benchmark"].includes(v),
       )) &&
-    f.benchmarkHigh
+    f.benchmarkHigh &&
+    (!f.average || f.average === "any")
   )
     clauses.push(
       "(benchmark_status IN ('no_benchmark','not_comparable') OR benchmark_safe = 1)",
     );
-  if (f.sort === "benchmark") clauses.push("benchmark_difference IS NOT NULL");
+  if (f.sort === "benchmark" && (!f.average || f.average === "any"))
+    clauses.push("benchmark_difference IS NOT NULL");
   if (f.sort === "unit") {
     clauses.push("calc_unit = ? AND calc_unit_price IS NOT NULL");
     params.push(f.unit);
@@ -271,9 +288,153 @@ const ORDER: Record<string, string> = {
 
 const toIso = (s: string | null) => (s ? `${s.replace(" ", "T")}Z` : null);
 
-function queryInTransaction(f: Filters): ItemsResponse {
+type AverageProjection = {
+  payload: string | null;
+  status: string;
+  confidence: string;
+  safe: number;
+  percent: number | null;
+  benchmark: FlyerItem["benchmark"];
+  preview: FlyerItem["comparison_preview"];
+};
+const averageCache = new Map<
+  string,
+  { expires: number; rows: Map<number, AverageProjection> }
+>();
+let averageBuilds = 0;
+export function averageComparisonCacheStats() {
+  return { builds: averageBuilds, entries: averageCache.size };
+}
+
+function queryInTransaction(
+  f: Filters,
+  custom: CustomReference[] = [],
+): ItemsResponse {
   const db = getDb();
-  const CURRENT_CTE = currentCte(f.postal, f.province, f.period, f.weekly);
+  let CURRENT_CTE: string;
+  let averageRows: Map<number, AverageProjection> | undefined;
+  if (f.average && f.average !== "any") {
+    const meta = datasetMeta();
+    let analysisRevision = "";
+    if (custom.length) {
+      const directory = path.resolve(
+        process.env.PIPELINE_STATE_DIR || "data/state",
+        "enrichment/item-history",
+      );
+      try {
+        const stat = fs.statSync(directory);
+        analysisRevision = `${directory}:${stat.ino}:${stat.mtimeMs}:${stat.ctimeMs}`;
+      } catch {
+        analysisRevision = `${directory}:missing`;
+      }
+    }
+    const cacheKey = JSON.stringify([
+      meta.generation,
+      f.postal,
+      f.province,
+      f.period,
+      f.weekly,
+      currentFlyerWeek(),
+      analysisRevision,
+      createHash("sha256").update(JSON.stringify(custom)).digest("hex"),
+    ]);
+    const hit = averageCache.get(cacheKey);
+    if (hit && hit.expires > Date.now()) {
+      averageRows = hit.rows;
+      averageCache.delete(cacheKey);
+      averageCache.set(cacheKey, hit);
+    } else {
+      const rows = new Map<number, AverageProjection>();
+      const preview = referencePreviews(f.postal, f.province);
+      const source = currentCte(f.postal, f.province, f.period, f.weekly);
+      for (const raw of db
+        .prepare(`${source} SELECT * FROM cur`)
+        .iterate() as Iterable<
+        FlyerItem & {
+          benchmark_json: string | null;
+          benchmark_status: string;
+          benchmark_confidence: string;
+          benchmark_safe: number;
+        }
+      >) {
+        const decoded = decodeBenchmark({
+          ...raw,
+          valid_from: toIso(raw.valid_from),
+          valid_to: toIso(raw.valid_to),
+        });
+        const item = preview(
+          custom.length
+            ? withItemProvenance(decoded)
+            : withProductDetails(decoded, false),
+        );
+        const comparison = browseComparison(
+          item,
+          sharedChoice(item) ?? null,
+          meta.statscan?.generation_id ?? "",
+          f.province,
+          custom,
+        );
+        const percent = comparison?.percent_difference;
+        rows.set(item.item_id, {
+          payload: raw.benchmark_json,
+          status: raw.benchmark_status,
+          confidence: raw.benchmark_confidence,
+          safe: raw.benchmark_safe,
+          percent: percent != null && Number.isFinite(percent) ? percent : null,
+          benchmark: item.benchmark,
+          preview: item.comparison_preview,
+        });
+      }
+      // Expiry/start boundaries can change eligibility even without a file write.
+      const boundary = db
+        .prepare(
+          `SELECT MIN(t) AS t FROM (
+        SELECT unixepoch(COALESCE(i.valid_from,f.valid_from))*1000 AS t ${FROM}
+        UNION ALL SELECT unixepoch(COALESCE(i.valid_to,f.valid_to))*1000+1000 AS t ${FROM}
+      ) WHERE t > ?`,
+        )
+        .get(Date.now()) as { t: number | null };
+      const expires = Math.min(
+        boundary.t ?? Infinity,
+        (Math.floor(Date.now() / 86400000) + 1) * 86400000,
+      );
+      averageCache.set(cacheKey, { rows, expires });
+      while (averageCache.size > 3)
+        averageCache.delete(averageCache.keys().next().value!);
+      averageBuilds++;
+      averageRows = rows;
+    }
+    const rows = averageRows;
+    db.function(
+      "average_payload",
+      (id: number) => rows.get(id)?.payload ?? null,
+    );
+    db.function(
+      "average_status",
+      (id: number) => rows.get(id)?.status ?? "no_benchmark",
+    );
+    db.function(
+      "average_confidence",
+      (id: number) => rows.get(id)?.confidence ?? "none",
+    );
+    db.function("average_safe", (id: number) => rows.get(id)?.safe ?? 0);
+    db.function(
+      "average_difference",
+      (id: number) => rows.get(id)?.percent ?? null,
+    );
+    const projection = {
+      cols: "average_payload(i.id) AS benchmark_json, average_status(i.id) AS benchmark_status, average_confidence(i.id) AS benchmark_confidence, average_safe(i.id) AS benchmark_safe, average_difference(i.id) AS benchmark_difference",
+      join: "",
+    };
+    CURRENT_CTE = currentCte(
+      f.postal,
+      f.province,
+      f.period,
+      f.weekly,
+      projection,
+    ).replace("cur AS (", "average_candidates AS (");
+    CURRENT_CTE += `, cur AS (SELECT *, benchmark_difference AS average_difference FROM average_candidates WHERE benchmark_difference ${f.average === "below" ? "<" : ">"} 0)`;
+  } else CURRENT_CTE = currentCte(f.postal, f.province, f.period, f.weekly);
 
   const main = buildWhere(f);
   const columns = db
@@ -282,7 +443,12 @@ function queryInTransaction(f: Filters): ItemsResponse {
     .map((c) => c.name)
     .filter(
       (name) =>
-        !["browse_non_food", "archive_from", "archive_to"].includes(name),
+        ![
+          "browse_non_food",
+          "archive_from",
+          "archive_to",
+          "average_difference",
+        ].includes(name),
     );
   const object = columns.map((name) => `'${name}', "${name}"`).join(",");
   const facets: [string, Part][] = [
@@ -308,9 +474,9 @@ function queryInTransaction(f: Filters): ItemsResponse {
     : "";
   const sql = `${CURRENT_CTE.replace("cur AS (", "cur AS MATERIALIZED (")},
     filtered AS (SELECT * FROM cur ${main.sql}),
-    paged AS (SELECT * FROM filtered ORDER BY ${ORDER[f.sort]}, item_id ASC LIMIT ? OFFSET ?)
+    paged AS (SELECT * FROM filtered ORDER BY ${f.average && f.average !== "any" && f.sort === "benchmark" ? "average_difference ASC, name COLLATE NOCASE ASC" : ORDER[f.sort]}, item_id ASC LIMIT ? OFFSET ?)
     SELECT (SELECT COUNT(*) FROM filtered) AS total,
-      (SELECT COUNT(*) FROM cur) AS total_current,
+      (SELECT COUNT(*) FROM ${f.average && f.average !== "any" ? "average_candidates" : "cur"}) AS total_current,
       (SELECT json_group_array(json_object(${object})) FROM paged) AS items,
       ${facetQueries.map((q) => q.sql).join(",")}${historySql}`;
   const result = db
@@ -333,17 +499,24 @@ function queryInTransaction(f: Filters): ItemsResponse {
   };
   const total = result.total;
   const preview = referencePreviews(f.postal, f.province);
-  const items = (JSON.parse(result.items) as FlyerItem[]).map((r) =>
-    preview(
-      withItemProvenance(
-        decodeBenchmark({
-          ...r,
-          valid_from: toIso(r.valid_from),
-          valid_to: toIso(r.valid_to),
-        }),
-      ),
-    ),
-  );
+  const items = (JSON.parse(result.items) as FlyerItem[]).map((r) => {
+    const item = withItemProvenance(
+      decodeBenchmark({
+        ...r,
+        valid_from: toIso(r.valid_from),
+        valid_to: toIso(r.valid_to),
+      }),
+    );
+    const cached = averageRows?.get(r.item_id);
+    return cached
+      ? {
+          ...item,
+          benchmark: cached.benchmark ?? null,
+          comparison_preview: cached.preview,
+        }
+      : preview(item);
+  });
+
   const categories = (JSON.parse(result.categories) as Facet[]).sort(
     (a, b) => categoryOrder(a.value) - categoryOrder(b.value),
   );
@@ -502,8 +675,11 @@ export function findSimilar(
     .map((row) => withItemProvenance(row));
 }
 
-export function runQuery(f: Filters): ItemsResponse {
-  return getDb().transaction(() => queryInTransaction(f))();
+export function runQuery(
+  f: Filters,
+  custom: CustomReference[] = [],
+): ItemsResponse {
+  return getDb().transaction(() => queryInTransaction(f, custom))();
 }
 
 export interface PlannerSearch {

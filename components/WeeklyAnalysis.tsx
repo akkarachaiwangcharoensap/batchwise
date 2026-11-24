@@ -1,4 +1,5 @@
 "use client";
+import Button from "./ui/Button";
 import { ANALYSIS_CATEGORIES } from "@/lib/analysis-eligibility";
 import { categoryLabel } from "@/lib/categories";
 
@@ -29,7 +30,11 @@ function duration(seconds: number) {
     : `${Math.ceil(seconds / 60)} min`;
 }
 
-export default function WeeklyAnalysis() {
+export default function WeeklyAnalysis({
+  datasetRunning = false,
+}: {
+  datasetRunning?: boolean;
+}) {
   const [status, setStatus] = useState<AnalysisStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -105,6 +110,7 @@ export default function WeeklyAnalysis() {
   ) {
     if (
       submitting.current ||
+      (["start", "resume", "restart"].includes(action) && datasetRunning) ||
       (["start", "resume", "restart"].includes(action) && running) ||
       (action === "cancel" && (!job || job.cancel_requested))
     )
@@ -193,43 +199,63 @@ export default function WeeklyAnalysis() {
         </InfoTip>
       </div>
       <p>
-        Read active grocery offers, verify product details and check references.
+        Optional: verify product details and check references in stored offers.
+        You can analyze offers already loaded without downloading flyers again.
       </p>
+      <p>
+        Covers active offers across all stored locations in{" "}
+        {ANALYSIS_CATEGORIES.map(categoryLabel).join(", ")}. Both the offer and
+        its flyer must be active; ended, upcoming and undated offers are
+        excluded.
+      </p>
+      {datasetRunning && (
+        <p role="status">
+          A data update is running. Wait for it to finish before starting or
+          resuming analysis.
+        </p>
+      )}
       <div className="actions analysis-actions" aria-label="Analysis controls">
-        <button
-          className="btn analysis-action--start"
-          disabled={!status?.enabled || busy || running || !!hasRun}
+        <Button
+          className="analysis-action--start"
+          disabled={
+            !status?.enabled || busy || running || !!hasRun || datasetRunning
+          }
           onClick={() => void act("start")}
         >
           {running ? "Analysis running…" : "Start analysis"}
-        </button>
-        <button
-          className="btn analysis-action--resume"
-          disabled={!status?.enabled || busy || running || !resumable}
+        </Button>
+        <Button
+          className="analysis-action--resume"
+          disabled={
+            !status?.enabled || busy || running || !resumable || datasetRunning
+          }
           onClick={() => void act("resume")}
         >
           Resume analysis
-        </button>
+        </Button>
         {running && (
-          <button
-            className="btn analysis-action--cancel"
+          <Button
+            className="analysis-action--cancel"
             disabled={busy || !!job?.cancel_requested}
             onClick={() => void act("cancel")}
           >
             {job?.cancel_requested ? "Cancelling…" : "Cancel analysis"}
-          </button>
+          </Button>
         )}
-        <button
-          className="btn analysis-action--restart"
-          disabled={!status?.enabled || busy || running || !hasRun}
+        <Button
+          className="analysis-action--restart"
+          disabled={
+            !status?.enabled || busy || running || !hasRun || datasetRunning
+          }
           onClick={() => void act("restart")}
         >
           Restart analysis
-        </button>
+        </Button>
       </div>
       <p className="analysis-control-help">
         Resume keeps completed work. Restart captures and analyzes eligible
-        offers again, preserving previous results.
+        offers again, preserving previous results. After downloading more
+        offers, restart to create a fresh analysis snapshot.
         {running ? " Cancel the running analysis before starting over." : ""}
       </p>
       {status?.blocking_href && (
@@ -279,9 +305,7 @@ export default function WeeklyAnalysis() {
             Use the server’s refresh token. It is kept only in memory for this
             request.
           </p>
-          <button className="btn" disabled={busy}>
-            Continue
-          </button>{" "}
+          <Button disabled={busy}>Continue</Button>{" "}
           <button
             className="link-btn"
             type="button"

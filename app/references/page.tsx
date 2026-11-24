@@ -1,6 +1,9 @@
+import PageHeader from "@/components/ui/PageHeader";
 import type { Metadata } from "next";
 import Link from "next/link";
 import CustomReferences from "@/components/CustomReferences";
+import PersonalDataNavigation from "@/components/PersonalDataNavigation";
+import { isBrowseHref, utilityHref } from "@/lib/navigation";
 
 export const metadata: Metadata = { title: "Custom references" };
 
@@ -11,20 +14,30 @@ export default async function ReferencesPage({
 }) {
   const { from } = await searchParams;
   const back =
-    from && /^\/item\/\d+(?:\?[^#]*)?(?:#edit-(?:item|reference))?$/.test(from)
+    typeof from === "string" &&
+    /^\/item\/\d+(?:\?[^#]*)?(?:#edit-(?:item|reference))?$/.test(from)
       ? from
-      : "/settings";
+      : utilityHref("/personal-data", isBrowseHref(from) ? from : undefined);
+  const fromProduct = back.startsWith("/item/");
   return (
     <main className="settings-page references-page">
       <Link href={back} className="link-btn">
-        ← {back === "/settings" ? "Settings" : "Back to product"}
+        {fromProduct ? "Back to product" : "Your data"}
       </Link>
-      <header className="hero">
-        <h1>Custom references</h1>
-        <p>
-          Manage your personal average prices and reuse them on flyer products.
+      <PageHeader
+        title="Custom references"
+        description="Manage your personal average prices and reuse them on flyer products."
+        icon="bookmark"
+      >
+        <p className="fineprint">
+          Your library is private. A reference selected for a product listing is
+          shared with other shoppers.
         </p>
-      </header>
+      </PageHeader>
+      <PersonalDataNavigation
+        active="references"
+        from={isBrowseHref(from) ? from : undefined}
+      />
       <CustomReferences />
     </main>
   );

@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, navigateViaHeader } from "./fixtures";
 
 for (const width of [320, 390, 768, 1280]) {
   test(`StatCan search, geography, monthly values and shareable years at ${width}px`, async ({
@@ -136,7 +136,7 @@ test("empty search, unavailable sources and unknown members have recovery action
   await expect(
     page
       .getByRole("main")
-      .getByRole("link", { name: "Manage data", exact: true }),
+      .getByRole("link", { name: "Flyers & analysis", exact: true }),
   ).toBeVisible();
   failed = false;
   await page.getByRole("button", { name: "Retry product search" }).click();
@@ -279,10 +279,13 @@ test("trends navigation retains flyer filters and shared disclosure semantics", 
     .selectOption("ON");
   await expect(page).toHaveURL(/province=ON/);
   await expect(page.locator(".tile").first()).toBeVisible();
-  await page.getByRole("link", { name: "Price trends", exact: true }).click();
+  await navigateViaHeader(page, "Price trends");
+  await expect(page.locator(".nav-menu > summary")).toContainText("Trends");
+  await page.locator(".nav-menu > summary").click();
   await expect(
     page.getByRole("link", { name: "Price trends", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
   await page.locator(".trends-products a").first().click();
   await expect(
     page.getByRole("combobox", { name: "Price geography" }),

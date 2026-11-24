@@ -1,9 +1,6 @@
-import {
-  benchmarkBasis,
-  displayedPrice,
-  matchKind,
-} from "@/lib/benchmark-display";
+import { benchmarkBasis, matchKind } from "@/lib/benchmark-display";
 import type { Benchmark } from "@/lib/types";
+import PriceComparisonBars from "./PriceComparisonBars";
 export default function BenchmarkBadge({
   benchmark: b,
 }: {
@@ -28,41 +25,50 @@ export default function BenchmarkBadge({
   )
     return null;
   const arrow =
-    b.status === "near_benchmark" ? "=" : b.percent_difference < 0 ? "↓" : "↑";
+    b.percent_difference === 0 ? "=" : b.percent_difference < 0 ? "↓" : "↑";
+  const magnitude = Math.abs(b.percent_difference);
+  const percent =
+    magnitude > 0 && magnitude < 0.1
+      ? "<0.1"
+      : magnitude.toFixed(magnitude > 0 && magnitude < 1 ? 1 : 0);
   return (
-    <p
+    <div
       className={`benchmark-badge ${b.status === "above_benchmark" ? "benchmark-badge--above" : b.status === "near_benchmark" ? "benchmark-badge--near" : ""} ${b.confidence !== "high" || matchKind(b) === "approximate" ? "benchmark-badge--guess" : ""}`}
     >
       <span>
-        {arrow} {Math.abs(b.percent_difference).toFixed(0)}%{" "}
-        {b.status === "near_benchmark"
-          ? "near"
+        {arrow} {percent}%{" "}
+        {b.percent_difference === 0
+          ? "equal to"
           : b.percent_difference < 0
             ? "below"
             : "above"}{" "}
-        {b.source === "custom" ? "Custom estimate" : "StatCan avg"}{" "}
-        <small>
-          ({b.method === "reference_preview" ? "estimate" : "reference"})
-        </small>
+        {b.source === "custom" ? "Custom estimate" : "StatCan avg"}
       </span>
+      <strong className="benchmark-badge__product">
+        Reference: {b.product_name}
+      </strong>
+      <PriceComparisonBars
+        compact
+        flyer={b.flyer_price}
+        reference={b.benchmark_price}
+        basis={benchmarkBasis(b)}
+        referenceLabel={
+          b.source === "custom" ? "Custom estimate" : "StatCan average"
+        }
+      />
       {b.price_assumption && (
         <small className="benchmark-badge__assumption">
-          {b.price_assumption} · verify flyer
+          {b.price_assumption}
         </small>
       )}
       {b.reference_note && <small>{b.reference_note}</small>}
       <small>
-        {b.method === "personal_override"
-          ? "Your reference"
-          : b.method === "analysis_custom_fallback"
-            ? "Automatic reference"
-            : "Reference"}
-        : {displayedPrice(b.benchmark_price, benchmarkBasis(b))} · {b.geography}{" "}
-        · {b.reference_month}
+        {b.geography} · {b.reference_month}
+        {b.confidence !== "none" ? ` · ${b.confidence} confidence` : ""}
         {matchKind(b) === "approximate" ? " · approximate product" : ""}
         {b.stale ? " · older data" : ""}
         {b.conditional ? " · check flyer terms" : ""}
       </small>
-    </p>
+    </div>
   );
 }

@@ -33,3 +33,15 @@ export const test = base.extend<{ sharedListingState: void }>({
 });
 export { expect };
 export type { Page } from "@playwright/test";
+
+/** Desktop utilities and phone destinations share the same disclosure. */
+export async function navigateViaHeader(
+  page: import("@playwright/test").Page,
+  name: string,
+) {
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  const link = nav.getByRole("link", { name, exact: true });
+  if (!(await link.isVisible()))
+    await nav.locator(".nav-menu > summary").click();
+  await link.click();
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import Button from "./ui/Button";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { FlyerItem, ProductChange, ProductChangeEvent } from "@/lib/types";
@@ -236,8 +237,7 @@ export default function ProductHistory({
             </label>
           )}
           <div className="actions">
-            <button
-              className="btn"
+            <Button
               type="button"
               disabled={
                 busy || (!!confirmation.shared && mode === "token" && !token)
@@ -249,9 +249,8 @@ export default function ProductHistory({
                 : confirmation.clear
                   ? "Clear listed changes"
                   : "Delete entry"}
-            </button>
-            <button
-              className="btn"
+            </Button>
+            <Button
               type="button"
               disabled={busy}
               onClick={() => {
@@ -261,7 +260,7 @@ export default function ProductHistory({
               }}
             >
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       )}

@@ -50,9 +50,9 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto("/settings");
+    await page.goto("/personal-data");
     await page
-      .getByRole("link", { name: "Manage custom references", exact: true })
+      .getByRole("link", { name: "Custom references", exact: true })
       .click();
     await expect(page).toHaveURL(/\/references$/);
     await expect(

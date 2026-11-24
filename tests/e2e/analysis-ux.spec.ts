@@ -6,6 +6,9 @@ test("item help supports hover, click and Escape, and controls respect reduced m
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/");
+  await expect(page.locator(".tile").first()).toBeVisible();
+  await expect(page.locator(".tile .info-tip")).toHaveCount(0);
   await page.goto("/item/344?province=ON");
   await expect(page.locator(".detail > .nav__back")).toHaveText("Browse");
   await expect(page.locator(".tags").first()).not.toContainText("assumed");
@@ -20,6 +23,16 @@ test("item help supports hover, click and Escape, and controls respect reduced m
   await help.click();
   await page.mouse.move(0, 0);
   await expect(page.getByRole("note")).toBeVisible();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole("note")).toHaveCSS("text-align", "left");
+    await expect
+      .poll(async () => {
+        const bounds = await page.getByRole("note").boundingBox();
+        return !!bounds && bounds.x >= 0 && bounds.x + bounds.width <= width;
+      })
+      .toBe(true);
+  }
   await help.press("Escape");
   await expect(page.getByRole("note")).toHaveCount(0);
   await openItemEditor(page);

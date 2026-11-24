@@ -1,4 +1,5 @@
 "use client";
+import Button from "./ui/Button";
 import { useState } from "react";
 
 const PAGE_SIZE = 3;
@@ -37,25 +38,25 @@ export default function DataPagination({
         {total}
       </span>
       <div>
-        <button
+        <Button
           type="button"
-          className="btn"
+          icon="chevronLeft"
           disabled={disabled || page === 0}
           onClick={() => onChange(page - 1)}
         >
           Previous
-        </button>
+        </Button>
         <span>
           Page {page + 1} of {pages}
         </span>
-        <button
+        <Button
           type="button"
-          className="btn"
+          icon="chevronRight"
           disabled={disabled || page + 1 >= pages}
           onClick={() => onChange(page + 1)}
         >
           Next
-        </button>
+        </Button>
       </div>
     </nav>
   );

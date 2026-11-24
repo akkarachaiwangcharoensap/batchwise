@@ -144,7 +144,7 @@ export default function ItemTile({
             {itemName(item)}
           </Link>
         </h3>
-        <Tags item={item} />
+        <Tags item={item} showInfo={false} />
         <ExtractionBadge item={item} />
         <BenchmarkBadge benchmark={benchmark} />
         <div className="tile__price">

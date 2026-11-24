@@ -4,6 +4,10 @@ import { cacheGet, cacheSet, invalidateResults } from "@/lib/cache";
 import { loadItems } from "@/lib/browse-data";
 import type { ApiError, ItemsResponse } from "@/lib/types";
 import { DATA_CHANGED } from "./useDatasetRefresh";
+import {
+  comparisonInputSignature,
+  userDataStatus,
+} from "@/lib/user-data/client";
 
 export function useFlyerResults(
   filterKey: string,
@@ -16,6 +20,9 @@ export function useFlyerResults(
     p.set("limit", String(limit));
     return p.toString();
   }, [filterKey, limit]);
+  const averageActive = ["below", "above"].includes(
+    new URLSearchParams(filterKey).get("average") ?? "",
+  );
   const [data, setData] = useState<ItemsResponse | null>(null);
   const [shownKey, setShownKey] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -30,6 +37,7 @@ export function useFlyerResults(
     data: ItemsResponse;
   } | null>(null);
   useEffect(() => {
+    let referenceSignature = comparisonInputSignature();
     const revalidate = () => {
       complete.current = null;
       invalidateResults();
@@ -46,6 +54,7 @@ export function useFlyerResults(
     };
     const revalidateIfStale = () => {
       if (
+        averageActive ||
         document.visibilityState === "hidden" ||
         inFlight.current ||
         Date.now() - lastFetched.current < (refreshMs || 60_000)
@@ -54,15 +63,27 @@ export function useFlyerResults(
       revalidate();
     };
     const timer =
-      refreshMs > 0 ? window.setInterval(revalidateIfStale, refreshMs) : null;
+      refreshMs > 0 && !averageActive
+        ? window.setInterval(revalidateIfStale, refreshMs)
+        : null;
+    const referenceChanged = () => {
+      if (userDataStatus().pending) return;
+      const next = comparisonInputSignature();
+      if (next === referenceSignature) return;
+      referenceSignature = next;
+      revalidate();
+    };
     window.addEventListener(DATA_CHANGED, revalidate);
+    if (averageActive)
+      window.addEventListener("flyer:benchmark-choice", referenceChanged);
     window.addEventListener("focus", revalidateIfStale);
     return () => {
       if (timer !== null) window.clearInterval(timer);
       window.removeEventListener(DATA_CHANGED, revalidate);
+      window.removeEventListener("flyer:benchmark-choice", referenceChanged);
       window.removeEventListener("focus", revalidateIfStale);
     };
-  }, [refreshMs]);
+  }, [refreshMs, averageActive]);
   useEffect(() => {
     if (restoring) return;
     const ac = new AbortController();

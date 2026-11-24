@@ -218,10 +218,10 @@ test("two tabs synchronize saved lists and conflicting edits never overwrite the
   await second.close();
 });
 
-test("Settings exports personal data and restores an export into a profile", async ({
+test("Your data exports personal data and restores an export into a profile", async ({
   page,
 }) => {
-  await page.goto("/settings");
+  await page.goto("/personal-data");
   await expect(
     page.getByText("All changes saved to the database."),
   ).toBeVisible();
@@ -333,11 +333,11 @@ test("retrying an initial load failure restores saved filters before the browsin
 });
 
 for (const width of [320, 1280]) {
-  test(`saved-data settings and restore controls fit at ${width}px`, async ({
+  test(`saved-data overview and restore controls fit at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/settings");
+    await page.goto("/personal-data");
     await expect(
       page.getByText("All changes saved to the database."),
     ).toBeVisible();

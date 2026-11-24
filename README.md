@@ -10,6 +10,15 @@ and surfaces live in the Tailwind component layer in `app/globals.css`; theme co
 typography are defined with `@theme`. Tailwind scans only the application, component and
 library folders. PostCSS is configured in `postcss.config.mjs`.
 
+Reusable UI primitives live in `components/ui`: `Button` accepts native button
+props plus `variant` and an optional `icon`; `IconButton` requires a `label`;
+`PageHeader` standardizes utility-page headings. Use `Icon` with a typed semantic
+name for decorative icons and keep control text or accessible labels. Existing
+links and native disclosures share the same CSS control tokens. Icons use a
+self-hosted, 2.6 KB subset of free, MIT-licensed
+[Bootstrap Icons](https://github.com/twbs/icons/tree/v1.13.1), with no new runtime
+dependency. See [font maintenance](app/fonts/README.md) before adding glyphs.
+
 `ReferenceTrend` is the shared Recharts chart for both reference views. It keeps missing
 months as gaps, a dashed flyer-price line, a persistent monthly readout, keyboard/month
 controls and a monthly values table. Animations are disabled so inspecting a value and
@@ -40,22 +49,22 @@ platform's build tools, and run `npm install` again.
 
 ## Start here
 
-Open **How it works** at `/welcome` for three getting-started steps and six feature
+Open **More → How it works** at `/welcome` for three getting-started steps and six feature
 summaries: current offers, weekly history, price comparisons, Watchlist, item
-corrections and data updates. The Flyers logo opens this page. Browse remains
+corrections and data updates. The Flyers logo returns to Browse with your remembered filters. Browse remains
 at `/`, preserving existing links and filters. See [release preparation](docs/RELEASE.md)
 for deployment requirements, checks and rollback.
 
 ## Using it
 
-- **Refresh flyers** in **Settings → Flyer updates** reruns the existing `flyer_ingest.py`
-  pipeline for the server-configured locations. The page shows the current store, fetched-flyer
+- **Refresh flyers** in **Flyers & analysis → Update flyers** reruns the existing `flyer_ingest.py`
+  pipeline for your saved postal code or the server-configured locations. The page shows the current store, fetched-flyer
   and saved-item counts, errors, with **View refresh activity** for the live activity list. Progress updates every two seconds; the activity list stays collapsed until opened. When finished,
   return to Browse to see updated results with your filters intact. Existing running jobs are reused rather than duplicated.
   Remote refresh asks for a temporary token when you click; it is never saved in browser storage.
   Run with `npm run dev:local` / `start:local` for local access and configure
-  `FLYER_REFRESH_ENABLED=1` plus `FLYER_LOCATIONS`; remote access retains token protection.
-- **Settings** in the header contains location updates and a link to **Manage data**. Product search stays in the sticky navigation on every page. Press Enter or Search to apply a product search on any page, with your browsing filters retained. Typing shows flyer suggestions; Browse results only change after submission. Press `/` to focus search.
+  `FLYER_REFRESH_ENABLED=1` plus a saved postal code or `FLYER_LOCATIONS`; remote access retains token protection.
+- **More → Settings** saves your browsing location without downloading flyers. **Flyers & analysis** owns flyer refresh, optional AI analysis and stored source data. **More → Your data** groups personal export/restore and custom references. Product search stays in the sticky navigation on every page. Press Enter or Search to apply a product search on any page, with your browsing filters retained. Typing shows flyer suggestions; Browse results only change after submission. Press `/` to focus search.
 - **Current flyers** on Browse groups offers whose effective dates overlap the
   current Thursday–Wednesday shopping week in Eastern time. Ended offers are
   labelled **Past price · Ended**; future offers show **Starts**, and active offers
@@ -99,7 +108,7 @@ A random HttpOnly, SameSite cookie identifies each browser’s separate profile.
 Keep this site’s cookies to retain access. Clearing localStorage or temporary
 caches does not remove database records. Clearing the cookie loses access to that
 profile; it does not delete its records. There is no sign-in or automatic
-cross-device synchronization. Use **Settings → Your saved data → Export personal
+cross-device synchronization. Use **More → Your data → Export personal
 data**, and **Restore personal data from an export** to transfer or recover data.
 Import explicitly replaces matching personal records in the current profile.
 
@@ -176,7 +185,7 @@ Flyer lists refresh on focus when their last successful fetch is at least one
 minute old (five minutes for suggestions), without restarting an in-flight fetch.
 Visible Browse also checks on its one-minute timer; explicit dataset-change
 events refresh immediately. These requests read stored data; they do not download
-new flyers. Browse does not poll the Manage data status endpoint. Item-list
+new flyers. Browse does not poll the Flyers & analysis status endpoint. Item-list
 requests time out after 15 seconds and expose the existing retry/error state.
 
 `GET /api/items` returns `{ items, total, facets, meta }`. Parameters: `category`, `storage`,
@@ -234,7 +243,7 @@ disk won't work without moving the data to a hosted database.
 
 ## Statistics Canada benchmarks
 
-The app can compare flyer unit prices with Statistics Canada's monthly averages. Matching is deliberately conservative: most offers have no benchmark. Tiles show calculated differences with geography, reference month and confidence; the item page explains the match, conditions and recent monthly prices. **Settings → Manage data** (`/data`) contains source status, storage, deletion and reference refresh controls. Original flyer facts and calculated labels remain separate.
+The app can compare flyer unit prices with Statistics Canada's monthly averages. Matching is deliberately conservative: most offers have no benchmark. Tiles show calculated differences with geography, reference month and confidence; the item page explains the match, conditions and recent monthly prices. **Flyers & analysis** (`/data`) contains source status, storage, deletion and reference refresh controls. Original flyer facts and calculated labels remain separate.
 
 StatCan averages include sales and promotions; a flyer price below average is not a guarantee of exceptional savings. Ambiguous sizes, conflicting product qualifiers and incompatible units are excluded. Some existing flyer unit calculations misread decimal commas or ranges; those calculations are preserved for compatibility and excluded from benchmarking. Image-only conditions cannot be reconstructed from stored text.
 
@@ -258,7 +267,7 @@ Downloaded archives and generated databases/jobs are ignored by Git; tracked cur
 
 ### Refresh and deployment
 
-Use `npm run dev:local` or `npm run start:local` (after build) to bind Next to 127.0.0.1 and enable local refresh. `npm run dev` also uses the loopback-bound local launcher. `npm start` retains its original behavior and does not assert that refresh is safely local. For remote refresh set `DATASET_REFRESH_ENABLED=token` and a strong `DATASET_REFRESH_TOKEN` on the server. Enter it transiently in Settings; the browser does not persist it. Keep TLS and same-origin access. Do not reverse-proxy/tunnel local mode as a substitute for token mode.
+Use `npm run dev:local` or `npm run start:local` (after build) to bind Next to 127.0.0.1 and enable local refresh. `npm run dev` also uses the loopback-bound local launcher. `npm start` retains its original behavior and does not assert that refresh is safely local. For remote refresh set `DATASET_REFRESH_ENABLED=token` and a strong `DATASET_REFRESH_TOKEN` on the server. Enter it transiently in Flyers & analysis; the browser does not persist it. Keep TLS and same-origin access. Do not reverse-proxy/tunnel local mode as a substitute for token mode.
 
 Refresh runs in a detached Python background worker and returns a job ID immediately. Progress and errors appear in Data; duplicate active requests attach to one job. Failed worker details are in `data/state/jobs/<id>.log` and the CLI failure audit. Refresh uses process locks, token/origin checks and a small rate limit. Python and writable persistent storage are required; unsupported hosts show disabled controls. Paths and upstream URLs cannot be supplied by clients. Optional flyer refresh also needs `FLYER_REFRESH_ENABLED=1` and server-owned `FLYER_LOCATIONS`.
 
@@ -454,7 +463,7 @@ keeps the selected product. Without an explicit geography, the saved reference
 province supplies the default when available, otherwise Canada. Explorer choices
 do not change flyer filters or personal comparison mappings. The source explorer
 can read `statscan.db` without a flyer or benchmark database. Missing source data
-links to Manage data; visiting this page never starts a refresh.
+links to Flyers & analysis; visiting this page never starts a refresh.
 
 Monthly averages include promotions and reflect changes in the mix of products
 sold. The chart gives historical context and is not an inflation index. Source
@@ -492,7 +501,7 @@ Listing references are stored in a shared namespace in the server database and a
 
 ## Personal custom references
 
-Use **Settings → Manage custom references** to open the dedicated `/references`
+Use **More → Your data → Custom references** to open the dedicated `/references`
 page and add, edit, search or delete your own
 average unit-price estimates. Enter a name, CAD amount, quantity and unit; date,
 area and source notes are optional. Your profile can hold up to 100 references.
@@ -619,9 +628,11 @@ dates, locations, product facts, page position and all offer terms agree. Change
 terms or incomplete evidence stay separate. A shared correction takes priority
 when the effective values agree; conflicting corrections remain separate. Both
 source records and their item links stay available for saved watchlist entries.
-Manage data continues to count retained source records.
+Flyers & analysis continues to count retained source records.
 
-Browse, Watchlist and Settings share one main navigation bar across all pages.
+Browse, Watchlist, Price trends and Flyers & analysis share one main navigation
+bar across all pages. More contains Your data, Settings and How it works; phones
+use Menu for secondary destinations while keeping Browse and Watchlist visible.
 The cart explicitly marks expired offers from older flyers, upcoming offers,
 missing source rows and unverified availability. These offers stay saved but do
 not contribute to estimated totals. A still-valid multiweek offer remains active.
@@ -665,11 +676,12 @@ Unknown, expired and upcoming deals remain saved. Failed checks show saved copie
 with unverified availability. Detailed StatCan comparisons remain on item pages;
 checkout totals and store subtotals are no longer the watchlist's main interface.
 
-**Change location or refresh flyers** opens **Settings → Location & flyers**.
-Enter a Canadian postal code and choose **Save location & refresh**. The action
-starts the existing worker automatically and updates browsing preferences and links.
-No street address is necessary. Errors and live progress share this single workflow;
-the administration panel only refreshes reference data and matching.
+**Update flyers or change location** opens **Flyers & analysis** at `/data`.
+Use **Change location** to open Settings, enter a Canadian postal code and choose
+**Save location**. Saving updates browsing preferences without starting a download.
+Return to Flyers & analysis and choose **Refresh flyers** to start the protected
+worker. No street address is necessary. With no preferred postal code, refresh
+retains the existing server-configured location behavior. Your watchlist stays saved.
 
 The protected flyer refresh endpoint now additionally accepts `postal` (normalized
 Canadian postal code). It overrides `FLYER_LOCATIONS` only for that worker process;
@@ -700,7 +712,7 @@ shows the offer's price/size, calculated unit price, requested quantity and esti
 cost, including whole-package rounding. Conditional or incompatible calculations
 show an explanation. Expired/unverified prices are labelled saved-price estimates.
 Info icons explain price checking, estimates and groups. **Check prices** checks
-already-ingested flyers; Settings downloads new flyers.
+already-ingested flyers; Flyers & analysis downloads new flyers.
 
 
 ### Flyer suggestions in both search fields
@@ -805,8 +817,8 @@ The protected `DELETE` route accepts `{key, event}` with an event ID or a
 
 ### Data overview and group settings
 
-**Settings → Manage data** separates **Fetched data**, **Stored files**, and
-**Tools & source information**. Use
+**Flyers & analysis** separates **Update & analyze**, **Stored data**, and
+**Sources & tools**. Use
 the visible **Flyer fetch groups** and **Monthly-average import groups** to
 review individual or selected groups, or clear a source directly. A single confirmation covers the
 source records and their dependent comparisons. Each group uses the fetch/import
@@ -831,7 +843,7 @@ keeping its items. The currently displayed offer is dimmed and labelled
 
 ### Delete an update and its data
 
-In **Manage data → Recent flyer updates**, use **Delete** beside an update. Review
+In **Flyers & analysis → Recent flyer updates**, use **Delete** beside an update. Review
 the remaining offers and empty flyers that still belong to it, then choose
 **Delete update and data**. The original bar shows processed offers, while the
 preview shows what is actually left to remove. Offers saved by a newer update
@@ -841,7 +853,7 @@ stay. A history-only update removes just its entry.
 and archived products for each matching update, with the same Delete workflow.
 **Results by region** expands the comparison-status breakdown. Removing
 comparisons keeps source flyer prices, monthly averages and personal watchlists.
-Use **Re-run matching** to rebuild deleted comparisons when needed.
+Use **Rebuild comparisons** to rebuild deleted comparisons when needed.
 
 Dataset deletions require protected editing access and save a full database backup
 before removal, including a matcher backup when a cascade changes it. Removed flyer items may lose their product pages and verified
@@ -863,7 +875,7 @@ confirmation against the same small bucket.
 
 Database space is reclaimed automatically after each successful deletion. There
 are no manual Reclaim space buttons. If an open reader delays flyer WAL cleanup,
-a detached worker retries automatically and Manage data displays the pending
+a detached worker retries automatically and Flyers & analysis displays the pending
 cleanup state. Cleanup status/attempts are recorded in
 `PIPELINE_STATE_DIR/storage-cleanup.json`; it does not change ingestion schedules.
 Empty database files retain schema overhead. Recovery backups remain separately
@@ -880,7 +892,7 @@ dataset. Newer observations survive selected-import deletion. Dependent product 
 comparison-update entries are removed automatically. Comparisons using newer
 retained observations stay stored; source-generation checks still suppress stale
 calculations until matching runs again. A later source refresh can restore
-removed observations, and **Re-run matching** rebuilds comparisons.
+removed observations, and **Rebuild comparisons** rebuilds comparisons.
 
 **Recovery backups** and **Source downloads** show file counts, sizes and dates.
 Each supports individual, selected and full removal with a preview and confirmation.
@@ -893,12 +905,12 @@ still occupy some space, and retained backups have their own storage total.
 
 ### Location update feedback
 
-Settings has one **Location & flyers** section. **Save location & refresh** saves
-browsing preferences after the worker accepts the request. The badge distinguishes
-queued/running updates, **Update applied**, updates with errors and failures.
-The main **Browse** navigation retains the saved location and filters; the extra
-**Browse this location** link is removed. Unavailable controls show the server's
-setup reason. Restart the development server after updating the launcher script.
+Settings has one **Location** section. **Save location** validates and saves your
+browsing preference independently of refresh availability. The sole operational
+flyer refresh form lives in **Flyers & analysis → Update flyers**. The badge
+distinguishes queued/running updates, **Update applied**, updates with errors and
+failures. The main **Browse** navigation retains location and filters. Unavailable
+refresh controls show the server's setup reason.
 
 
 ### Cascading source deletion
@@ -916,7 +928,7 @@ markers so earlier calculations cannot become current accidentally.
 Each dataset retains its existing writer. Derived deletions publish before source
 removal; this is ordered publication across separate databases, not a distributed
 transaction. If source removal then fails, source facts remain and some rebuildable
-comparisons may already be gone. Review again and use Re-run matching if needed.
+comparisons may already be gone. Review again and use Rebuild comparisons if needed.
 No source deletion can leave newly dangling live comparisons. Browser watchlists,
 personal choices, curated seeds, downloaded archives and recovery copies remain
 independently managed.
@@ -924,7 +936,7 @@ independently managed.
 
 ### Paged data history
 
-Manage data displays three entries per page in flyer groups, monthly imports,
+Flyers & analysis displays three entries per page in flyer groups, monthly imports,
 comparison updates, backups and downloads. Previous/Next controls show the item
 range and page count. Complete retained update history is available, including
 groups older than the eight-entry summary. Selection applies to the visible page
@@ -937,7 +949,7 @@ these metadata arrays locally; source/database records remain server-owned.
 
 ## Run weekly OCR + local model analysis
 
-Open **Settings → Manage data → Analyze weekly flyer offers**, then select
+Open **Flyers & analysis → Analyze weekly flyer offers**, then select
 **Start analysis**. Weekly and individual item analysis use the same worker:
 open the original offer, capture its title/text and screenshots, run English/French
 OCR, extract details with a small local model, verify the reference family against
@@ -956,6 +968,11 @@ verified before use; analysis never downloads a model. To install the 2B option,
 run `npm run enrichment:setup -- --model qwen2b`. Both models can make mistakes;
 identity, category, quantity, price and source evidence checks remain mandatory.
 The app stays available while analysis runs.
+
+Analysis is optional and covers eligible offers across all stored locations, not
+only the postal code most recently refreshed. You can analyze already stored
+offers without downloading again. After fetching more offers in the same week,
+use Restart for a fresh snapshot; Resume retains the existing snapshot.
 
 The page polls progress every two seconds and shows processed/passed/flagged/failed
 counts, estimated remaining time and the latest 30 meaningful events. Progress names
@@ -999,7 +1016,7 @@ npm run enrichment:setup
 The installer selects a verified CPU package for macOS, Windows or Linux
 (x64 or ARM64). Successful, intact captures and
 extractions are reused. Weekly analysis has no automatic session time limit: it continues until eligible
-offers are processed or you click Cancel analysis. Reopening Manage data reconnects
+offers are processed or you click Cancel analysis. Reopening Flyers & analysis reconnects
 to its background progress. Completed work can be resumed after cancellation or a
 worker interruption. The old `ENRICHMENT_SESSION_SECONDS` setting is ignored.
 `ENRICHMENT_RUNTIME_DIR` defaults to `PIPELINE_STATE_DIR/enrichment-runtime`.
@@ -1181,12 +1198,23 @@ not a guarantee that every possible promotion is recognized; proposals still nee
 review. Skipped entries and reasons are included in the compact result export.
 
 
-### Browse comparison estimates and origin colors
+### Browse comparisons and origin colors
 
-Browse now shows an explicitly labelled reference preview when the matched product
+Browse comparisons show the percentage above/below the StatCan average and name
+the reference product, with geography, month and match confidence. Paired
+horizontal bars compare the flyer and reference prices on a shared scale, with
+numeric amounts and a single comparison-unit caption instead of repeated unit
+phrases. The same chart is available on item pages.
+Teal indicates below average, amber above average, and blue the near-average band;
+the words and percentage retain the actual direction. Generic StatCan
+estimate/reference suffixes are omitted. The item page highlights the selected
+product and links directly to its product/geography selection on Statistics
+Canada; source attribution and the app's price-history link remain available.
+
+Browse shows a reference preview when the matched product
 has current StatCan data but no stored numeric comparison is available. It uses
 the same calculation and default pricing unit as the item view, including a visible
-**Assuming $… per … · verify flyer** label. For example, item 97490's $0.99 squash
+**Assuming $… per …** label. For example, item 97490's $0.99 squash
 listing has no stored quantity; its item view assumes a per-pound rate for the
 estimate. The preview does not approve a package size or change source quantities,
 benchmark records, comparison-filter membership or SQL facets. Ambiguous and
@@ -1282,3 +1310,24 @@ controls. Item section navigation scrolls smoothly and respects reduced motion.
 **Browse** preserves the previous list's filters, loaded results and scroll position.
 The curated electronics identity rules are in `data/curated/product-identities.json`;
 they also protect against stale source classifications and brand keyword overlap.
+
+### Filter offers above or below a reference
+
+In Browse → Filters, **Price vs average** offers **Any**, **Below average**, and
+**Above average**. It uses the item's active StatCan or custom comparison, including
+valid previews and private automatic custom matches for this browser's profile.
+Below/above use the actual percentage sign, including differences inside the
+near-average color band. Equal prices and offers without a comparable price appear
+under Any. The choice is remembered and shareable as `average=below|above`; it
+applies before pagination, totals and facets. Private custom-library choices can
+produce different results for another browser profile. Legacy comparison status
+filters remain available; this selector clears them when changed.
+
+Price-vs-average queries reuse resolved comparisons until source, reference or
+pricing inputs change, with expiry checks for offer/date boundaries. Switching
+above/below, sorting and paging reuse that snapshot. The average view refreshes
+on actual reference changes, explicit dataset-change events, filter/paging
+requests or reload; it does not poll full results or reload them on window focus.
+Unrelated filter/Watchlist saves do not invalidate comparisons. A cold server or
+new source/scope still needs an initial comparison build. For updates made by an
+external process while this view is idle, reload or make a new filter request.

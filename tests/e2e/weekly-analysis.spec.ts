@@ -67,7 +67,7 @@ test("weekly action shows live counts, logs, pause/resume and downloads", async 
     name: "Analyze weekly flyer offers",
   });
   await expect(panel).toContainText(
-    "Read active grocery offers, verify product details and check references.",
+    "Optional: verify product details and check references in stored offers.",
   );
   await panel
     .getByRole("button", { name: "Start analysis", exact: true })
@@ -234,16 +234,18 @@ test("cancel keeps the named offer visible, confirms stopping and offers resume 
   await panel
     .getByRole("button", { name: "About weekly analysis", exact: true })
     .click();
-  await expect(panel.getByRole("note")).toContainText(
+  await expect(page.getByRole("note")).toContainText(
     "Cancel keeps completed work",
   );
-  await expect(panel).not.toContainText("15 minutes");
-  await expect(panel).toContainText("Runs locally on CPU");
-  await expect(panel).toContainText("retries unfinished or failed offers");
-  await expect(panel).toContainText(
+  await expect(page.getByRole("note")).not.toContainText("15 minutes");
+  await expect(page.getByRole("note")).toContainText("Runs locally on CPU");
+  await expect(page.getByRole("note")).toContainText(
+    "retries unfinished or failed offers",
+  );
+  await expect(page.getByRole("note")).toContainText(
     "Meat and poultry, Seafood, Dairy and eggs, Canned and jarred",
   );
-  await expect(panel).toContainText(
+  await expect(page.getByRole("note")).toContainText(
     "Weekly runs preserve manual edits and references.",
   );
   expect(cancels).toBe(1);
@@ -336,12 +338,20 @@ test("restart is a separate fresh-run action and primary actions have distinct c
   });
   await expect(resume).toBeEnabled();
   await expect(restart).toBeEnabled();
+  await expect
+    .poll(async () => {
+      const resumeColor = await resume.evaluate(
+        (node) => getComputedStyle(node).backgroundColor,
+      );
+      const restartColor = await restart.evaluate(
+        (node) => getComputedStyle(node).backgroundColor,
+      );
+      return resumeColor !== restartColor;
+    })
+    .toBe(true);
   const resumeColor = await resume.evaluate(
     (node) => getComputedStyle(node).backgroundColor,
   );
-  expect(
-    await restart.evaluate((node) => getComputedStyle(node).backgroundColor),
-  ).not.toBe(resumeColor);
   await page.screenshot({
     path: "test-results/analysis-controls-paused-390.png",
     fullPage: true,

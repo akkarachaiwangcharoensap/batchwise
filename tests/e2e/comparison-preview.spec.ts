@@ -60,7 +60,12 @@ for (const width of [390, 1280])
       await expect(badge).toContainText("10% above StatCan avg");
       await expect(badge).toContainText("Assuming $2.00 per lb");
       await expect(badge).toContainText("Ontario");
-      await expect(badge).toContainText("estimate");
+      await expect(badge).not.toContainText("estimate");
+      await expect(badge).not.toContainText("verify flyer");
+      await expect(badge.locator(".comparison-bar__track")).toHaveCount(2);
+      await expect(badge.locator(".benchmark-badge__product")).toContainText(
+        "Apples",
+      );
       await expect(
         tile.locator(".origin-badge--source, .origin-badge--rules"),
       ).toHaveCount(0);
@@ -70,6 +75,29 @@ for (const width of [390, 1280])
       });
       await tile.locator("a.tile__link").click();
       await expect(page.locator(".detail")).toBeVisible({ timeout: 15000 });
+      await expect(
+        page.locator('.reference-summary[data-source="statscan"]'),
+      ).toContainText("Apples");
+      const sourceLink = page.getByRole("link", {
+        name: "View this product on Statistics Canada",
+      });
+      await expect(sourceLink).toBeVisible();
+      const breakdown = page.locator(".reference-context .price-comparison");
+      await expect(breakdown).not.toContainText("per kg");
+      await expect(breakdown.locator("figcaption")).toContainText("kg");
+      const widths = await breakdown
+        .locator(".comparison-bar__track > span")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => parseFloat((node as HTMLElement).style.width)),
+        );
+      expect(Math.max(...widths)).toBe(100);
+      expect(widths[0]).toBeGreaterThan(widths[1]);
+      await breakdown.screenshot({
+        path: `test-results/benchmark-breakdown-${width}.png`,
+      });
+      const sourceUrl = new URL((await sourceLink.getAttribute("href"))!);
+      expect(sourceUrl.hostname).toBe("www150.statcan.gc.ca");
+      expect(sourceUrl.searchParams.get("pickMembers[1]")).toBe("2.21");
       await expect(page.locator(".detail")).toContainText(
         "10.2% above average",
       );

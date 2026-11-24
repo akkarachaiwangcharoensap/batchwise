@@ -1,6 +1,7 @@
 import {
   isUserKey,
   USER_DATA_EVENT,
+  FILTERS_KEY,
   type ItemEditScope,
   type UserChange,
   type UserRecord,
@@ -8,6 +9,7 @@ import {
 } from "./contract";
 
 export interface UserDataStatus {
+  feedbackPending?: boolean;
   ready: boolean;
   pending: boolean;
   error: string;
@@ -41,7 +43,12 @@ export function subscribeUserData(fn: () => void): () => void {
   };
 }
 function notify(patch: Partial<UserDataStatus> = {}) {
-  status = { ...status, ...patch, pending: pending.size > 0 };
+  status = {
+    ...status,
+    ...patch,
+    pending: pending.size > 0,
+    feedbackPending: [...pending.keys()].some((key) => key !== FILTERS_KEY),
+  };
   listeners.forEach((fn) => fn());
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(USER_DATA_EVENT));
@@ -52,6 +59,19 @@ export function readUserValue(key: string): string | null {
   return pending.has(key)
     ? pending.get(key)!.value
     : (records.get(key)?.value ?? null);
+}
+/** Filter/watchlist saves and status notifications are not reference changes. */
+export function comparisonInputSignature(): string {
+  return JSON.stringify(
+    [...new Set([...records.keys(), ...pending.keys()])]
+      .filter(
+        (key) =>
+          key.startsWith("flyer:benchmark-choice:v1:") ||
+          key === "flyer:custom-references:v1",
+      )
+      .sort()
+      .map((key) => [key, readUserValue(key)]),
+  );
 }
 export function writeUserValue(
   key: string,
@@ -167,6 +187,12 @@ export function flushUserData(): Promise<void> {
           for (const [key, edit] of batch)
             if (pending.get(key) === edit) pending.delete(key);
           notify({ error: "", conflict: false });
+          if (
+            batch.some(([key]) => key !== FILTERS_KEY) &&
+            typeof window !== "undefined"
+          ) {
+            window.dispatchEvent(new Event("flyer:saved"));
+          }
           channel?.postMessage("saved");
         }
       } catch (error) {

@@ -1,7 +1,10 @@
 "use client";
+import { IconButton } from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 import Link from "next/link";
+import { statscanProductUrl } from "@/lib/statscan-link";
 import InfoTip from "./InfoTip";
+import PriceComparisonBars from "./PriceComparisonBars";
 
 import { useSyncExternalStore } from "react";
 import {
@@ -579,15 +582,11 @@ export default function BenchmarkLookup({
             {product ? "Change reference" : "Choose reference"}
           </ItemEditLink>
           {product && (
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Remove reference"
-              title="Remove reference"
+            <IconButton
+              icon="close"
+              label="Remove reference"
               onClick={removeReference}
-            >
-              ×
-            </button>
+            />
           )}
         </div>
       </header>
@@ -759,15 +758,11 @@ export default function BenchmarkLookup({
               customReference={customReference}
             />
             {product && (
-              <button
-                className="icon-button"
-                type="button"
-                aria-label="Remove reference"
-                title="Remove reference"
+              <IconButton
+                icon="close"
+                label="Remove reference"
                 onClick={removeReference}
-              >
-                ×
-              </button>
+              />
             )}
             <div
               className="reference-source"
@@ -1084,7 +1079,11 @@ export default function BenchmarkLookup({
         </p>
       ) : selected && basis ? (
         <>
-          <div className="reference-summary">
+          <div
+            className="reference-summary"
+            data-source={customMode ? "custom" : "statscan"}
+          >
+            <p className="reference-summary__label">Compared with</p>
             <h3>{selected.original_label}</h3>
             <p>
               {customMode
@@ -1100,30 +1099,35 @@ export default function BenchmarkLookup({
             {automaticSelection && automaticCustom?.id === product && (
               <p>Automatic Custom reference. {automaticMatch?.note}</p>
             )}
+            {!customMode && (
+              <a
+                className="reference-source-link"
+                href={statscanProductUrl(
+                  selected.product_id,
+                  observation?.geography_id,
+                )}
+                target="_blank"
+                rel="noreferrer"
+              >
+                View this product on Statistics Canada
+              </a>
+            )}
           </div>
-          <dl className="reference-quote">
-            <div>
-              <dt>{item.merchant} flyer</dt>
-              <dd>
-                {canonical == null && item.price != null
-                  ? money(item.price)
-                  : displayedPrice(canonical, basis)}
-              </dd>
-              {effectiveQuantity && !isAssumed && (
-                <dd className="reference-quote-basis">
-                  {statedPrice} for {effectiveQuantity} {effectiveUnit}
-                </dd>
-              )}
-            </div>
-            <div>
-              <dt>
-                {customMode ? "Custom estimate" : "Statistics Canada average"}
-              </dt>
-              <dd>
-                {displayedPrice(observation?.canonical_price ?? null, basis)}
-              </dd>
-            </div>
-          </dl>
+          <PriceComparisonBars
+            flyer={canonical}
+            offerPrice={item.price}
+            reference={observation?.canonical_price ?? null}
+            basis={basis}
+            flyerLabel={`${item.merchant} flyer`}
+            referenceLabel={
+              customMode ? "Custom estimate" : "Statistics Canada average"
+            }
+            offer={
+              effectiveQuantity && !isAssumed
+                ? `${statedPrice} for ${effectiveQuantity} ${effectiveUnit}`
+                : undefined
+            }
+          />
           {pct != null && difference != null ? (
             <p
               className={`reference-difference${pct > 3 ? " is-above" : Math.abs(pct) <= 3 ? " is-near" : ""}`}
@@ -1134,7 +1138,7 @@ export default function BenchmarkLookup({
                 {customMode ? "your estimate" : "average"}
               </strong>
               <span>
-                {displayedPrice(Math.abs(difference), basis)}{" "}
+                {money(Math.abs(difference) * basis.factor)}{" "}
                 {pct < 0 ? "less" : pct > 0 ? "more" : "difference"}{" "}
                 (calculated)
               </span>
@@ -1148,8 +1152,7 @@ export default function BenchmarkLookup({
           )}
           {isAssumed && (
             <p className="fineprint">
-              Assuming {statedPrice} per {effectiveUnit}. Check the flyer for
-              the advertised pricing unit.
+              Assuming {statedPrice} per {effectiveUnit}.
             </p>
           )}
           {lookup?.conditional && (

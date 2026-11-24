@@ -88,8 +88,8 @@ export default function SourceDetails({ status }: { status: DatasetStatus }) {
       </div>
       <p className="fineprint">
         Storage is split between flyer offers, monthly-average records and the
-        links/calculations used for comparisons. Watchlists are saved separately
-        in this browser.
+        links/calculations used for comparisons. Personal watchlists are saved
+        separately on this server, connected by this browser’s profile cookie.
       </p>
     </details>
   );

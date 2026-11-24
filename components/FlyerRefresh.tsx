@@ -1,19 +1,19 @@
 "use client";
+import Icon from "@/components/ui/Icon";
+import Button from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { loadPrefs, savePrefs } from "@/lib/prefs";
+import Link from "next/link";
+import { formatDateTime } from "@/lib/format";
 import type { DatasetRefreshControl } from "./useDatasetRefresh";
 
 export default function FlyerRefresh({
   control,
   browseFrom,
-  pagePath = "/settings",
 }: {
   control: DatasetRefreshControl;
   browseFrom?: string;
-  pagePath?: "/settings" | "/data";
 }) {
   const {
     status,
@@ -27,21 +27,23 @@ export default function FlyerRefresh({
     update,
     refresh,
   } = control;
-  const router = useRouter();
-  const [postal, setPostal] = useState("");
-  const [savedPostal, setSavedPostal] = useState("");
-  const [locationMessage, setLocationMessage] = useState("");
-  const browseQuery = browseFrom ? (browseFrom.split("?")[1] ?? "") : null;
-  useEffect(() => {
-    const params = new URLSearchParams(browseQuery ?? loadPrefs() ?? "");
-    const value = params.get("postal") ?? "";
-    setPostal(value);
-    setSavedPostal(value);
-  }, [browseQuery]);
-  const normalizedPostal = postal.replace(/\s/g, "").toUpperCase();
+  const normalizedPostal = (
+    new URLSearchParams(browseFrom?.split("?")[1] ?? "").get("postal") ?? ""
+  )
+    .replace(/\s/g, "")
+    .toUpperCase();
+  const settingsParams = new URLSearchParams({
+    from: browseFrom ?? "/",
+    returnTo: "/data#update",
+  });
   const [showToken, setShowToken] = useState(false);
   const tokenInput = useRef<HTMLInputElement>(null);
   const job = status?.jobs.find((j) => j.dataset === "flyers");
+  const lastSuccess =
+    (status?.overview?.history?.flyers ?? status?.overview?.flyerUpdates)?.find(
+      (run) => run.status === "ok" && run.finished_at,
+    )?.finished_at ??
+    (status?.flyers?.status === "ok" ? status.flyers.finished_at : null);
   const activity = useRef<HTMLOListElement>(null);
   const lastEvent = job?.events?.at(-1)?.at;
   useEffect(() => {
@@ -67,7 +69,7 @@ export default function FlyerRefresh({
     : unavailable
       ? status.refresh.reason ||
         (status.refresh.flyersPostal
-          ? "Enter a Canadian postal code to refresh flyers."
+          ? "Set a Canadian postal code in Settings to refresh flyers."
           : "Flyer downloads are disabled on this server. Enable FLYER_REFRESH_ENABLED=1 to allow updates.")
       : waiting
         ? "Another data update is running. You can keep browsing."
@@ -80,38 +82,8 @@ export default function FlyerRefresh({
       tokenInput.current?.focus();
       return;
     }
-    if (
-      normalizedPostal &&
-      !/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/.test(
-        normalizedPostal,
-      )
-    ) {
-      setError("Enter a valid Canadian postal code, such as K1A 0B1.");
-      return;
-    }
     if (await refresh("flyers", false, normalizedPostal || undefined)) {
       setShowToken(false);
-      if (normalizedPostal) {
-        const params = new URLSearchParams(browseQuery ?? loadPrefs() ?? "");
-        params.set("postal", normalizedPostal);
-        params.delete("offset");
-        savePrefs(params.toString());
-        setSavedPostal(normalizedPostal);
-        router.replace(
-          `${pagePath}?from=${encodeURIComponent(`/?${params}`)}`,
-          {
-            scroll: false,
-          },
-        );
-        try {
-          sessionStorage.setItem("flyer:navigation-browse", `/?${params}`);
-        } catch {
-          /* ordinary links still work */
-        }
-        setLocationMessage(
-          `Location saved: ${normalizedPostal}. Your watchlist stays saved.`,
-        );
-      }
     }
   }
 
@@ -124,54 +96,37 @@ export default function FlyerRefresh({
           void start();
         }}
       >
-        <label>
-          Flyer postal code
-          <input
-            aria-label="Flyer postal code"
-            autoComplete="postal-code"
-            placeholder="e.g. K1A 0B1"
-            aria-describedby="flyer-postal-help"
-            maxLength={7}
-            value={postal}
-            disabled={busy || running}
-            onChange={(e) => setPostal(e.target.value)}
-          />
-        </label>
-        <p id="flyer-postal-help">
-          Enter a Canadian postal code, then refresh to save your location and
-          download nearby flyers.
+        <div className="flyer-area">
+          <p>
+            <strong>Flyer area:</strong>{" "}
+            {normalizedPostal ||
+              (status?.refresh.flyers
+                ? "Server-configured locations"
+                : "Choose a location")}
+          </p>
+          <Link className="link-btn" href={`/settings?${settingsParams}`}>
+            {normalizedPostal ? "Change location" : "Set location"}
+          </Link>
+        </div>
+        <p>
+          Download nearby flyers. Other stored locations and your watchlist stay
+          saved.
         </p>
-        <button
+        <p className="fineprint">
+          Last successful update:{" "}
+          {lastSuccess ? formatDateTime(lastSuccess) : "Not available"}
+        </p>
+        <Button
           type="submit"
-          className="btn"
           disabled={unavailable || busy || running}
           aria-describedby={
             availability && !error ? "flyer-refresh-availability" : undefined
           }
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden="true"
-          >
-            <path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1" />
-          </svg>
-          {updating
-            ? "Refreshing flyers…"
-            : normalizedPostal !== savedPostal
-              ? "Save location & refresh"
-              : "Refresh flyers"}
-        </button>
+          <Icon name="refresh" />
+          {updating ? "Refreshing flyers…" : "Refresh flyers"}
+        </Button>
       </form>
-      {locationMessage && (
-        <p className="location-confirmation" role="status">
-          {locationMessage}
-        </p>
-      )}
       {showToken && needsToken && !unavailable ? (
         <form
           className="flyer-refresh-feedback"
@@ -196,9 +151,9 @@ export default function FlyerRefresh({
             Enter the server’s refresh token. It isn’t saved in your browser.
           </p>
           <div className="actions">
-            <button type="submit" className="btn" disabled={busy || running}>
+            <Button type="submit" disabled={busy || running}>
               Start refresh
-            </button>
+            </Button>
             <button
               type="button"
               className="link-btn"

@@ -1,5 +1,74 @@
 # Statistics Canada benchmark: findings and implementation plan
 
+## 60. Shared frontend controls and small font icons — November 23, 2026
+
+The user requested a frontend UI/UX review and revision, free small font icons,
+and reusable, consistent components. This authorizes presentation work on the
+existing app. The benchmark Phases 1–2 checkpoint is already complete; this work
+does not introduce a new benchmark implementation phase.
+
+Review checkpoint: the app has shared Tailwind controls but repeats button and
+page-heading markup, mixes inline SVG and text-symbol icons, and uses inconsistent
+compact targets and secondary navigation treatments. Retain the existing warm
+neutral/teal design, all copy explaining provenance, and the recent request to
+hide Browse tile information hovers. Preserve routes, accessible control names,
+URL parameters, saved preferences, item editing, help positioning and Back.
+
+Implementation plan: introduce typed shared Icon, Button, IconButton and
+PageHeader components; subset the MIT-licensed Bootstrap Icons 1.13.1 font and
+self-host it with its license and reproducible generation instructions. Adopt
+these across navigation, search, filters, watchlists, reference pickers, settings,
+personal data and refresh controls. Consolidate shared control styles and improve
+responsive spacing, focus/disabled states and touch targets. Keep the established
+logo and data/chart graphics. No new runtime package, backend changes, database
+writes, live refresh, external schedule changes or deployment are in scope.
+
+Verification targets (not yet measured): TypeScript, existing Node tests,
+production build and isolated-fixture browser checks for navigation, search,
+help, item editing, font loading and overflow at phone/tablet/desktop widths.
+Results and any deviations will be recorded here after verification.
+
+Delivered locally: 53 button usages across 22 existing components now use the
+shared Button while preserving their native type, ref, form and event props.
+IconButton supplies required accessible labels for help, reference removal and
+watchlist removal. Utility headings share PageHeader. Native links, summaries,
+toggles and selects keep their semantics and share control styling. Replaced
+utility SVGs and symbol icons; the existing brand SVG and chart graphics remain.
+Weekly paging labels now read “Newer week” / “Older week”, with decorative font
+chevrons; updated only those corresponding browser assertions. The native
+select-option checkmark remains text because option rendering is browser-owned.
+
+The 26-glyph Bootstrap Icons subset measures **2,592 bytes**, self-hosted and
+preloaded with `next/font/local`. Its MIT license, pinned source/hash, glyph
+manifest and optional regeneration script are committed-source artifacts; no npm
+or Python runtime dependency was added. Help remains portalled, left-aligned,
+click-pinnable and dismissible with Escape. Compact help targets are 28 px with
+44 px targets on coarse pointers; normal buttons and pagination use 44 px minimum
+height. Search icons have reserved input padding rather than overlapping text.
+
+Measured verification:
+
+- **132/132 existing Node tests**, TypeScript and the production webpack build
+  pass. Prettier and ESLint checks pass for the frontend and new browser coverage.
+- **83/83 browser scenarios pass**: 79 existing regressions covering navigation,
+  search, watchlists, saved-data export/restore, item editors, reference selection,
+  weekly history, trends and refresh/analysis controls; four new rendering checks
+  cover 320, 390, 768 and 1280 px. All use isolated fixture databases and mocked
+  processing actions, with a production loopback server.
+- New browser checks verify the actual font face loads, font requests stay on the
+  app origin, icons stay decorative, visible buttons retain their accessible
+  names, search padding clears the icon, coarse-pointer help targets measure at
+  least 44 × 44 px, and tested utility pages have no horizontal overflow. Help
+  tap/Escape behavior passes at every width. Reviewed phone/desktop screenshots
+  of Settings, Flyers & analysis and the watchlist search suggestions.
+
+Build verification used a temporary `.next-ui` output directory and a temporary
+Playwright config rather than disturbing the existing development server/build.
+Removed generated configuration entries/output after verification. No API,
+schema, ingestion, source data, schedule or personal-storage contract changed.
+No live flyer downloads, AI inference or deployment were performed. These are measured
+regressions and layout checks, not a user-study claim about task speed.
+
 ## 34. Authorized weekly OCR → small LLM app action — November 17, 2026
 
 The user requested an app button for all weekly flyer data and visible progression
@@ -4394,3 +4463,550 @@ accuracy from mocked evidence tests.
   startup interruptions were avoided by testing the completed production bundle
   against isolated fixtures. Unknown dates and unsupported/uncertain references
   remain deliberately ineligible; no catalog match is forced.
+
+## 58. Navigation and data-workflow review — November 21, 2026
+
+### Phases 1–2 checkpoint: scope and verified findings
+
+The user requests a navigation review, sitemap, page recommendations, consolidated
+flyer workflow and practical implementation plan. This section delivers that
+design checkpoint. Runtime changes remain proposed; implementation follows a
+subsequent authorization under the project working agreement.
+
+Reviewed the README, existing plan and benchmark guidelines alongside the actual
+route pages, shared navigation, Settings, flyer refresh, weekly analysis, dataset
+management, personal preferences, reference return links and worker/API contracts.
+Existing browser tests provide regression scenarios, not newly measured results.
+
+| Finding in the current code | Consequence for the redesign |
+| --- | --- |
+| `SiteNavigation` links both the brand and How it works to `/welcome`. Settings is marked active on `/settings`, `/data` and `/references`. | Move help to secondary navigation, make the brand return to Browse, and give processing and personal-data pages distinct navigation context. |
+| Both `Settings` and `DataManagement` mount `FlyerRefresh`, backed by the same `useDatasetRefresh` implementation and refresh API. | Keep one operational flyer-refresh form, on `/data`. Links elsewhere may point to it. |
+| `FlyerRefresh` combines a postal-code preference and a download request. It saves the location when a job is accepted, before completion. | Initially relocate the existing component intact. In a separate step, allow saving a browsing location without downloading; never describe an accepted job as completed. |
+| `/data` opens with deletion guidance; refresh is collapsed and analysis is a separate section. | Lead with getting and analyzing flyers. Move cleanup into a secondary Stored data area. |
+| `DataPanel` already includes flyer groups, StatCan imports, comparison records, recovery backups, source downloads, refresh tools and attribution. | Reorganize this existing functionality rather than building a second management system. |
+| Settings owns personal export/restore; `/references` already has a dedicated searchable CRUD interface. | Move export/restore into Your data and group the reference library there through navigation. Keep the library's own page and direct item links. |
+| `/references?from=...` accepts an item return destination, including editor anchors; otherwise it returns to Settings. | Preserve item return behavior and add a safe Your data fallback when the new page exists. Do not repurpose the item `from` contract as a Browse URL. |
+| `POST /api/enrichment` accepts lifecycle actions, with no postal/location filter. The worker scans stored active offers in five curated grocery categories. | State analysis scope explicitly. Updating one location does not imply the analysis is restricted to that location or to newly fetched offers. |
+| Browse's shopping-week view includes ended/upcoming offers; analysis requires both the offer and parent flyer to be active now. | Explain why some visible offers cannot be analyzed. Preserve eligibility and conservative reference matching. |
+| A completed weekly run disables Start; Resume retries unfinished work, while Restart creates fresh processing and retains prior results. | After fetching additional offers, use the existing Restart semantics when needed. Do not relabel Resume as analysis of all new offers. |
+| Personal records live in a cookie-linked server profile; some management copy still describes watchlists as browser-stored. Selected custom reference snapshots can affect shared listings. | Correct storage and visibility wording. A private reference library and a shared selected reference are different scopes. |
+
+These are source-inspection findings. No user study, task-time measurement, visual
+browser audit or current dataset-count measurement was performed in this review.
+
+### Proposed navigation hierarchy and sitemap
+
+Use this desktop header: **Brand · Search products · Browse · Watchlist · Price
+trends · Flyers & analysis · More**. Search remains available on every page.
+More contains **Your data**, **Settings**, and **How it works**, in that order.
+This removes the duplicate help destination from primary navigation and gives the
+processing workflow direct access. Keep the familiar Watchlist and Price trends
+names and their current routes; do not add separate cart or product-library pages.
+
+```text
+Brand → Browse (restore the current/remembered browsing context)
+Search products → Browse results or an item suggestion
+Browse                              /                     existing
+  Current flyers / Previous flyers  existing URL state    existing
+  Product details                   /item/[id]            existing
+Watchlist                           /plan                 existing
+Price trends                        /trends               existing
+Flyers & analysis                   /data                 existing, renamed
+  Update & analyze                  /data#update          proposed anchor
+  Stored data                       /data#stored-data     proposed anchor
+  Sources & tools                   /data#sources         proposed anchor
+More
+  Your data                         /personal-data        proposed page
+    Overview / Export & restore     same page
+    Custom references               /references           existing
+  Settings                          /settings             existing, narrowed
+  How it works                      /welcome              existing
+```
+
+On phones, retain a full-width search row and use one labelled Menu disclosure
+for the same destinations; keep Browse and Watchlist directly available. Do not
+create an additional mobile hierarchy. Use native links, visible current-page
+states, keyboard focus, Escape/return-focus behavior for the disclosure, and
+44 px touch targets. Verify 320, 390, 768 and 1280 px without horizontal overflow.
+Keep header height tracking so sticky offsets and anchor targets remain visible.
+
+The `/data` links are section anchors, not three new pages or a JavaScript tab
+system. Keep useful summaries visible and place long activity, records and tools
+behind disclosures. Retain existing anchor IDs or provide aliases for old links.
+Your data and Custom references share a small Overview / Custom references
+subnavigation; `/references` stays a first-class, directly addressable page.
+
+Navigation context: `/data` belongs to Flyers & analysis; `/personal-data` and
+`/references` belong to Your data; `/settings` belongs to Settings. Utility pages
+must identify their current destination when More/Menu is closed. The shared
+navigation must stop identifying every utility page as Settings. Product Back
+continues using the existing list/history restoration behavior.
+
+### Page responsibilities and relocation decisions
+
+| Current element | Proposed home and behavior |
+| --- | --- |
+| Brand → Welcome | Brand → the same context-aware Browse destination as the Browse link; retain `/welcome` under How it works. |
+| Primary How it works link | Move into More/Menu and a small help link on the welcome/setup journey. Do not delete the guide. |
+| Settings → Location & flyers | First replace the operational form with a direct link to `/data#update`. Later make Settings → Location a save-only browsing preference, with explicit guidance that saving does not fetch flyers. |
+| Settings → Custom references | Move the primary management entry to Your data. Retain direct item-editor entry points and a transitional link from Settings. |
+| Settings → Your saved data | Move the existing save status, cookie explanation, export and guarded restore controls to Your data. Reuse the same client functions and profile records. |
+| Settings → Data management | Replace with the clearly named Flyers & analysis shortcut during migration. Processing is also reachable directly from the header. |
+| `/data` → Manage data | Rename the page/title to Flyers & analysis. Lead with flyer freshness, location and the update/analysis journey. |
+| `/data` → Fetched data | Rename the section Stored data. Keep retained flyer groups, monthly-average imports, comparison records, counts, pagination and storage. |
+| `/data` → Stored files | Keep Recovery backups and Source downloads under Stored data. Distinguish them from personal JSON exports. |
+| `/data` → Tools & source information | Sources & tools: show source freshness, StatCan reference month and attribution; expose Update monthly averages and Rebuild comparisons, retaining current API dataset IDs. Force download and technical diagnostics stay advanced. |
+| `/references` → Custom references | Keep its name, route, search, add/edit/delete and confirmation behavior. Add Your data context; preserve Back to product when opened from an item. |
+
+Settings should describe existing application preferences, not become a second
+data dashboard. Location is the first real preference after the save-only split.
+Keep reference geography editable in its existing Browse/comparison/trends
+contexts; do not introduce conflicting global geography or move frequent shopping
+controls out of those pages. Do not invent theme, account or notification settings
+to fill the page. Transitional shortcuts are links, not duplicated action forms.
+
+Your data explains that personal watchlists, shopping lists, custom library and
+preferences are server-saved for this browser's cookie profile. Keep global
+unsaved/conflict feedback in `UserDataProvider`; moving the management page must
+not hide save failures elsewhere. Export is prominent; Restore is a secondary
+disclosure retaining validation, pending/conflict guards and explicit replacement
+wording. No sign-in or automatic cross-device synchronization is implied.
+Personal export is not a backup of flyer sources, shared corrections, AI evidence
+or the whole server. State the existing distinction between the private library
+and selected references/corrections that affect shared listings.
+
+### Consolidated flyer workflow
+
+```text
+Confirm area → Update flyers → Browse offers
+                           ↘ Analyze eligible offers (optional) → Review results
+```
+
+1. **Confirm area.** Show the saved postal code or the existing server-configured
+   default-location behavior. During the initial move, keep the current postal
+   field and Save location & refresh semantics. After the preference split, show
+   a read-only area summary on `/data` with Change location linking to Settings
+   and returning to this workflow. With neither a saved area nor configured
+   locations, provide Set location as the first step. Explain that choosing an
+   area does not remove other stored locations or records.
+2. **Update flyers.** One Refresh flyers action uses the existing protected
+   background job. Show last successful update separately from current status,
+   offer/flyer counts and partial errors. Keep detailed activity collapsed unless
+   opened. A queued job is not a successful refresh. If matching fails after
+   ingestion succeeds, say flyers were saved and comparisons need rebuilding.
+3. **Choose the next action.** Keep Browse offers available during and after
+   processing. Offer Analyze eligible offers after a usable refresh, or directly
+   against already stored data. Refresh is a recommended first step, not a hard
+   prerequisite. Do not automatically run AI analysis or combine both operations
+   into a hidden chain. An unsuccessful refresh need not prevent analysis of
+   previously retained eligible offers.
+4. **Analyze.** Identify the supported categories from the shared policy:
+   Produce, Meat and poultry, Seafood, Dairy and eggs, Canned and jarred. State
+   that both flyer and offer must be active and that analysis covers eligible
+   stored offers across locations. Preserve Start, Resume, Restart and Cancel,
+   their current lifecycle rules and temporary credentials. Display progress,
+   failures and cancellation acknowledgement; keep browsing available. Explain
+   any blocking job and link to it. Use existing worker locks and job state as
+   authority, and discourage starting refresh while analysis runs without
+   promising new global locking or automatic queueing.
+5. **Review results.** Retain processed/verified/flagged/failed summaries, item
+   links, Results & downloads, full evidence download and individual AI analysis
+   and Change history tabs. Uncertain fields require review, and some verified
+   details apply to shared listings; analysis is not guaranteed accurate. Keep
+   existing manual-edit protection, evidence checks and reference safeguards.
+   A dedicated flagged-offer queue would require additional result/index work;
+   it is a later enhancement, not an existing capability or a phase-one promise.
+
+Present refresh and AI analysis as two related stages with separate statuses.
+`useDatasetRefresh` supplies dataset status; `WeeklyAnalysis` owns analysis
+polling/lifecycle. Compose their presentation without duplicating pollers or
+making token storage durable. Reopening `/data` must reconnect to existing jobs.
+After another fetch in the same week, explain when Restart is needed to build a
+fresh analysis snapshot; Resume retains the previous snapshot's completed work.
+
+The save-only location step uses the current validated postal format and
+`loadPrefs`/`savePrefs`, preserving all unrelated filter/query values. A saved
+preference does not prove flyer availability, grant refresh permission or start
+a job. Refresh passes the selected postal through the existing API; an empty
+selection retains the existing configured-location fallback. Preserve explicit
+URL precedence and hydrate personal data before editing remembered preferences.
+
+### Practical implementation sequence and acceptance gates
+
+| Step | Small, reviewable change | Acceptance before proceeding |
+| --- | --- | --- |
+| 1 | Navigation and workflow placement: update `SiteNavigation`, rename `/data`, move the existing refresh form there, add anchors and update welcome/empty-state links. | Exactly one operational flyer-refresh form; `/settings`, `/data`, `/references`, `/welcome`, `/plan`, `/trends` and item links remain reachable. Search and Browse context, item Back, watchlist badge and running-job reconnect work at phone/desktop widths. |
+| 2 | Add `/personal-data`; extract the current export/restore UI into a reusable component and mount it only there; group `/references` with it. Keep Settings relocation links temporarily. | Existing custom references and selected snapshots survive; direct product → library → product returns preserve query, editor anchor and tab. Personal export/restore, pending saves, conflict recovery and cookie explanations retain behavior. |
+| 3 | Split browsing location preference from refresh; narrow Settings and show the saved area on the workflow page. | Saving location makes no refresh request, validates and persists through the existing profile, respects explicit URLs and preserves other filters. Refresh uses the saved area or existing default behavior; absent/disabled capabilities remain understandable. |
+| 4 | Group `/data` sections around Update & analyze, Stored data, Sources & tools. Improve next-action, scope and progress copy. | No new analysis scope is implied; all lifecycle/download controls remain. Cleanup previews, dependency counts, stale-preview protection, backups, compaction, pagination and permanent-file warnings remain accessible. StatCan attribution remains visible. |
+| 5 | Update README, release/onboarding instructions, related links and tests; record measured results here. | Offline affected tests, typecheck, lint, formatting and production build pass. Verify keyboard/focus, search suggestions, no overflow and no duplicate action forms. Record remaining issues rather than claiming acceptance targets have passed. |
+
+Use existing component and route contracts wherever possible. No redirects are
+needed for existing page paths. Preserve `/settings?from=<Browse URL>`,
+`/data?from=<Browse URL>`, item-origin `/references?from=...`, and established item
+hashes. If adding a return parameter for save-only Settings, validate local
+destinations against an explicit allowlist; do not introduce arbitrary redirects
+or collide with the existing Browse `from` meaning. Carry Browse context through
+new utility links without losing it when an anchor is present.
+
+Read the installed Next.js routing/linking documentation before implementation,
+as required by AGENTS.md. Leave ingest invocation, source schemas, SQLite owners,
+API fields/parameters, saved record keys, external jobs and schedules intact.
+`flyers.db`, `statscan.db` and `benchmark.db` retain their separate worker writers;
+the personal-data API continues owning `user.db`. Keep server-side protection,
+single-flight behavior, idempotency, cache invalidation and failure handling.
+No database migration, data deletion or export-format change is required by this
+navigation plan. Rollback can restore the old page composition/header without a
+data rollback; retain previously supported route paths throughout rollout.
+
+### Verification for this checkpoint and future checks
+
+Measured now: the working tree was clean before review; route/component/API and
+worker inspection confirmed the findings above. `rg` is unavailable in this
+environment, so file discovery used `find` and text searches used `grep`.
+Only this documentation section is changed; no refresh, AI job, source write,
+cleanup, external schedule change or runtime implementation was performed.
+`git diff --check` passed. A read-only static audit confirmed eight existing page
+routes, two `FlyerRefresh` mounts, two direct `/welcome` navigation links, the
+analysis action-only request contract, and the absence of the proposed
+`/personal-data` page. Runtime suites are not rerun for this documentation-only
+checkpoint and no browser improvement is claimed measured.
+
+For implementation, adapt the existing `refresh-ux`, `navigation-refresh`,
+`flyer-search`, `welcome`, `weekly-analysis`, `analysis-ux`, `custom-references`,
+`user-data`, `data-management`, `data-overview` and `data-pagination` browser
+scenarios. Assert underlying results and preserved state, not just new labels.
+Use intercepted requests or isolated fixture databases, never live ingestion or
+cleanup. Preserve existing offline worker/eligibility coverage; add backend tests
+only if backend behavior changes. Run relevant Node tests, typecheck, lint,
+formatting and the production build after implementation.
+
+Future acceptance targets: a direct header link to flyer processing, one refresh
+form, no refresh side effect when saving location, personal export reachable from
+More → Your data, and unchanged filters/loaded count/scroll on the existing item
+Back journey. These are proposed verification targets, not usability-study or
+performance measurements. This completes the requested review and plan; the next
+implementation step remains subject to the project's checkpoint agreement.
+
+### Authorized implementation — November 21, 2026
+
+The user authorized implementation after the checkpoint. Delivered the proposed
+page composition and navigation locally, with the existing route paths retained:
+
+- The brand returns to the context-aware Browse URL. Desktop navigation keeps
+  Browse, Watchlist, Price trends and Flyers & analysis visible; More contains
+  Your data, Settings and How it works. Phone navigation keeps Browse and
+  Watchlist visible and puts secondary destinations in the same Menu disclosure.
+  The closed disclosure identifies the current utility destination. Native
+  links, Escape/focus return, outside-click dismissal, route-change dismissal and
+  header-height tracking remain available.
+- `/data` is now Flyers & analysis. Update & analyze, Stored data and Sources &
+  tools have direct section anchors while existing heading IDs remain. Exactly
+  one `FlyerRefresh` form is mounted, on this page. Existing dataset controls,
+  group selection/pagination, cleanup previews, confirmations, backups, downloads,
+  source information and attribution are retained. Reference update buttons use
+  Update monthly averages and Rebuild comparisons without changing dataset IDs.
+- `/settings` saves the validated postal-code browsing preference without making
+  a refresh request or polling dataset status. It preserves other filters, query
+  and reference province, updates the Browse context immediately, and retains
+  explicit URL precedence. The workflow shows the selected area and links to
+  Settings; an allowlisted `returnTo=/data#update` returns there with Browse
+  context intact. Empty postal preferences preserve all-location browsing and
+  existing server-default refresh behavior. Settings retains relocation links.
+- `/personal-data` groups personal save status and export/restore with the
+  existing `/references` library through shared subnavigation. The extracted
+  personal-data component calls the existing export/restore functions with the
+  same format, validation, pending/conflict guards and global failure reporting.
+  Reference-library item return URLs, query, editor anchors and tabs are retained;
+  ordinary library visits return to Your data. Copy distinguishes private library
+  records, shared selected references and separately managed source/evidence data.
+- Analysis is an optional stage against already stored offers. Copy states the
+  five supported categories, active offer/parent-flyer requirement, all-location
+  scope and Resume-versus-Restart snapshot behavior. Existing lifecycle controls,
+  result/evidence downloads and per-item history remain. Starting/resuming analysis
+  is discouraged by disabling those controls during a dataset update; cancel and
+  downloads remain available. Existing server locks/authorization are unchanged.
+- Flyer freshness derives its last successful time from retained successful runs,
+  rather than labelling a newer failed fetch as successful. Updated Welcome,
+  Browse, Watchlist help, trend source links, README and release instructions to
+  point to the new workflow. A measured 12 px Browse overflow at 320 px with a
+  populated product filter was fixed by constraining its grid track; an isolated
+  browser check measured 332 px before and 320 px after the CSS correction.
+
+Read the installed Next.js Server and Client Components, Linking and Navigating,
+and Link documentation before coding. No API implementation, database schema,
+source writer, curated mapping, ingest invocation, external job or schedule was
+changed. Backend record formats and personal-data storage remain unchanged.
+
+### Implementation verification and limits
+
+- The full Node suite passes **132/132**. Final TypeScript, ESLint and repository
+  formatting checks pass. The production webpack build passes, including the new
+  `/personal-data` route. `git diff --check` passes.
+- Browser coverage uses the existing isolated `/tmp/flyer-web-e2e` databases and
+  mocked refresh/analysis requests. An initial sandbox run could not bind its
+  fixture server; local execution permission resolved that restriction. Development
+  startup then exited during a framework dependency-upgrade notice, producing
+  connection-refused failures rather than application assertions. Subsequent
+  verification uses the completed production build with a temporary Playwright
+  config derived from the repository configuration; no test-runner or dependency
+  changes are required in the application.
+- The first functioning targeted run passed 18 of 21 cases. Remaining findings
+  were the measured filter-grid overflow, a location-reload assertion that needed
+  to wait for the new URL, and an incomplete history fixture. Location state now
+  also updates its return links immediately after saving. The fixture preserves
+  all existing update fields and checks the app's actual date format.
+- Reviewed fixture screenshots of Flyers & analysis and Your data at 320 and
+  1280 px. The production-browser regression set passed **95/96** initially; the
+  remaining mobile Price trends test still expected a direct header link rather
+  than opening Menu. Updated that navigation assertion, retaining its active-page,
+  province, filter-return and disclosure checks. The final Price trends rerun
+  passes **8/8**, including that case. All **96 distinct affected scenarios have
+  passed across the final runs**, covering shopping, reference return, persistence,
+  workflow, data management and analysis. Phone/tablet/desktop checks cover 320,
+  390, 768 and 1280 px; the five new navigation/workflow scenarios all pass.
+- No live flyer download, AI inference, source cleanup, deployment, commit or
+  external scheduling change was performed. All browser writes and worker actions
+  are limited to isolated fixtures. No user-study or task-time improvement is
+  claimed; this verifies behavior and layout against the agreed targets.
+
+The implementation checkpoint is complete. Python pipeline suites were not rerun
+because pipeline code and contracts did not change; existing Node/API tests and
+fixture browser checks cover the preserved integrations. Dependency upgrades are
+outside this navigation change. No new flagged-offer queue, location-scoped AI
+request, automatic processing chain or data migration was introduced.
+
+## 59. Browse information icons, readable help and Next.js security — November 23, 2026
+
+The user explicitly requested removing Browse product information hovers,
+left-aligned readable help, and running `next upgrade --agent=security` followed
+by its instructions. This authorizes the following focused implementation.
+
+- Browse tiles suppress the freshness information icon through an optional Tags
+  presentation prop. Item-detail help, freshness labels and provenance remain.
+- Shared help renders in a body portal with fixed positioning, left-aligned text
+  and a preferred left edge matching its trigger. Position is constrained to a
+  16 px viewport margin, updates on scrolling/resizing, and moves above the
+  trigger when needed. Long content scrolls within the viewport. Portalling
+  prevents ancestor overflow containers from clipping help; hover, pin, outside
+  dismissal and Escape are preserved.
+- Ran the exact requested upgrade command through the local Next executable.
+  Its first attempt could not reach npm inside the sandbox; the authorized
+  network retry produced the upgrade guidance. Read shared and same-major
+  instructions and checked existing branches, commits, worktrees and pending
+  dependency/config changes. No equivalent upgrade existed. There is no Git
+  remote, so remote branch and provider PR checks were not applicable.
+- The tool selected **Next.js 16.4.4 → 16.4.6**, required an exact version and
+  `experimental.agentUpgrade: "security"`, and defaulted to a separate worktree.
+  Installed and verified those changes in `/tmp/flyer-next-security`, branch
+  `security/next-16.4.6`, commit `e30dcd0`. TypeScript, lint and production build
+  passed there. Copied only the verified package, lockfile and config changes to
+  the current working app and installed them, preserving pending navigation/UI
+  work. The current checkout remains uncommitted; the isolated upgrade commit is
+  retained separately. No merge or history rewrite was needed.
+- Current app verification confirms Next.js **16.4.6**, **132/132 Node tests**,
+  lint, repository formatting and production webpack build with TypeScript.
+  Browser checks use isolated fixture data; final results are recorded below.
+- npm audit reports **nine moderate** findings in the ESLint/TypeScript-ESLint/
+  minimatch dependency tree, **zero high or critical**, and **no Next.js finding**.
+  These separate tooling advisories are not claimed fixed by this Next.js patch.
+  No live flyer/AI processing, database migration, external job, deployment or
+  remote publication was performed.
+
+Final browser verification: **20 distinct scenarios passed across runs**. The
+first run passed 19/20; the remaining case assumed help was a DOM descendant of
+its trigger's panel. Updated help assertions to target the portalled note. A
+focused rerun also exposed a button-color transition timing assertion; it now
+waits for distinct colors and retains the later comparison value. The final
+weekly-analysis rerun passes **6/6**, and final TypeScript passes. Coverage
+includes Browse icon absence, retained item help, left text alignment and
+viewport bounds at 320/390 px, pin/Escape behavior, Watchlist, navigation and
+weekly analysis. Diff whitespace checks pass. The requested success-only upgrade completion
+report exited successfully after verification.
+
+## 61. Clear StatCan comparisons and prominent reference products — November 23, 2026
+
+Focused review/checkpoint: the user requests revising existing comparison
+presentation. Browse badges omit the product name and add redundant parenthetical
+estimate/reference labels. The item page uses BenchmarkLookup, with a plain
+reference heading and an internal trend link below attribution. Preserve all
+comparison calculations, mappings, personal choices, source attribution, actual
+flyer price assumptions and conditional/stale/approximate warnings. Show signed
+percentage direction and reference name on Browse; highlight the selected source
+product on item pages and add an external StatCan product/geography table link.
+Use the existing below/above/near colors with text. Remove the generic StatCan
+estimate suffix; keep Custom estimates distinguished from published averages.
+This is an explicitly requested presentation revision, not a new pipeline phase.
+The official table 18-10-0245-01 and stored dimension metadata identify geography
+as dimension 1 and product as dimension 2. Preserve existing work in progress.
+
+
+Delivered: Browse now shows percentage direction and the reference product name,
+with its comparable price basis, geography, month and confidence. StatCan badges
+omit the generic parenthetical estimate/reference suffix. Custom references remain
+identified as Custom estimates. Near-band colors remain blue, below-average teal
+and above-average amber; percentage wording follows the actual sign even inside
+the near band. Nonzero differences below 1% retain decimal precision rather than
+being displayed as a misleading 0% difference. Conditional, stale, approximate
+mapping and flyer-price assumption warnings remain explicit.
+
+The selected product on item pages has a prominent Compared with card, source,
+region/month and an external Statistics Canada product/geography link. Existing
+internal price-trend links and attribution remain available. Link construction
+uses validated numeric source member IDs and the table's product/geography
+dimensions; custom references do not show a StatCan product link. The official
+table page was accessible during research, but its filtered rendering was not
+available through the web reader. Offline checks verify the generated source
+member parameters; they do not claim a live interactive source-site UI audit.
+
+Verification: **133/133 Node tests**, **28/28 production browser tests**, ESLint,
+repository formatting, production webpack build including TypeScript, and
+`git diff --check` pass. Browser coverage verifies removal of the StatCan estimate
+suffix while preserving flyer-price assumptions, reference product text and the
+external product ID, comparison agreement between Browse and detail, both
+390/1280 px layouts, custom selection/removal, unit conversions and back-navigation.
+All writes/worker activity use isolated fixtures. No price calculations, mappings,
+source APIs, databases, curated data or external jobs were changed in this revision;
+pre-existing uncommitted work is preserved.
+
+## 62. Visual benchmark breakdown — November 23, 2026
+
+The user requests a chart/color-led comparison and removal of “verify flyer” and
+repeated “price per kg” wording. Replace the two text-heavy price columns with
+proportional, zero-based horizontal bars using the same converted prices and
+scale, numeric values, and a single shared unit caption. Keep percentage direction,
+source product/link, provenance and meaningful assumptions. Use the same compact
+bars on Browse. This explicitly requested presentation change leaves calculations,
+source data and saved choices unchanged. Missing values must not appear as zero.
+
+Delivered a shared PriceComparisonBars component for Browse and item detail:
+paired horizontal bars, neutral reference, teal lower flyer price, amber higher
+price, blue near average, numeric amounts, and a single comparison-unit caption.
+Both bars use the same zero baseline and scale within each chart. Missing or
+incompatible values have no bar; a retained original offer total is explicitly
+labelled not comparable. Existing percentage direction, product/source link,
+geography/month/confidence and flyer pricing assumptions remain. Removed “verify
+flyer” and repeated per-unit text from breakdown amounts and their difference.
+The full original StatCan product label and optional historical unit controls are
+preserved. No new chart dependency, pricing/API change or source write is needed.
+
+Verification: TypeScript, ESLint, repository formatting, production webpack build
+and diff whitespace checks pass. All **28 distinct affected browser cases pass
+across final runs**: initial 27/28, with the remaining test updated from a combined
+price/unit phrase to the separate chart amount and shared caption; focused rerun
+passes 1/1. Tests retain original pricing/unit-conversion assertions, custom and
+incompatible reference behavior, editing/persistence and navigation, and now check
+bar presence, common maximum, above-average bar proportions, unit caption and
+removed wording at 390/1280 px. Reviewed the mobile chart screenshot. Verification
+uses isolated fixtures; no live ingest, model run, source migration or deployment.
+
+## 63. Any/below/above reference filter — November 23, 2026
+
+The user requests a simple filter spanning StatCan and Custom references. Add an
+additive `average=below|above` URL/API parameter (absence means Any), using actual
+percentage sign rather than the near-average tolerance. Resolve the same saved
+reference, preview and optional private automatic Custom fallback as Browse,
+then constrain the server query before pagination, counts and facets. Preserve
+legacy comparison controls. Exclude unavailable/equal comparisons from directional
+views. Any keeps all offers. Persist via existing preferences and cache URL keys.
+
+Delivered the visible Price vs average selector with Any/Below average/Above
+average, an active-filter chip and existing reset behavior. The additive average
+parameter is validated, remembered and included in ordinary URL cache keys.
+Directional requests resolve effective comparisons through the existing Browse
+resolver before pagination/counts/facets, including shared Custom snapshots,
+valid StatCan previews and private automatic Custom fallbacks. Private libraries
+are read through a separate read-only user DB connection using the authenticated
+profile cookie; responses are private/no-store and vary by Cookie. No library
+records or profile IDs are returned. Reference changes invalidate filtered
+results. Legacy filters and Any retain their original data-query path.
+
+Each directional request makes one read-only candidate pass and retains matching
+IDs and percentage differences for SQL filtering and benchmark sorting; no
+unbounded item array is sent to the browser. This adds server work when the new
+filter is active; full-production-dataset latency has not been measured. Overall
+current/period metadata still describes the original inventory. Source ownership,
+API fields, other parameters, saved item choices and ingestion remain unchanged.
+
+Verification: full Node suite **134/134**, followed by **8/8 focused** shared/
+preview regressions after the sorting refinement; final TypeScript, ESLint,
+formatting, production webpack build and whitespace checks pass. Custom selection
+can reverse a StatCan comparison; directional counts precede pagination, exact
+zero/removed references are excluded, near-band negative percentages remain
+Below, and benchmark sorting includes custom values. Browser tests **5/5** cover
+390/1280 px selector interaction, remembered URLs, Any reset, existing preview
+agreement and navigation/cache behavior on isolated fixtures. No live refresh,
+source write, schema migration, external schedule change or deployment occurred.
+
+## 64. Price-vs-average latency and repeated requests — November 23, 2026
+
+Investigation/checkpoint: each directional request repeats the complete comparison
+resolution pass and embeds a large percentage JSON object into per-row SQL
+json_extract calls. Sorting, paging and changing direction repeat this work.
+Additionally, personal-data notify emits benchmark-choice for every save/status
+notification, so filters and watchlists unnecessarily invalidate average results;
+the average view also polls every minute and refetches on focus. Fix explicitly
+authorized by the user: cache comparison projections by source/edit/reference/
+private-library revisions and scope, reuse O(1) SQLite callbacks, and narrow
+client invalidation to actual persisted comparison input changes. Preserve normal
+Browse polling and expiry/source-change invalidation, privacy and read-only DBs.
+
+Delivered: effective comparison projections are cached in a three-entry process
+LRU keyed by the dataset generation, edits/shared-reference revision, area,
+current/past weekly scope, private-catalog digest and (when applicable) analysis
+history-directory revision. Direction, search, sort and pagination reuse the same
+projection. Cache entries expire at the next offer start/end boundary or UTC day
+boundary, and generation/input changes rebuild them. SQLite callbacks retrieve
+comparison fields and numeric differences with constant-time Map lookups;
+large per-row JSON lookup objects and repeated benchmark joins are eliminated
+on warm directional requests. Paginated rows reuse resolved benchmark/preview
+values. The initial pass avoids per-item provenance-history file reads when no
+private automatic Custom matching requires them. Source connections stay read-only.
+
+Client investigation confirmed that personal-data notify broadcasts the same
+benchmark-choice event for filter, Watchlist and save-status updates. Average
+views now compare only persisted comparison-choice and custom-library values,
+wait for pending saves, and invalidate once when those inputs actually change.
+They no longer poll the full items endpoint or refetch merely on window focus.
+Explicit dataset-change events, reference changes, user filter/paging requests,
+retry and reload still fetch current results. Ordinary Browse and search retain
+their existing refresh policies. External source changes while an average view
+is idle are observed on the next explicit dataset event/request or reload;
+there is deliberately no new background polling endpoint.
+
+Measured with read-only runQuery calls on the configured local dataset (no HTTP
+or browser overhead): before, Below 3,953 ms, Above 3,498 ms, Below sorted by price
+3,193 ms. After, cold Below 2,408 ms, warm Above 160 ms, warm sorted Below 155 ms.
+Result totals remain 117 Below and 189 Above, and the resolver build counter stays
+at one across direction/sort changes. This is about 20–22x faster for these warm
+queries, not a universal latency guarantee. An empty/invalidated process cache
+still incurs the initial build; cache state is not shared across Node processes.
+
+Verification: **134/134 Node tests**, TypeScript, ESLint, repository formatting,
+production webpack build and git whitespace checks pass. Shared-reference tests
+assert one comparison build across direction/sort queries and rebuilding after
+reference changes. **13/13 production browser tests** cover filters, persistence,
+previews, paging/navigation and search. A new request-count test advances two
+minutes, sends ten unrelated reference notifications/focus events and observes
+zero extra items requests; a persisted private-catalog update causes exactly one
+items request. Tests use isolated fixtures. No live ingest, AI processing, schema
+migration, deployment or external job/schedule change was performed.
+
+## 65. Quiet flyer-period preference saves (2026-11-24)
+
+The Current/Previous flyer switch persists Browse filters through the same
+personal-data queue as explicit edits. Its successful background save previously
+triggered the global “Saved.” message. Filter-only writes now suppress normal
+saving/success feedback; all preferences still persist. Non-filter writes emit
+success feedback explicitly, and failed saves/conflicts retain their existing
+visible recovery controls. Item-edit confirmation events remain supported.
+
+Added a browser regression that observes transient messages during both period
+switches, checks the stored period, and confirms that adding a watchlist item
+still shows “Saved.”. Verification: 134/134 Node tests, TypeScript, ESLint,
+changed-file formatting, production webpack build and whitespace checks pass.
+All 18 focused production browser tests pass on isolated fixtures, covering the
+new regression, persistence, retries/conflicts and watchlists. An earlier run
+lost its final page load when a build replaced the running server's output;
+rerunning the full focused suite after the build completed passed.

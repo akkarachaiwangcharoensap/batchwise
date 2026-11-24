@@ -1,4 +1,5 @@
 "use client";
+import Button from "./ui/Button";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { FlyerItem } from "@/lib/types";
@@ -160,14 +161,13 @@ export default function PriceEditor({
   if (resetOnly)
     return current.price_basis !== "manual" ? null : (
       <div className="source-price-reset" aria-busy={saving}>
-        <button
+        <Button
           type="button"
-          className="btn"
           disabled={saving || loading || !mode || mode === "disabled"}
           onClick={() => void save(null)}
         >
           {saving ? "Restoring price…" : "Use source price"}
-        </button>
+        </Button>
         {mode === "token" && (
           <label>
             Reset price token

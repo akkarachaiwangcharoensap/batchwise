@@ -1,153 +1,146 @@
 "use client";
-import DisclosureTitle from "@/components/DisclosureTitle";
 
+import Button from "./ui/Button";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { savePrefs } from "@/lib/prefs";
+import { utilityHref } from "@/lib/navigation";
 import {
-  downloadUserData,
-  restoreUserData,
   userDataStatus,
   serverUserDataStatus,
   subscribeUserData,
 } from "@/lib/user-data/client";
-import FlyerRefresh from "./FlyerRefresh";
-import { useDatasetRefresh } from "./useDatasetRefresh";
+import { useBrowseContext } from "./useBrowseContext";
+import PageHeader from "./ui/PageHeader";
 
-export default function Settings({ browseFrom }: { browseFrom?: string }) {
-  const control = useDatasetRefresh();
-  const [importFile, setImportFile] = useState("");
-  const [importMessage, setImportMessage] = useState("");
+export default function Settings({
+  browseFrom,
+  returnTo,
+}: {
+  browseFrom?: string;
+  returnTo?: "/data#update";
+}) {
+  const [browseTo, setBrowseTo] = useBrowseContext(browseFrom);
+  const router = useRouter();
+  const [postal, setPostal] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
   const personal = useSyncExternalStore(
     subscribeUserData,
     userDataStatus,
     serverUserDataStatus,
   );
+  useEffect(() => {
+    setPostal(
+      new URLSearchParams(browseTo.split("?")[1] ?? "").get("postal") ?? "",
+    );
+  }, [browseTo]);
+  const dataHref = utilityHref("/data", browseTo, "update");
   return (
-    <>
-      <main className="settings-page">
-        <section className="hero">
-          <h1>Settings</h1>
-          <p>Update your location, flyers and price reference data.</p>
-        </section>
-        <section
-          className="settings-section"
-          aria-labelledby="flyer-updates-title"
+    <main className="settings-page">
+      <PageHeader
+        title="Settings"
+        description="Choose the location for your flyer browsing."
+        icon="settings"
+      />
+      <section className="settings-section" aria-labelledby="location-title">
+        <h2 id="location-title">Location</h2>
+        <form
+          className="location-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!personal.ready || personal.pending || personal.conflict)
+              return;
+            const normalized = postal.replace(/\s/g, "").toUpperCase();
+            if (
+              normalized &&
+              !/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/.test(
+                normalized,
+              )
+            ) {
+              setError("Enter a valid Canadian postal code, such as K1A 0B1.");
+              setMessage("");
+              return;
+            }
+            const params = new URLSearchParams(browseTo.split("?")[1] ?? "");
+            if (normalized) params.set("postal", normalized);
+            else params.delete("postal");
+            params.delete("offset");
+            params.delete("limit");
+            savePrefs(params.toString());
+            const nextBrowse = params.size ? `/?${params}` : "/";
+            setBrowseTo(nextBrowse);
+            try {
+              sessionStorage.setItem("flyer:navigation-browse", nextBrowse);
+            } catch {
+              /* ordinary links still work */
+            }
+            const next = new URLSearchParams({ from: nextBrowse });
+            if (returnTo) next.set("returnTo", returnTo);
+            router.replace(`/settings?${next}`, { scroll: false });
+            setError("");
+            setMessage(
+              normalized
+                ? `Location updated: ${normalized}. New flyers have not been downloaded.`
+                : "Location filter cleared. New flyers have not been downloaded.",
+            );
+          }}
         >
-          <div>
-            <h2 id="flyer-updates-title">Location & flyers</h2>
-          </div>
-          <FlyerRefresh control={control} browseFrom={browseFrom} />
-        </section>
-        <section className="settings-section">
-          <h2>Custom references</h2>
-          <p>Manage your own average unit prices for product comparisons.</p>
-          <Link className="btn" href="/references">
+          <label>
+            Flyer postal code
+            <input
+              autoComplete="postal-code"
+              maxLength={7}
+              placeholder="e.g. K1A 0B1"
+              value={postal}
+              onChange={(event) => {
+                setPostal(event.target.value);
+                setMessage("");
+                setError("");
+              }}
+              aria-describedby="location-help"
+              aria-invalid={!!error}
+            />
+          </label>
+          <p id="location-help">
+            Save a postal code to browse nearby offers. Leave it blank to browse
+            all stored locations. Saving does not download flyers or remove
+            stored data.
+          </p>
+          <Button
+            icon="location"
+            type="submit"
+            disabled={!personal.ready || personal.pending || personal.conflict}
+          >
+            Save location
+          </Button>
+        </form>
+        {error && <p role="alert">{error}</p>}
+        {message && <p role="status">{message}</p>}
+        <Link className="btn" href={dataHref}>
+          {returnTo
+            ? "Return to flyers & analysis"
+            : "Update flyers for this location"}
+        </Link>
+      </section>
+      <section className="settings-section">
+        <h2>Your data &amp; references</h2>
+        <p>
+          Personal backups and custom price references now live in Your data.
+        </p>
+        <div className="actions">
+          <Link className="btn" href={utilityHref("/personal-data", browseTo)}>
+            Your data
+          </Link>
+          <Link
+            className="link-btn"
+            href={utilityHref("/references", browseTo)}
+          >
             Manage custom references
           </Link>
-        </section>
-        <section className="settings-section">
-          <h2>Your saved data</h2>
-          <p>
-            Watchlists, shopping lists, filters and comparison choices are
-            stored on this server. This browser’s profile cookie connects you to
-            them.
-          </p>
-          <p role="status">
-            {personal.error
-              ? "Some changes could not be saved. See the saved-data message above."
-              : personal.pending
-                ? "Saving changes…"
-                : personal.ready
-                  ? "All changes saved to the database."
-                  : "Saved data is unavailable."}
-          </p>
-          <p>
-            Keep this site’s cookies to retain access. Profiles do not sync
-            between devices. Legacy browser data is kept as an import backup.
-          </p>
-          <button
-            className="btn"
-            onClick={downloadUserData}
-            disabled={!personal.ready}
-          >
-            Export personal data
-          </button>
-          <details className="quiet-details">
-            <summary className="disclosure-trigger">
-              <DisclosureTitle>
-                Restore personal data from an export
-              </DisclosureTitle>
-            </summary>
-            <p>
-              Import replaces matching personal records in this profile. Export
-              your current data first if you want to keep a copy.
-            </p>
-            <label>
-              Personal data export{" "}
-              <input
-                type="file"
-                accept="application/json,.json"
-                onChange={async (event) => {
-                  setImportFile("");
-                  setImportMessage("");
-                  const file = event.target.files?.[0];
-                  if (!file) return;
-                  if (file.size > 8_000_000) {
-                    setImportMessage("The export file is too large.");
-                    return;
-                  }
-                  try {
-                    setImportFile(await file.text());
-                    setImportMessage(`Ready to import ${file.name}.`);
-                  } catch {
-                    setImportMessage("Could not read this file.");
-                  }
-                }}
-              />
-            </label>
-            <button
-              className="btn"
-              disabled={
-                !importFile ||
-                !personal.ready ||
-                personal.pending ||
-                personal.conflict
-              }
-              onClick={() => {
-                try {
-                  const count = restoreUserData(importFile);
-                  setImportMessage(
-                    `Importing ${count} personal records. Check the save status above.`,
-                  );
-                  setImportFile("");
-                } catch (error) {
-                  setImportMessage(
-                    error instanceof Error
-                      ? error.message
-                      : "Could not import data.",
-                  );
-                }
-              }}
-            >
-              Replace matching records from export
-            </button>
-            <p role="status">{importMessage}</p>
-          </details>
-        </section>
-        <section className="settings-section">
-          <h2>Data management</h2>
-          <p>
-            Manage flyer offers, monthly averages, comparisons, backups and
-            downloads in one place.
-          </p>
-          <Link
-            className="btn"
-            href={`/data${browseFrom ? `?from=${encodeURIComponent(browseFrom)}` : ""}`}
-          >
-            Manage data
-          </Link>
-        </section>
-      </main>
-    </>
+        </div>
+      </section>
+    </main>
   );
 }

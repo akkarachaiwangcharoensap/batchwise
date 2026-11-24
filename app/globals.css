@@ -10,6 +10,7 @@
   --color-muted: #596b75;
   --color-line: #e0e3dc;
   --color-accent: #087f72;
+  --radius-control: 0.5rem;
 }
 
 @layer base {
@@ -37,7 +38,8 @@
   }
   button,
   input,
-  select {
+  select,
+  textarea {
     font: inherit;
   }
   button,
@@ -109,6 +111,45 @@
 }
 
 @layer components {
+  /* All decorative UI glyphs come from the locally hosted 2.6 KB font subset. */
+  .ui-icon {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    flex: none;
+    font-family: var(--font-icons);
+    font-style: normal;
+    font-weight: 400;
+    font-variant: normal;
+    font-size: 1rem;
+    line-height: 1;
+    text-transform: none;
+    letter-spacing: 0;
+    vertical-align: -0.125em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  .ui-icon::before {
+    content: attr(data-glyph);
+  }
+  .ui-icon--sm {
+    font-size: 0.875rem;
+  }
+  .ui-icon--lg {
+    font-size: 1.25rem;
+  }
+  .page-header__title {
+    @apply flex min-w-0 items-center gap-3;
+  }
+  .page-header__icon {
+    @apply inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-accent;
+  }
+  .page-header h1 {
+    overflow-wrap: anywhere;
+  }
+  .page-header > p {
+    @apply max-w-2xl;
+  }
   .shopping-share-controls {
     @apply mb-4;
   }
@@ -139,7 +180,7 @@
     @apply justify-between;
   }
   .reference-action {
-    @apply inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-3 py-1 text-sm font-medium text-ink hover:bg-slate-50 hover:no-underline;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line bg-white px-3 py-2 text-sm font-semibold text-ink transition-colors hover:bg-slate-50 hover:no-underline;
   }
   .reference-action--primary,
   .reference-source button[aria-pressed="true"] {
@@ -200,7 +241,7 @@
     @apply mx-auto max-w-6xl px-6 py-12 text-muted;
   }
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line bg-white px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-slate-400 hover:bg-slate-50 hover:no-underline;
+    @apply inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-control border border-line bg-white px-4 py-2 text-center text-sm leading-snug font-semibold text-ink transition-colors hover:border-slate-400 hover:bg-slate-50 hover:no-underline;
   }
   .btn--primary {
     @apply border-teal-700 bg-teal-700 text-white hover:border-teal-800 hover:bg-teal-800;
@@ -213,7 +254,7 @@
   }
   .input,
   .select {
-    @apply min-h-11 min-w-0 max-w-full rounded-md border border-line bg-white px-3 py-2 text-sm text-ink;
+    @apply min-h-11 min-w-0 max-w-full rounded-control border border-line bg-white px-3 py-2 text-base text-ink sm:text-sm;
   }
   .select {
     appearance: none;
@@ -223,7 +264,7 @@
     background-position: right 0.65rem center;
   }
   .icon-button {
-    @apply inline-flex size-9 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-xl text-muted transition-colors hover:bg-slate-100 hover:text-ink;
+    @apply inline-flex size-11 shrink-0 items-center justify-center rounded-control border-0 bg-transparent text-muted transition-colors hover:bg-slate-100 hover:text-ink;
   }
   .reference-context:has(.item-editor[open]) > .reference-header .icon-button {
     display: none;
@@ -284,11 +325,11 @@
   .nav__search {
     @apply relative w-full max-w-xl justify-self-center;
   }
-  .nav__search svg {
+  .nav__search > .ui-icon {
     @apply pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted;
   }
   .nav__search input {
-    @apply h-10 w-full rounded-md border border-line bg-slate-50 pr-10 pl-9 text-sm placeholder:text-slate-500;
+    @apply h-11 w-full rounded-control border border-line bg-slate-50 pr-3 pl-10 text-sm placeholder:text-slate-500;
   }
   .nav__kbd {
     @apply pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded border border-line bg-white px-1.5 text-xs text-muted;
@@ -642,10 +683,13 @@
     @apply border-dashed border-slate-400;
   }
   .benchmark-badge {
-    @apply mt-3 grid gap-1 border-l-2 border-teal-500 bg-teal-50/70 px-2 py-2 text-[11px] text-teal-900;
+    @apply mt-3 grid gap-1 border-l-2 border-teal-500 bg-teal-50/70 px-2 py-2 text-sm text-teal-900;
   }
   .benchmark-badge small {
-    @apply text-[10px] leading-relaxed;
+    @apply text-xs leading-relaxed;
+  }
+  .benchmark-badge__product {
+    @apply text-xs font-semibold;
   }
   .benchmark-badge--guess {
     @apply border-dashed;
@@ -1322,7 +1366,7 @@
     @apply max-w-none;
   }
   .site-nav__search input {
-    @apply h-11 pl-3;
+    @apply h-11 pl-10;
   }
   .site-nav__links {
     @apply justify-end;
@@ -1587,7 +1631,7 @@
     align-items: start;
   }
   .watch-heading .btn {
-    font-size: 12px;
+    font-size: 14px;
   }
   .watch-thumb {
     width: 44px;
@@ -1601,7 +1645,7 @@
   .site-nav .cart-link-label {
     display: inline;
   }
-  .site-nav .planner-link > svg {
+  .site-nav .planner-link > .ui-icon {
     display: none;
   }
 }
@@ -1622,8 +1666,8 @@
     border-color: #243027;
   }
   .site-nav__links > a[aria-current="page"] {
-    background: #edf0e6;
-    color: #303c32;
+    background: #f0fdfa;
+    color: #115e59;
   }
 }
 .watch-check {
@@ -1785,29 +1829,42 @@
 }
 .info-tip > button {
   list-style: none;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 50%;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-2);
-  background: white;
+  background: transparent;
+}
+.info-tip > button:hover,
+.info-tip > button[aria-expanded="true"] {
+  background: var(--soft);
+  color: var(--color-accent);
+}
+@media (pointer: coarse) {
+  .info-tip > button {
+    width: 44px;
+    height: 44px;
+  }
 }
 .info-tip__body {
-  position: absolute;
-  z-index: 40;
-  right: 0;
-  top: calc(100% + 8px);
-  width: min(290px, 70vw);
+  position: fixed;
+  z-index: 100;
+  left: 0;
+  top: 0;
+  width: min(290px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: white;
   box-shadow: 0 4px 16px #242b2814;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   color: var(--ink);
   text-align: left;
@@ -1945,7 +2002,7 @@
 }
 .flyer-item-search input {
   height: 44px;
-  padding-left: 12px;
+  padding-left: 40px;
   background: white;
 }
 .watch-grocery-search {
@@ -2040,8 +2097,18 @@
   }
 }
 
+.average-filter {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.average-filter .select {
+  width: 100%;
+}
 .browse-product-filter {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   max-width: 720px;
   margin: 12px 0 20px;
@@ -3035,7 +3102,7 @@
   gap: 8px;
 }
 .data-pagination .btn {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 10px;
 }
 
@@ -3136,6 +3203,9 @@ summary.disclosure-trigger::after,
   min-width: 0;
 }
 .disclosure-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
   color: var(--blue);
   font-size: 12px;
@@ -3209,6 +3279,142 @@ html {
   .site-nav__links > a {
     font-size: 12px;
     padding-inline: 5px;
+  }
+}
+
+/* Shared utilities stay secondary; phones use the same destinations in Menu. */
+.nav-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+.nav-menu > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.nav-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.nav-menu > summary::after {
+  content: none;
+}
+.nav-menu[open] > summary > .ui-icon,
+details[open] > summary > .disclosure-state > .ui-icon {
+  transform: rotate(180deg);
+}
+.nav-menu > summary:hover {
+  background: #f8fafc;
+}
+.nav-menu > summary[data-active="true"] {
+  background: #f0fdfa;
+  color: #115e59;
+}
+.nav-menu__items {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(260px, 90vw);
+  max-height: calc(100dvh - var(--site-nav-height, 128px) - 24px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 8px 24px #162d2020;
+}
+.nav-menu__items a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  text-decoration: none;
+}
+.nav-menu__items a:hover {
+  background: #f8fafc;
+}
+.nav-menu__items a[aria-current="page"] {
+  background: #f0fdfa;
+  color: #115e59;
+  font-weight: 600;
+}
+.nav-menu__mobile,
+.nav-menu__items .nav-menu__primary {
+  display: none;
+}
+.section-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.section-navigation a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.section-navigation a[aria-current="page"] {
+  background: #f0fdfa;
+  color: #115e59;
+}
+.flyer-area {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.flyer-area .link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.data-management #update {
+  padding: 20px;
+}
+.data-management #update > .btn {
+  margin-top: 16px;
+}
+@media (max-width: 899px) {
+  .site-nav__links > .nav-secondary {
+    display: none;
+  }
+  .nav-menu > summary[data-mobile-active="true"] {
+    background: #f0fdfa;
+    color: #115e59;
+  }
+  .nav-menu__desktop {
+    display: none;
+  }
+  .nav-menu__mobile,
+  .nav-menu__items .nav-menu__primary {
+    display: flex;
+  }
+  .site-nav__links {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 600px) {
+  .site-nav__links > a,
+  .nav-menu > summary {
+    font-size: 14px;
+    padding-inline: 8px;
   }
 }
 
@@ -3750,6 +3956,18 @@ html {
   .reference-summary h3 {
     @apply text-lg font-semibold;
   }
+  .reference-summary {
+    @apply rounded-lg border border-teal-200 border-l-4 border-l-teal-600 bg-teal-50 p-4 text-teal-950;
+  }
+  .reference-summary[data-source="custom"] {
+    @apply border-slate-300 bg-slate-50 text-slate-900;
+  }
+  .reference-summary .reference-summary__label {
+    @apply mb-1 text-xs font-semibold uppercase tracking-wide text-teal-800;
+  }
+  .reference-source-link {
+    @apply mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4;
+  }
   .reference-summary p {
     @apply mt-0.5 text-sm text-muted;
   }
@@ -3764,6 +3982,62 @@ html {
   }
   .reference-quote .reference-quote-basis {
     @apply text-xs font-normal text-muted;
+  }
+  .price-comparison {
+    @apply m-0 rounded-xl border border-line bg-white p-4;
+  }
+  .price-comparison figcaption {
+    @apply mb-4 text-xs text-muted;
+  }
+  .comparison-bars,
+  .reference-quote.comparison-bars {
+    @apply m-0 grid grid-cols-1 gap-5 border-0 bg-transparent p-0;
+  }
+  .comparison-bars > div {
+    @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-2;
+  }
+  .comparison-bars dt {
+    @apply text-sm font-medium text-ink;
+  }
+  .comparison-bars dd {
+    @apply m-0 text-base font-semibold tabular-nums;
+  }
+  .comparison-bars .comparison-bar__track {
+    @apply col-span-2 m-0 h-3 overflow-hidden rounded-full bg-slate-100;
+  }
+  .comparison-bar__track > span {
+    @apply block h-full rounded-full bg-slate-400;
+  }
+  .comparison-bar--flyer .comparison-bar__track > span {
+    @apply bg-teal-600;
+  }
+  [data-state="above"] .comparison-bar--flyer .comparison-bar__track > span {
+    @apply bg-amber-500;
+  }
+  [data-state="near"] .comparison-bar--flyer .comparison-bar__track > span {
+    @apply bg-sky-500;
+  }
+  [data-state="unknown"] .comparison-bar--flyer .comparison-bar__track > span {
+    @apply bg-slate-400;
+  }
+  .comparison-bars .reference-quote-basis {
+    @apply col-span-2 text-xs font-normal text-muted;
+  }
+  .price-comparison--compact {
+    @apply border-0 bg-transparent p-0;
+  }
+  .price-comparison--compact figcaption {
+    @apply my-1 text-xs;
+  }
+  .price-comparison--compact .comparison-bars {
+    @apply gap-2;
+  }
+  .price-comparison--compact .comparison-bars dt,
+  .price-comparison--compact .comparison-bars dd {
+    @apply text-xs;
+  }
+  .price-comparison--compact .comparison-bars .comparison-bar__track {
+    @apply h-1.5;
   }
   .reference-context .reference-difference {
     @apply flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3 sm:p-4;

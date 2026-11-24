@@ -1,5 +1,6 @@
 "use client";
 
+import Button from "./ui/Button";
 import {
   useCallback,
   useEffect,
@@ -421,8 +422,8 @@ export default function ItemExtractionHistory({
         className="actions analysis-actions"
         aria-label="Item analysis controls"
       >
-        <button
-          className="btn analysis-action--start"
+        <Button
+          className="analysis-action--start"
           disabled={busy || running || !status?.enabled || !!ineligibleReason}
           onClick={() => void act("restart")}
         >
@@ -431,24 +432,24 @@ export default function ItemExtractionHistory({
             : automatic
               ? "Analyze again"
               : "Analyze item"}
-        </button>
+        </Button>
         {resumable && (
-          <button
-            className="btn analysis-action--resume"
+          <Button
+            className="analysis-action--resume"
             disabled={busy || !status?.enabled || !!ineligibleReason}
             onClick={() => void act("resume")}
           >
             Resume analysis
-          </button>
+          </Button>
         )}
         {running && (
-          <button
-            className="btn analysis-action--cancel"
+          <Button
+            className="analysis-action--cancel"
             disabled={busy || !!job?.cancel_requested}
             onClick={() => void act("cancel")}
           >
             {job?.cancel_requested ? "Cancelling…" : "Cancel analysis"}
-          </button>
+          </Button>
         )}
       </div>
       {status?.mode === "token" && (
@@ -812,20 +813,16 @@ export default function ItemExtractionHistory({
               logs will stay. New activity can appear while analysis runs.
             </p>
             <div className="actions analysis-actions">
-              <button
-                className="btn analysis-action--cancel"
+              <Button
+                className="analysis-action--cancel"
                 disabled={busy}
                 onClick={() => void act("clear")}
               >
                 {busy ? "Clearing…" : "Clear listed activity"}
-              </button>
-              <button
-                className="btn"
-                disabled={busy}
-                onClick={() => setConfirmClear(false)}
-              >
+              </Button>
+              <Button disabled={busy} onClick={() => setConfirmClear(false)}>
                 Keep activity
-              </button>
+              </Button>
             </div>
           </div>
         )}

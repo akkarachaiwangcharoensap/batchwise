@@ -1,5 +1,7 @@
 "use client";
 
+import PageHeader from "./ui/PageHeader";
+import Button from "./ui/Button";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -132,11 +134,12 @@ export default function StatscanExplorer() {
   }
   return (
     <main className="trends-page">
-      <section className="hero">
-        <p className="eyebrow">Statistics Canada</p>
-        <h1>Price trends</h1>
-        <p>Look up monthly retail averages by product and region.</p>
-      </section>
+      <PageHeader
+        title="Price trends"
+        description="Look up monthly retail averages by product and region."
+        icon="trends"
+        eyebrow="Statistics Canada"
+      />
       <div className="trends-workspace">
         <section
           className="trends-catalog"
@@ -167,9 +170,9 @@ export default function StatscanExplorer() {
                 maxLength={100}
                 placeholder="E.g. apples or milk 2 L"
               />
-              <button type="submit" className="btn btn--primary">
+              <Button type="submit" variant="primary">
                 Search
-              </button>
+              </Button>
             </div>
             {q && (
               <Link
@@ -185,11 +188,11 @@ export default function StatscanExplorer() {
             <div className="notice" role="alert">
               <p>{catalogError}</p>
               <div className="actions">
-                <button type="button" className="btn" onClick={reload}>
+                <Button type="button" onClick={reload}>
                   Retry product search
-                </button>
-                <Link className="btn" href="/data">
-                  Manage data
+                </Button>
+                <Link className="btn" href="/data#sources">
+                  Flyers &amp; analysis
                 </Link>
               </div>
             </div>
@@ -233,7 +236,7 @@ export default function StatscanExplorer() {
               )}
               {catalog.source.observations === 0 && (
                 <p>
-                  <Link className="btn" href="/data">
+                  <Link className="btn" href="/data#sources">
                     Load monthly averages
                   </Link>
                 </p>
@@ -260,9 +263,9 @@ export default function StatscanExplorer() {
                         Previous
                       </Link>
                     ) : (
-                      <button className="btn" type="button" disabled>
+                      <Button icon="chevronLeft" type="button" disabled>
                         Previous
-                      </button>
+                      </Button>
                     )}
                     {catalog.offset + PAGE < catalog.total ? (
                       <Link
@@ -273,9 +276,9 @@ export default function StatscanExplorer() {
                         Next
                       </Link>
                     ) : (
-                      <button className="btn" type="button" disabled>
+                      <Button icon="chevronRight" type="button" disabled>
                         Next
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </nav>
@@ -332,9 +335,9 @@ export default function StatscanExplorer() {
           ) : seriesError ? (
             <div className="notice" role="alert">
               <p>{seriesError}</p>
-              <button className="btn" type="button" onClick={reload}>
+              <Button type="button" onClick={reload}>
                 Retry price history
-              </button>
+              </Button>
             </div>
           ) : series ? (
             <SeriesDetail
@@ -350,7 +353,7 @@ export default function StatscanExplorer() {
               {catalogError
                 ? "Price history is unavailable until the source loads."
                 : catalog && !geography
-                  ? "No geography has retained observations. Load monthly averages in Manage data."
+                  ? "No geography has retained observations. Load monthly averages in Flyers & analysis."
                   : "Loading price history…"}
             </p>
           )}
@@ -402,7 +405,7 @@ export default function StatscanExplorer() {
             </p>
             <p>
               Showing already imported data.{" "}
-              <Link href="/data">Manage data and updates</Link>.
+              <Link href="/data#sources">Flyers &amp; analysis</Link>.
             </p>
           </details>
         )}
@@ -493,15 +496,14 @@ function SeriesDetail({
           aria-label="Price display unit"
         >
           {(["series", "kg", "lb"] as const).map((value) => (
-            <button
+            <Button
               key={value}
-              className="btn"
               type="button"
               aria-pressed={unit === value}
               onClick={() => setUnit(value)}
             >
               {value === "series" ? "Published size" : `per ${value}`}
-            </button>
+            </Button>
           ))}
         </div>
       )}

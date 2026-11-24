@@ -1,4 +1,5 @@
 "use client";
+import Button from "./ui/Button";
 import { useRef, useState } from "react";
 import { storageSize } from "@/lib/format";
 import type { RemovalTarget } from "@/lib/types";
@@ -257,7 +258,7 @@ export default function DataRemoval({
               {files ? (
                 <p>
                   These files are permanently removed. There is no backup of
-                  this deletion. Live datasets and browser watchlists are kept.
+                  this deletion. Live datasets and personal watchlists are kept.
                 </p>
               ) : (
                 <>
@@ -270,7 +271,7 @@ export default function DataRemoval({
                           ? "flyer offers, store/location records and update history"
                           : "product links, comparison records, archives and build history"}
                       , including entries outside the recent list. Curated seed
-                      files and browser watchlists are kept.
+                      files and personal watchlists are kept.
                     </p>
                   ) : preview.historyOnly ? (
                     <p>
@@ -283,7 +284,7 @@ export default function DataRemoval({
                         ? "Observations supplied by newer imports stay. Dependent comparisons and their empty update entries are removed in the same action. A later source refresh may restore deleted observations."
                         : dataset === "flyers"
                           ? "Offers saved by newer updates stay. Dependent comparisons and their empty update entries are removed automatically. Your watchlist stays saved, but removed offers may lose their product page and verified availability."
-                          : "Flyer prices, monthly averages and your watchlist stay. Deleted comparisons can be rebuilt with Re-run matching."}
+                          : "Flyer prices, monthly averages and your watchlist stay. Deleted comparisons can be rebuilt with Rebuild comparisons."}
                     </p>
                   )}
                   {clearDataset === "statscan" && (
@@ -301,9 +302,10 @@ export default function DataRemoval({
                 </>
               )}
               {remaining > 0 ? (
-                <button
+                <Button
                   type="button"
-                  className="btn btn--danger cleanup-remove"
+                  variant="danger"
+                  className="cleanup-remove"
                   disabled={busy || running}
                   onClick={() => void request(true)}
                 >
@@ -314,25 +316,23 @@ export default function DataRemoval({
                       : multiple
                         ? "Delete selected groups"
                         : "Delete entire group"}
-                </button>
+                </Button>
               ) : (
                 <p>Nothing remains to delete.</p>
               )}
             </>
           )}
           {!preview && !working && (
-            <button
+            <Button
               type="button"
-              className="btn"
               disabled={busy || running || (needsToken && !token.trim())}
               onClick={() => void request(false)}
             >
               Review data to delete
-            </button>
+            </Button>
           )}
-          <button
+          <Button
             type="button"
-            className="btn"
             disabled={working}
             onClick={() => {
               setOpen(false);
@@ -341,7 +341,7 @@ export default function DataRemoval({
             }}
           >
             Cancel
-          </button>
+          </Button>
           {working && (
             <p role="status">
               {preview ? "Deleting update…" : "Checking data for this update…"}

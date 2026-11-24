@@ -1,5 +1,6 @@
 "use client";
 
+import Button from "./ui/Button";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CATEGORIES, categoryLabel } from "@/lib/categories";
@@ -195,19 +196,18 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
         <SaveFeedback error={error} saving={saving} message={message} />
         <div className="actions">
           {error ? (
-            <button className="btn" type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving}>
               Retry save
-            </button>
+            </Button>
           ) : null}
           {error ? (
-            <button
-              className="btn"
+            <Button
               type="button"
               disabled={saving}
               onClick={() => setRetry((v) => v + 1)}
             >
               Reload category
-            </button>
+            </Button>
           ) : null}
         </div>
       </form>

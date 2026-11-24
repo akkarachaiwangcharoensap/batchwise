@@ -1,5 +1,7 @@
 "use client";
 
+import Icon from "./ui/Icon";
+import Button from "./ui/Button";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FlyerItem } from "@/lib/types";
 import { itemName, money, thumbSrc } from "@/lib/format";
@@ -104,6 +106,7 @@ export default function FlyerItemSearch({
       <div className="flyer-item-search__field">
         <label className="nav__search">
           <span className="sr-only">{label}</span>
+          <Icon name="search" />
           <input
             ref={input}
             role="combobox"
@@ -250,13 +253,12 @@ export default function FlyerItemSearch({
           </div>
         )}
       </div>
-      <button
+      <Button
         type="submit"
-        className="btn"
         disabled={buttonLabel !== "Search" && !value.trim()}
       >
         {buttonLabel}
-      </button>
+      </Button>
     </form>
   );
 }

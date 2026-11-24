@@ -1,11 +1,6 @@
 "use client";
-import {
-  Fragment,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import Button from "./ui/Button";
+import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import SaveFeedback from "./SaveFeedback";
 import AppLogo from "./AppLogo";
 import {
@@ -31,7 +26,6 @@ export default function UserDataProvider({
     serverUserDataStatus,
   );
   const [attempted, setAttempted] = useState(false);
-  const wasPending = useRef(false);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     const confirm = () => setSaved(true);
@@ -40,8 +34,6 @@ export default function UserDataProvider({
   }, []);
   useEffect(() => {
     if (status.pending) setSaved(false);
-    else if (wasPending.current && !status.error) setSaved(true);
-    wasPending.current = status.pending;
   }, [status.pending, status.error]);
   useEffect(() => {
     if (!saved) return;
@@ -72,8 +64,7 @@ export default function UserDataProvider({
               ? "Changes remain in this tab and have not been saved to the database."
               : "Your saved data has not been overwritten."}
           </p>
-          <button
-            className="btn"
+          <Button
             onClick={() =>
               void (status.ready
                 ? flushUserData().then(() => {
@@ -84,29 +75,29 @@ export default function UserDataProvider({
             disabled={status.conflict}
           >
             Retry
-          </button>{" "}
+          </Button>{" "}
           {status.pending && (
-            <button className="btn" onClick={() => void loadSavedUserData()}>
+            <Button onClick={() => void loadSavedUserData()}>
               Discard unsaved edits and load saved data
-            </button>
+            </Button>
           )}{" "}
-          <button className="btn" onClick={downloadUserData}>
+          <Button onClick={downloadUserData}>
             {status.ready
               ? "Export this tab’s data"
               : "Export legacy browser data"}
-          </button>
+          </Button>
           {!status.ready && (
-            <button className="btn" onClick={() => void skipLegacyImport()}>
+            <Button onClick={() => void skipLegacyImport()}>
               Use database data without importing old browser data
-            </button>
+            </Button>
           )}
         </aside>
-      ) : status.pending || saved ? (
+      ) : status.feedbackPending || saved ? (
         <div
-          className={`user-save-status${status.pending ? " user-data-status" : ""}`}
+          className={`user-save-status${status.feedbackPending ? " user-data-status" : ""}`}
         >
           <SaveFeedback
-            saving={status.pending}
+            saving={status.feedbackPending}
             message={saved ? "Saved." : ""}
           />
         </div>

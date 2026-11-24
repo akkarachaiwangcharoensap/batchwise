@@ -1,6 +1,6 @@
 import { personalRecord } from "./personal-data";
 import { openItemEditor } from "./item-editor";
-import { test, expect } from "./fixtures";
+import { test, expect, navigateViaHeader } from "./fixtures";
 import fs from "node:fs";
 import type { Job } from "../../lib/types";
 async function waitQuantity(
@@ -82,7 +82,7 @@ for (const width of [390, 1280]) {
     try {
       await page.goto("/");
       await expect(page.locator(".tile")).toHaveCount(48);
-      await page.getByRole("link", { name: "Settings", exact: true }).click();
+      await navigateViaHeader(page, "Flyers & analysis");
       const header = page.locator(".flyer-refresh");
       const initial = loads;
       await header
@@ -179,7 +179,7 @@ test("stored preview agrees with the price and one-unit package pricing survives
   const original = await panel
     .locator(".reference-quote > div:first-child dd:first-of-type")
     .innerText();
-  await expect(panel.locator(".flyer-pricing-preview strong")).toHaveText(
+  await expect(panel.locator(".flyer-pricing-preview strong")).toContainText(
     original,
   );
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
@@ -200,7 +200,7 @@ test("stored preview agrees with the price and one-unit package pricing survives
   await expect(panel.getByLabel("Package unit", { exact: true })).toHaveValue(
     "kg",
   );
-  await expect(panel.locator(".flyer-pricing-preview strong")).toHaveText(
+  await expect(panel.locator(".flyer-pricing-preview strong")).toContainText(
     await panel
       .locator(".reference-quote > div:first-child dd:first-of-type")
       .innerText(),
@@ -310,11 +310,10 @@ for (const width of [390, 1280]) {
 }
 test("background matching action reports its result", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await page.getByRole("link", { name: "Manage data", exact: true }).click();
+  await navigateViaHeader(page, "Flyers & analysis");
   await page.getByText("Update reference data", { exact: true }).click();
   await page
-    .getByRole("button", { name: "Re-run matching", exact: true })
+    .getByRole("button", { name: "Rebuild comparisons", exact: true })
     .click();
   await expect(page.getByText(/matcher: done/)).toBeVisible({ timeout: 20000 });
 });
@@ -334,8 +333,7 @@ test("external source changes hide cached benchmarks until matching catches up",
   await page.clock.setSystemTime(new Date(Date.now() + 61_000));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".benchmark-badge")).toHaveCount(0);
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await page.getByRole("link", { name: "Manage data", exact: true }).click();
+  await navigateViaHeader(page, "Flyers & analysis");
   await page.getByText("Update reference data", { exact: true }).click();
   const started = page.waitForResponse(
     (response) =>
@@ -343,7 +341,7 @@ test("external source changes hide cached benchmarks until matching catches up",
       response.request().method() === "POST",
   );
   await page
-    .getByRole("button", { name: "Re-run matching", exact: true })
+    .getByRole("button", { name: "Rebuild comparisons", exact: true })
     .click();
   const job = await (await started).json();
   // Wait for this job, not the previous run's success message.
@@ -386,7 +384,12 @@ test("searchable reference, province, trend and quantity preferences", async ({
   const panel = page.locator(".reference-context");
   await openItemEditor(page);
   await expect(panel).toContainText("$2.00 per kg");
-  await expect(panel).toContainText("$4.00 per kg");
+  await expect(panel.locator(".comparison-bar--reference")).toContainText(
+    "$4.00",
+  );
+  await expect(panel.locator(".price-comparison figcaption")).toContainText(
+    "kg",
+  );
   await panel.getByText("View monthly price history", { exact: true }).click();
   await expect(
     panel.getByRole("img", { name: /monthly average trend/ }),
@@ -395,7 +398,9 @@ test("searchable reference, province, trend and quantity preferences", async ({
   await panel
     .getByLabel("Reference province", { exact: true })
     .selectOption("CA");
-  await expect(panel).toContainText("$4.50 per kg");
+  await expect(panel.locator(".comparison-bar--reference")).toContainText(
+    "$4.50",
+  );
   await expect(page).toHaveURL(/province=CA/);
   await openItemEditor(page, "Comparison");
   await panel
@@ -504,12 +509,12 @@ for (const width of [390, 1280]) {
     );
     await panel.getByRole("button", { name: "per lb", exact: true }).click();
     await expect(panel.locator(".reference-quote > div").first()).toContainText(
-      "$0.91 per lb",
+      "$0.91",
     );
     await expect(panel.locator(".trend-readout")).toContainText("per lb");
     await panel.getByRole("button", { name: "per kg", exact: true }).click();
     await expect(panel.locator(".reference-quote > div").first()).toContainText(
-      "$2.00 per kg",
+      "$2.00",
     );
     const svg = panel.locator(".interactive-trend svg");
     await svg.scrollIntoViewIfNeeded();
@@ -576,7 +581,7 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   await search.fill("apple");
   await search.press("Enter");
   await expect(panel.locator(".reference-quote > div").first()).toContainText(
-    "$10.98 per kg",
+    "$10.98",
   );
   await openItemEditor(page);
   await expect(
@@ -589,13 +594,13 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   await panel.getByLabel("Package unit", { exact: true }).selectOption("lb");
   const flyer = panel.locator(".reference-quote > div").first();
   // Reproduce the reported result: entering the price as a weight cancels the price.
-  await expect(flyer).toContainText("$2.20 per kg");
+  await expect(flyer).toContainText("$2.20");
   await expect(flyer).toContainText("$4.98 for 4.98 lb");
   await waitQuantity(page, "4.98");
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await openItemEditor(page);
-  await expect(flyer).toContainText("$2.20 per kg");
+  await expect(flyer).toContainText("$2.20");
   await openItemEditor(page);
   await panel
     .getByRole("radio", { name: /Per lb, kg, or another unit/ })
@@ -603,7 +608,7 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   await expect(
     panel.getByLabel("Package weight or count", { exact: true }),
   ).toHaveCount(0);
-  await expect(flyer).toContainText("$10.98 per kg");
+  await expect(flyer).toContainText("$10.98");
   await expect(flyer).toContainText("$4.98 for 1 lb");
   await panel.locator(".quantity-adjustment").screenshot({
     path: "test-results/flyer-price-details-mobile.png",
@@ -611,15 +616,15 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await openItemEditor(page);
-  await expect(flyer).toContainText("$10.98 per kg");
+  await expect(flyer).toContainText("$10.98");
   await panel.getByText("View monthly price history", { exact: true }).click();
   await panel.getByRole("button", { name: "per lb", exact: true }).click();
   await expect(panel.locator(".reference-quote > div").first()).toContainText(
-    "$4.98 per lb",
+    "$4.98",
   );
   await panel.getByRole("button", { name: "per kg", exact: true }).click();
   await expect(panel.locator(".reference-quote > div").first()).toContainText(
-    "$10.98 per kg",
+    "$10.98",
   );
 });
 
@@ -660,7 +665,7 @@ test("default per-pound pricing calculates and repairs empty saved quantities", 
   await search.fill("apple");
   await search.press("Enter");
   const flyer = panel.locator(".reference-quote > div:first-child");
-  await expect(flyer).toContainText("$10.98 per kg");
+  await expect(flyer).toContainText("$10.98");
   await expect(panel).toContainText("Assuming $4.98 per lb");
   await openItemEditor(page);
   await expect(
@@ -699,7 +704,7 @@ test("default per-pound pricing calculates and repairs empty saved quantities", 
   ).toBe(true);
   await page.reload();
   await openItemEditor(page);
-  await expect(flyer).toContainText("$10.98 per kg");
+  await expect(flyer).toContainText("$10.98");
   await expect
     .poll(
       async () =>
@@ -708,10 +713,10 @@ test("default per-pound pricing calculates and repairs empty saved quantities", 
     .toBe("1");
   await panel.getByText("View monthly price history", { exact: true }).click();
   await panel.getByRole("button", { name: "per lb", exact: true }).click();
-  await expect(flyer).toContainText("$4.98 per lb");
+  await expect(flyer).toContainText("$4.98");
   await page.reload();
   await openItemEditor(page);
-  await expect(flyer).toContainText("$10.98 per kg");
+  await expect(flyer).toContainText("$10.98");
   await page
     .getByRole("button", { name: "Add Apples to watchlist", exact: true })
     .click();

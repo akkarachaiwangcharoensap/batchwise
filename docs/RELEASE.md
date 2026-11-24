@@ -55,17 +55,17 @@ results apply to the local working-tree candidate and isolated fixture data.
 
 ## Per-update deletion acceptance
 
-Settings links to Manage data, which includes Delete controls on recent flyer, monthly-average and comparison updates. Verify
+Flyers & analysis (`/data`) includes Delete controls on recent flyer, monthly-average and comparison updates. Verify
 preview counts and cancellation on staging fixtures before release. Flyer
 removal must preserve item versions saved by newer updates. Comparison removal
 must preserve flyer/StatCan sources, hide the removed build, and prevent older
-builds being promoted as current. Re-run matching must recreate comparisons.
+builds being promoted as current. Rebuild comparisons must recreate comparisons.
 
 Migration 004 is additive and runs only through matcher-owned writes. Verify
 worker permissions and free space for full pre-removal backups under
-`PIPELINE_STATE_DIR/cleanup-backups`. Backups remain until explicitly removed through Manage data or by an operator.
+`PIPELINE_STATE_DIR/cleanup-backups`. Backups remain until explicitly removed through Flyers & analysis or by an operator.
 Restore only as an explicit data rollback with source writers and the web app
-stopped. Removed flyer product URLs can become unavailable; browser watchlists
+stopped. Removed flyer product URLs can become unavailable; personal watchlists
 remain saved. No live removal was performed during implementation.
 
 
@@ -79,7 +79,7 @@ retry after release. Recovery backups remain separate from the live size chart.
 
 ## Complete data-management acceptance
 
-On staging fixtures, open **Settings → Manage data**. Verify single, selected and
+On staging fixtures, open **Flyers & analysis → Stored data**. Verify single, selected and
 clear-all previews for Flyers, Monthly averages and Price comparisons. Cancel a
 preview and confirm nothing changes. Confirm each deletion refreshes row counts,
 coverage, history and measured storage. Empty schemas retain a small baseline.
@@ -89,7 +89,7 @@ comparisons. A subsequent source refresh can restore removed observations.
 Verify Recovery backups and Source downloads list their own file sizes and dates.
 Test individual, selected and full file removal, stale previews and cancellation.
 These are permanent deletions without another backup. Unrelated files and symlinks
-must remain excluded. Confirm empty-source Browse remains usable, browser watchlists
+must remain excluded. Confirm empty-source Browse remains usable, personal watchlists
 survive, and curated seed files are preserved. Tests use isolated temporary data;
 no production data was deleted, compacted or downloaded during implementation.
 

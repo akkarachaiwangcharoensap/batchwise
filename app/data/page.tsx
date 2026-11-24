@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import DataManagement from "@/components/DataManagement";
-export const metadata: Metadata = { title: "Manage data" };
+export const metadata: Metadata = { title: "Flyers & analysis" };
 export default async function DataPage({
   searchParams,
 }: {

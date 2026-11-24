@@ -1,4 +1,5 @@
 "use client";
+import Button from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 
 import { forwardRef, useState } from "react";
@@ -6,6 +7,7 @@ import { STORAGE_OPTIONS, COMPARISON_LABELS } from "@/lib/categories";
 import type { ItemsResponse } from "@/lib/types";
 
 export interface FilterState {
+  average?: "any" | "below" | "above";
   notExpired: boolean;
   benchmarkOnly: boolean;
   comparisons: string[];
@@ -202,6 +204,32 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
         </section>
       ) : null}
 
+      <section className="group">
+        <label className="average-filter">
+          Price vs average
+          <select
+            className="select"
+            aria-label="Price vs average"
+            value={state.average ?? "any"}
+            onChange={(event) =>
+              onSet({
+                average:
+                  event.target.value === "any" ? null : event.target.value,
+                comparison: null,
+                benchmark_confidence: null,
+              })
+            }
+          >
+            <option value="any">Any</option>
+            <option value="below">Below average</option>
+            <option value="above">Above average</option>
+          </select>
+        </label>
+        <p className="fineprint">
+          Uses the active StatCan or custom reference. Offers without a
+          comparable price appear under Any.
+        </p>
+      </section>
       <details
         className="group quiet-details"
         open={
@@ -306,13 +334,14 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
       </p>
 
       <div className="side__foot">
-        <button
+        <Button
           type="button"
-          className="btn btn--primary btn--block"
+          variant="primary"
+          className="btn--block"
           onClick={onClose}
         >
           {resultLabel}
-        </button>
+        </Button>
       </div>
     </aside>
   );

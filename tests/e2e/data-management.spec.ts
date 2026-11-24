@@ -71,10 +71,15 @@ for (const width of [390, 1280]) {
       });
     });
     await page.goto("/settings?from=%2F%3Fsort%3Dprice");
-    await page.getByRole("link", { name: "Manage data", exact: true }).click();
+    await page
+      .getByRole("link", {
+        name: "Update flyers for this location",
+        exact: true,
+      })
+      .click();
     await expect(page).toHaveURL(/\/data\?from=/);
     await expect(
-      page.getByRole("heading", { name: "Manage data", exact: true }),
+      page.getByRole("heading", { name: "Flyers & analysis", exact: true }),
     ).toBeVisible();
     const monthly = page.getByRole("region", {
       name: "Monthly-average import groups",

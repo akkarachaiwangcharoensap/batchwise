@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import DisclosureTitle from "@/components/DisclosureTitle";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -209,20 +210,7 @@ export default async function ItemPage({ params, searchParams }: Params) {
                   <div className="item-primary-actions">
                     <PlannerActions item={item} showLabel />
                     <ItemEditLink tab="price">
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.75"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="m14 6 4 4M4 20l4-.8L20 7l-4-4L4.8 15.9 4 20Z"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
+                      <Icon name="edit" />
                       Edit item
                     </ItemEditLink>
                     {item.price_basis === "manual" && (

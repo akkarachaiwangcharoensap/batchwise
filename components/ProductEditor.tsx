@@ -1,5 +1,6 @@
 "use client";
 
+import Button from "./ui/Button";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { FlyerItem } from "@/lib/types";
@@ -287,8 +288,8 @@ export default function ProductEditor({
           </label>
         )}
         <div className="actions">
-          <button
-            className="btn btn--primary"
+          <Button
+            variant="primary"
             type="submit"
             disabled={
               (!changedText.length && !quantityChanged) ||
@@ -296,7 +297,7 @@ export default function ProductEditor({
             }
           >
             Save product details
-          </button>
+          </Button>
           {!!correction?.manual_fields.length && (
             <button
               className="link-btn"
