@@ -1,5 +1,7 @@
 # Agent Instructions: Statistics Canada Benchmark Pipeline + Flyer Price Comparison
 
+> Original implementation brief. Retained as supplied; proposals here are not current behavior. In particular, StatCan averages include promotions and saved data now uses a server database. See [current guides](README.md) and [verified decisions](PLAN.md).
+
 **Audience:** an LLM coding agent working inside the existing project (Python ingest + `flyer-web` Next.js app).
 **Goal:** add a Statistics Canada (StatCan) grocery price dataset as a benchmark, and compare every flyer item against the StatCan average price, with a clean architecture, a refetch mechanism, and improved UI/UX.
 **Format of this document:** instructions and decisions only. Do not treat anything here as code to paste; write the implementation yourself after investigating the repository.

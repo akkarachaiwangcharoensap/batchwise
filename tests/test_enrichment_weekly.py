@@ -609,7 +609,16 @@ def test_only_supported_categories_reach_offer_capture(source, tmp_path, monkeyp
     with sqlite3.connect(source) as db:
         for item_id, category in zip(
             [11, 12, 13, 21, 22, 23, 31, 32],
-            ["personal_care", "snacks_sweets", "bakery", "prepared_meals", "pantry", "uncategorized", "household", None],
+            [
+                "personal_care",
+                "snacks_sweets",
+                "bakery",
+                "prepared_meals",
+                "pantry",
+                "uncategorized",
+                "household",
+                None,
+            ],
         ):
             db.execute("UPDATE items SET category=?,item_url='unsupported' WHERE id=?", (category, item_id))
     before = hashlib.sha256(source.read_bytes()).hexdigest()

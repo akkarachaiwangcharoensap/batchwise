@@ -12,7 +12,7 @@ Example:
 {"kind":"force_no_match","source_item_id":"123456","reason":"Offer combines several unrelated products"}
 ```
 
-Run `python -m grocery_pipeline match` after editing seeds. Inspect `python -m grocery_pipeline status`, the item page explanation, and `matches` / `comparisons` in a read-only SQLite client. There is no write-back wrong-match button yet; corrections are reviewed edits to the tracked seed.
+Run `python -m grocery_pipeline match` after editing seeds. Inspect `python -m grocery_pipeline status`, the item page explanation, and `matches` / `comparisons` in a read-only SQLite client. Use the item editor for runtime listing selections. Permanent curated matcher corrections are reviewed edits to this seed.
 
 Price bases are dollars per 100 g, per 100 mL, or each. Shared legacy conversion factors are preserved (lb=453.592 g, oz=28.3495 g, explicit fl oz=29.5735 mL); 1 kg and 1 L prices divide by ten, a dozen divides by twelve, and an explicit package divides by its canonical quantity. Bare ounce means mass, never an inferred fluid ounce. No density or mass-to-count conversion is assumed. StatCan's UOM is Dollars; quantities are extracted from the product label, not UOM.
 
@@ -25,4 +25,30 @@ An explicit postal filter selects province; otherwise a single province shared b
 The 60 hand-labelled cases in `tests/fixtures/golden.json` include positives and must-not-match examples. Add real near misses with independently reviewed expected IDs, preserving failures as regression cases. Run `python -m pytest -s tests/test_pipeline.py::test_golden_precision`; its precision is correct predictions divided by positive predictions, and coverage is predictions divided by all cases. Neither is a population accuracy estimate. A second test suite protects unsafe quantities and override safety. Report production coverage separately, and never lower thresholds merely to increase it.
 
 
-Personal confirmations and overrides are separate from the shared seed table. Item lookup lists all StatCan products and lets the user flag a mapping exact or approximate, confirm/reject it, or enter a compatible offer quantity. Saved choices are scoped to browser storage, item evidence and the current geography/source generation. Their prices are suppressed while cached dataset freshness is unverified. They do not alter shared filtering/sorting or automatically become high-confidence curated matches. Native series quantities are used only for presentation and comparison labels; canonical internal price fields remain backward compatible.
+## Listing selections and custom references
+
+Runtime selections are separate from curated matcher overrides. The item editor
+lets a user choose/remove a StatCan or custom reference, label an approximate
+relationship and enter compatible quantity evidence. Shared listing selections
+and comparison settings are stored in `USER_DB`, keyed to source evidence and
+geography/generation. They affect Browse, comparison filters, sorting and item
+views. They do not rewrite source databases or become curated high-confidence
+matches automatically. Earlier profile-specific choices remain supported until
+a shared selection supersedes them.
+
+A custom reference library is private to its browser profile. Selecting one on
+a listing shares only that selected snapshot. After eligible analysis, automatic
+custom suggestions use the current profile's compatible library entries and
+remain approximate estimates. Ambiguous/tied identities stay unmatched.
+
+Valid reference previews can calculate an assumed unit basis where a product
+identity is known but numeric source quantity is absent. They retain an explicit
+assumption label and do not invent source quantity evidence. Unsafe or conditional
+offers are excluded from automatic previews. The Price vs average filter resolves
+the active selection/preview before pagination, including profile-specific custom
+defaults. Below/above use the actual percentage sign independently of the near band.
+
+Cached comparisons remain withheld until source freshness is verified. Internal
+canonical price fields remain backward compatible; display uses the published
+series quantity or compatible per-kg/per-lb units. See the
+[user guide](USER_GUIDE.md#price-comparisons) and [API reference](API.md).

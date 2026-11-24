@@ -219,11 +219,13 @@ def changes_for(entry: dict, row: dict, fields: dict, actor: str, reasons=None) 
             )
         elif actor == "manual" and was_manual != (field in target):
             automatic = "AI analysis" if field in entry["ai"] else "Original flyer"
-            changes.append({
-                "field": f"{field}_source",
-                "before": "Manual override" if was_manual else automatic,
-                "after": "Manual override" if field in target else automatic,
-            })
+            changes.append(
+                {
+                    "field": f"{field}_source",
+                    "before": "Manual override" if was_manual else automatic,
+                    "after": "Manual override" if field in target else automatic,
+                }
+            )
     return changes
 
 
@@ -320,12 +322,24 @@ def edit(config: Config, request: dict) -> dict:
         return {"saved": True, "changed": entry != initial}
 
 
-def apply_analysis(config: Config, item: dict, result: dict, candidates: dict, reasons: dict, resolve_reference=None, replacement=None) -> dict:
+def apply_analysis(
+    config: Config,
+    item: dict,
+    result: dict,
+    candidates: dict,
+    reasons: dict,
+    resolve_reference=None,
+    replacement=None,
+) -> dict:
     """Publish corroborated fields and the compatible automatic reference together."""
     if not candidates and resolve_reference is None:
         return {"changes": [], "review": [], "confirmed": []}
     price_file, category_file = correction_seed("price"), correction_seed("category")
-    with lock(price_file.with_suffix(price_file.suffix + ".lock")), lock(category_file.with_suffix(category_file.suffix + ".lock")), edit_storage(config, item["item_id"]) as (row, entry):
+    with (
+        lock(price_file.with_suffix(price_file.suffix + ".lock")),
+        lock(category_file.with_suffix(category_file.suffix + ".lock")),
+        edit_storage(config, item["item_id"]) as (row, entry),
+    ):
         from grocery_pipeline.enrichment.history import identity
 
         if (
@@ -335,15 +349,24 @@ def apply_analysis(config: Config, item: dict, result: dict, candidates: dict, r
         ):
             raise CategoryConflict("The source offer changed during analysis. Analyze the refreshed offer.")
         initial = deepcopy(entry)
-        manual_seeds = {"price": seed_entry("price", row["price_key"]), "category": seed_entry("category", row["key"])}
+        manual_seeds = {
+            "price": seed_entry("price", row["price_key"]),
+            "category": seed_entry("category", row["key"]),
+        }
         if replacement is not None and (
             replacement["revision"] != entry["revision"]
             or any(replacement[field] != manual_seeds[field] for field in manual_seeds)
         ):
-            return {"changes": [], "confirmed": [], "review": ["The listing was edited after analysis started. Saved edits were kept."]}
+            return {
+                "changes": [],
+                "confirmed": [],
+                "review": ["The listing was edited after analysis started. Saved edits were kept."],
+            }
+
         def active_seed(field):
             seed = manual_seeds[field]
             return seed if seed and entry.get("replaced", {}).get(field) != seed else None
+
         manual_price = (active_seed("price") or {}).get("price")
         review = []
         confirmed = []
@@ -366,7 +389,9 @@ def apply_analysis(config: Config, item: dict, result: dict, candidates: dict, r
                 continue
             if field == "quantity" and "quantity" not in entry["ai"] and row["calc_unit_price"] is not None:
                 if (
-                    stored_size and row["price"] and row["calc_unit"] == value["unit"]
+                    stored_size
+                    and row["price"]
+                    and row["calc_unit"] == value["unit"]
                     and stored_size["mode"] == value["mode"]
                     and stored_size["divisor"] == value["divisor"]
                     and abs(row["calc_unit_price"] - row["price"] / value["divisor"]) <= 0.0001
@@ -377,18 +402,31 @@ def apply_analysis(config: Config, item: dict, result: dict, candidates: dict, r
             allowed[field] = value
         changes_for(entry, row, allowed, "ai", reasons)
         changes = [
-            {"field": field, "before": history_value(before), "after": history_value(effective(entry, row, field)), "reason": reasons[field]}
-            for field, before in before_values.items() if before != effective(entry, row, field)
+            {
+                "field": field,
+                "before": history_value(before),
+                "after": history_value(effective(entry, row, field)),
+                "reason": reasons[field],
+            }
+            for field, before in before_values.items()
+            if before != effective(entry, row, field)
         ]
         if initial != entry:
             entry["revision"] = uuid4().hex
-        if "name" not in candidates and "name" not in entry["manual"] and effective(entry, row, "name") == result.get("fields", {}).get("product"):
+        if (
+            "name" not in candidates
+            and "name" not in entry["manual"]
+            and effective(entry, row, "name") == result.get("fields", {}).get("product")
+        ):
             confirmed.append("name")
 
         reference_state = None
         from grocery_pipeline.matcher.score import NON_FOOD
 
-        if candidates.get("category") in NON_FOOD and effective(entry, row, "category") == candidates["category"]:
+        if (
+            candidates.get("category") in NON_FOOD
+            and effective(entry, row, "category") == candidates["category"]
+        ):
             previous_reference = entry.pop("reference", None)
             if previous_reference:
                 changes.append({"field": "reference", "before": previous_reference["series"], "after": None})
@@ -405,13 +443,17 @@ def apply_analysis(config: Config, item: dict, result: dict, candidates: dict, r
                 effective_row.update(
                     calc_unit=size["unit"],
                     calc_unit_price=effective_row["price"] / size["divisor"],
-                    calc_basis=f"priced per {size['text']}" if size["mode"] == "rate" else f"package size '{size['text']}'",
+                    calc_basis=f"priced per {size['text']}"
+                    if size["mode"] == "rate"
+                    else f"package size '{size['text']}'",
                 )
             selection, original = resolve_reference(effective_row, row)
             if selection:
                 before = entry.get("reference") or original or {}
                 if before.get("product_id") != selection["product_id"]:
-                    changes.append({"field": "reference", "before": before.get("series"), "after": selection["series"]})
+                    changes.append(
+                        {"field": "reference", "before": before.get("series"), "after": selection["series"]}
+                    )
                     reference_state = "updated"
                 else:
                     reference_state = "confirmed"
@@ -420,7 +462,12 @@ def apply_analysis(config: Config, item: dict, result: dict, candidates: dict, r
                 reference_state = "review"
         if changes:
             add_history(entry, "ai", changes, analysis_at=result["extracted_at"])
-        return {"changes": changes, "review": review, "confirmed": confirmed, "reference_status": reference_state}
+        return {
+            "changes": changes,
+            "review": review,
+            "confirmed": confirmed,
+            "reference_status": reference_state,
+        }
 
 
 def main() -> int:

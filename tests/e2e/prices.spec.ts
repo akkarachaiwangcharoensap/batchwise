@@ -46,7 +46,9 @@ test("shared price corrections persist and update browsing, units, benchmarks an
   await reference
     .getByLabel("Package unit", { exact: true })
     .selectOption("kg");
-  await expect(page.getByText("Saved.", { exact: true }).last()).toBeVisible();
+  await expect(
+    page.locator('.save-status[data-state="saved"]').last(),
+  ).toBeVisible();
   await openItemEditor(page);
   const form = page.locator(".price-editor__form");
   await expect(
@@ -55,7 +57,9 @@ test("shared price corrections persist and update browsing, units, benchmarks an
   await form.getByLabel("Flyer price ($)", { exact: true }).fill("1.50");
   const reader = await browser.newContext();
   try {
-    await expect(page.getByText("Saved.", { exact: true })).toHaveCount(1);
+    await expect(page.locator('.save-status[data-state="saved"]')).toHaveCount(
+      1,
+    );
     await expect(page.locator(".detail__price")).toContainText("$1.50");
     await expect(page.locator(".detail__price .price__manual")).toContainText(
       "Manual price",

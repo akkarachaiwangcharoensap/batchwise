@@ -11,7 +11,7 @@ The upstream font is
 The upstream SHA-256 is
 `6c75710364a1ca5604267716f6d28997b26319fdb078cf11e0b42ab66ff2ea61`.
 The semantic names and upstream codepoints live in
-`components/ui/icon-glyphs.json`. To change the set, consult the matching upstream
+[`components/ui/icon-glyphs.json`](../../components/ui/icon-glyphs.json). To change the set, consult the matching upstream
 `font/bootstrap-icons.json`, update the manifest, then regenerate:
 
 ```sh

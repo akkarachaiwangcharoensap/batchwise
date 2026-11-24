@@ -63,8 +63,12 @@ for (const [label, unit] of [
         exact: true,
       }),
     ).toContainText(`Alternative ${label}`);
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-    await expect(page.getByText("Saved.", { exact: true })).toHaveCount(1);
+    await expect(
+      page.locator('.save-status[data-state="saved"]'),
+    ).toBeVisible();
+    await expect(page.locator('.save-status[data-state="saved"]')).toHaveCount(
+      1,
+    );
     await expect(
       page.locator(".reference-quote > div:first-child dd:first-of-type"),
     ).toHaveText("$2.00");
@@ -102,7 +106,9 @@ for (const [label, unit] of [
         exact: true,
       }),
     ).toContainText("Apples");
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(
+      page.locator('.save-status[data-state="saved"]'),
+    ).toBeVisible();
     await expect(page.locator(".user-data-status")).toHaveCount(0);
     expect(writes - before).toBe(2);
     expect(errors).toEqual([]);

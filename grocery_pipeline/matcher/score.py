@@ -221,7 +221,13 @@ def choose(item: dict, products: list[dict], seed: dict) -> dict:
             "explanation": override["reason"],
         }
     if product_identity(item.get("name"), item.get("brand")):
-        return {**result, "product_id": None, "score": 0.0, "confidence": "none",
-                "method": "identity_exclusion", "tokens": [],
-                "explanation": "This product is an electronic device or accessory, not a grocery product."}
+        return {
+            **result,
+            "product_id": None,
+            "score": 0.0,
+            "confidence": "none",
+            "method": "identity_exclusion",
+            "tokens": [],
+            "explanation": "This product is an electronic device or accessory, not a grocery product.",
+        }
     return result

@@ -242,7 +242,7 @@ test("reopening the item editor loads the latest saved properties", async ({
       "Updated again\nSecond line",
     );
     await expect(
-      editor.getByText("Product details saved.", { exact: true }),
+      page.locator('.save-status[data-state="saved"]'),
     ).toBeVisible();
     await page.reload();
     await openItemEditor(page);
@@ -253,7 +253,7 @@ test("reopening the item editor loads the latest saved properties", async ({
     await description.fill("");
     expect((await saveDetails()).description).toBe("");
     await expect(
-      editor.getByText("Product details saved.", { exact: true }),
+      page.locator('.save-status[data-state="saved"]'),
     ).toBeVisible();
     await page.reload();
     await openItemEditor(page);
@@ -343,7 +343,7 @@ test("manual comparison edits are recorded in the item's change history", async 
   await editor.getByRole("radio", { name: /For the whole package/ }).check();
   await editor.getByLabel("Package unit", { exact: true }).selectOption("kg");
   await editor.getByLabel("Package weight or count", { exact: true }).fill("4");
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
 
   const history = page.getByRole("tab", {
     name: "Change history",

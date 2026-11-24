@@ -36,7 +36,9 @@ test("shared category changes persist, filter correctly and reach an independent
     await form.screenshot({
       path: "test-results/category-editor-form-mobile.png",
     });
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(
+      page.locator('.save-status[data-state="saved"]'),
+    ).toBeVisible();
     await expect(
       page.locator(".detail__info .tags:not(.extraction-badges)"),
     ).toContainText("Bakery (manual)");

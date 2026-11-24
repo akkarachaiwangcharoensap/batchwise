@@ -1,6 +1,7 @@
 node_modules
 .next
-.env.local
+.env*
+!.env*.example
 next-env.d.ts
 *.db
 *.db-wal
@@ -14,13 +15,13 @@ __pycache__/
 .ruff_cache/
 data/raw/
 data/state/
-ingest.log
+*.log
+flyer-personal-data*.json
+.DS_Store
+Thumbs.db
 *.tsbuildinfo
 playwright-report/
 test-results/
 
-.next-e2e/
-.next-build/
-data/curated/item-categories.json.lock
-
-data/curated/item-prices.json.lock
+.next*/
+data/curated/*.lock

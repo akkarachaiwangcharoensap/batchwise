@@ -1,7 +1,6 @@
 "use client";
 import Button from "./ui/Button";
 import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
-import SaveFeedback from "./SaveFeedback";
 import AppLogo from "./AppLogo";
 import {
   downloadUserData,
@@ -26,20 +25,6 @@ export default function UserDataProvider({
     serverUserDataStatus,
   );
   const [attempted, setAttempted] = useState(false);
-  const [saved, setSaved] = useState(false);
-  useEffect(() => {
-    const confirm = () => setSaved(true);
-    window.addEventListener("flyer:saved", confirm);
-    return () => window.removeEventListener("flyer:saved", confirm);
-  }, []);
-  useEffect(() => {
-    if (status.pending) setSaved(false);
-  }, [status.pending, status.error]);
-  useEffect(() => {
-    if (!saved) return;
-    const timer = setTimeout(() => setSaved(false), 3500);
-    return () => clearTimeout(timer);
-  }, [saved]);
   useEffect(() => {
     void initializeUserData().then(() => setAttempted(true));
     return watchUserData();
@@ -92,15 +77,6 @@ export default function UserDataProvider({
             </Button>
           )}
         </aside>
-      ) : status.feedbackPending || saved ? (
-        <div
-          className={`user-save-status${status.feedbackPending ? " user-data-status" : ""}`}
-        >
-          <SaveFeedback
-            saving={status.feedbackPending}
-            message={saved ? "Saved." : ""}
-          />
-        </div>
       ) : null}
       <Fragment key={String(status.ready)}>{children}</Fragment>
     </>

@@ -28,8 +28,19 @@ from grocery_pipeline.enrichment.capture import (
 from grocery_pipeline.enrichment.control import Cancellation, check_cancelled
 from grocery_pipeline.enrichment.application import candidates as application_candidates, verified_identity
 from grocery_pipeline.product_details import apply_analysis, replacement_start
-from grocery_pipeline.enrichment.reference import classify_reference, resolve_reference, shortlist, verified_capture
-from grocery_pipeline.enrichment.eligibility import VERSION as POLICY_VERSION, ANALYSIS_SCOPE, ANALYSIS_CATEGORIES, active_dates, exclusion
+from grocery_pipeline.enrichment.reference import (
+    classify_reference,
+    resolve_reference,
+    shortlist,
+    verified_capture,
+)
+from grocery_pipeline.enrichment.eligibility import (
+    VERSION as POLICY_VERSION,
+    ANALYSIS_SCOPE,
+    ANALYSIS_CATEGORIES,
+    active_dates,
+    exclusion,
+)
 from grocery_pipeline.enrichment.history import identity, record as record_history
 from grocery_pipeline.enrichment.extract import (
     SCHEMA,
@@ -379,7 +390,8 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
         previous = read_json(file, {})
         replacement = (
             previous.get("replacement_start", replacement_start(config, item_id))
-            if item_id is not None else None
+            if item_id is not None
+            else None
         )
         report = {
             "version": VERSION,
@@ -472,7 +484,11 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
             report["items"].append(record)
             atomic_json(directory / "items" / (item["key"] + ".json"), record)
             record_history(
-                history_root, item, "selection", "skipped", result=record,
+                history_root,
+                item,
+                "selection",
+                "skipped",
+                result=record,
                 message="Offer is no longer eligible for active grocery analysis.",
             )
 
@@ -545,10 +561,20 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                     config.flyer,
                     directory / "captures",
                     identifier=identifier,
-                    selected=[{**offer, "allow_price_change": True, "analysis_offer": {
-                        "category": analysis_category(config, offer), "valid_from": offer["valid_from"], "valid_to": offer["valid_to"],
-                        "flyer_valid_from": offer["flyer_from"], "flyer_valid_to": offer["flyer_to"],
-                    }} for offer in batch],
+                    selected=[
+                        {
+                            **offer,
+                            "allow_price_change": True,
+                            "analysis_offer": {
+                                "category": analysis_category(config, offer),
+                                "valid_from": offer["valid_from"],
+                                "valid_to": offer["valid_to"],
+                                "flyer_valid_from": offer["flyer_from"],
+                                "flyer_valid_to": offer["flyer_to"],
+                            },
+                        }
+                        for offer in batch
+                    ],
                     retry_failed=True,
                     timeout=30,
                     progress=captured,
@@ -675,7 +701,13 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         )
                                     check_cancelled()
                                     record["ocr"] = text
-                                    record_history(history_root, item, "ocr", "succeeded", message="Read text from the flyer capture.")
+                                    record_history(
+                                        history_root,
+                                        item,
+                                        "ocr",
+                                        "succeeded",
+                                        message="Read text from the flyer capture.",
+                                    )
                                     if not text["text"].strip() or len(text["text"]) > 6000:
                                         result = {
                                             "status": "invalid_output",
@@ -720,7 +752,13 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         value = None
                                     else:
                                         fields = validate(result["fields"])
-                                        record_history(history_root, item, "llm", "succeeded", message="The model returned structured offer details.")
+                                        record_history(
+                                            history_root,
+                                            item,
+                                            "llm",
+                                            "succeeded",
+                                            message="The model returned structured offer details.",
+                                        )
                                         value = {
                                             "fields": fields,
                                             "ocr": text,
@@ -750,27 +788,44 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                     evidence = verified_capture(item)
                                     value["detail_evidence"] = {
                                         "verified_title": evidence["title"] if evidence else None,
-                                        "verified_description": (evidence.get("description") or "")[:600] if evidence else None,
-                                        "verified_price": str(evidence.get("price") or "")[:32] if evidence else None,
+                                        "verified_description": (evidence.get("description") or "")[:600]
+                                        if evidence
+                                        else None,
+                                        "verified_price": str(evidence.get("price") or "")[:32]
+                                        if evidence
+                                        else None,
                                         "ocr_excerpt": value["ocr"]["text"][:1200],
-                                        "conditions_complete": bool(evidence and evidence.get("conditions_complete")),
+                                        "conditions_complete": bool(
+                                            evidence and evidence.get("conditions_complete")
+                                        ),
                                         "model_fields": model_fields,
                                     }
-                                    if value.get("reference_classification", {}).get("status") in {None, "unavailable"}:
+                                    if value.get("reference_classification", {}).get("status") in {
+                                        None,
+                                        "unavailable",
+                                    }:
                                         emit("reference", f"Checking the reference product family: {label}.")
                                         try:
-                                            candidates = shortlist(config, {**item, "category": fields["category"]})
+                                            candidates = shortlist(
+                                                config, {**item, "category": fields["category"]}
+                                            )
                                             if candidates:
                                                 record_history(history_root, item, "reference", "running")
                                                 check_cancelled()
                                                 require_current(config, by_id[item["item_id"]])
                                                 if server is None:
-                                                    server = stack.enter_context(vision_server(runtime, **model_options))
+                                                    server = stack.enter_context(
+                                                        vision_server(runtime, **model_options)
+                                                    )
                                                 require_current(config, by_id[item["item_id"]])
-                                                value["reference_classification"] = classify_reference(server, *candidates)
+                                                value["reference_classification"] = classify_reference(
+                                                    server, *candidates
+                                                )
                                                 check_cancelled()
                                             else:
-                                                value["reference_classification"] = {"status": "no_candidates"}
+                                                value["reference_classification"] = {
+                                                    "status": "no_candidates"
+                                                }
                                         except OfferOutOfScope:
                                             raise
                                         except Exception:
@@ -780,7 +835,9 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                             value["reference_classification"] = {"status": "unavailable"}
                                         classification = value["reference_classification"]["status"]
                                         record_history(
-                                            history_root, item, "reference",
+                                            history_root,
+                                            item,
+                                            "reference",
                                             "failed" if classification == "unavailable" else "succeeded",
                                             message={
                                                 "confirmed": "The model family agrees with a compatible catalog series.",
@@ -857,22 +914,35 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                 )
                                 if "price" in proposed:
                                     record["issues"] = validate_evidence(
-                                        record["fields"], record["ocr"]["text"], {**item, "price": proposed["price"]}
+                                        record["fields"],
+                                        record["ocr"]["text"],
+                                        {**item, "price": proposed["price"]},
                                     )
                                     record["issues"] = [
-                                        issue for issue in record["issues"]
-                                        if issue != "Extracted price does not unambiguously agree with the source price."
+                                        issue
+                                        for issue in record["issues"]
+                                        if issue
+                                        != "Extracted price does not unambiguously agree with the source price."
                                     ]
                                     record["status"] = "needs_review" if record["issues"] else "checks_passed"
-                                category_conflict = any("category conflicts" in issue.lower() for issue in record["issues"])
-                                identity_verified = verified_identity(item, record["fields"], record["ocr"]["text"])
+                                category_conflict = any(
+                                    "category conflicts" in issue.lower() for issue in record["issues"]
+                                )
+                                identity_verified = verified_identity(
+                                    item, record["fields"], record["ocr"]["text"]
+                                )
                                 family = (
                                     record.get("reference_classification", {}).get("family")
-                                    if identity_verified and not category_conflict else None
+                                    if identity_verified and not category_conflict
+                                    else None
                                 )
+
                                 def select_reference(effective, original):
                                     try:
-                                        if corrections.get(identity(item), item["category"]) == original["category"]:
+                                        if (
+                                            corrections.get(identity(item), item["category"])
+                                            == original["category"]
+                                        ):
                                             return resolve_reference(config, family, effective, original)
                                     except (OSError, ValueError, sqlite3.Error):
                                         pass
@@ -880,19 +950,36 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
 
                                 require_current(config, by_id[item["item_id"]])
                                 applied = apply_analysis(
-                                    config, item, record, proposed, reasons,
+                                    config,
+                                    item,
+                                    record,
+                                    proposed,
+                                    reasons,
                                     resolve_reference=select_reference if family else None,
                                     replacement=replacement,
                                 )
                                 record["application"] = {
-                                    **applied, "review": [*review, *applied["review"]],
+                                    **applied,
+                                    "review": [*review, *applied["review"]],
                                 }
                             except OfferOutOfScope as error:
                                 record.update(status="skipped", code=str(error), phase="selection")
                             except Exception as error:
-                                print(json.dumps({"stage": "application_error", "item_id": item_id, "error": str(error)}), flush=True)
+                                print(
+                                    json.dumps(
+                                        {
+                                            "stage": "application_error",
+                                            "item_id": item_id,
+                                            "error": str(error),
+                                        }
+                                    ),
+                                    flush=True,
+                                )
                                 record["application"] = {
-                                    "changes": [], "review": ["Could not apply corrections. Reload the offer before trying again."],
+                                    "changes": [],
+                                    "review": [
+                                        "Could not apply corrections. Reload the offer before trying again."
+                                    ],
                                 }
                         record["processed_at"] = now()
                         if item_id is not None:

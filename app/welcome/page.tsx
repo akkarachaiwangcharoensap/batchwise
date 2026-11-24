@@ -6,45 +6,69 @@ import AppLogo from "@/components/AppLogo";
 export const metadata: Metadata = {
   title: "How it works",
   description:
-    "Browse grocery flyers, revisit past weeks, compare prices and keep a shopping watchlist.",
+    "Find grocery offers, compare store prices and monthly averages, plan your shopping and back up your lists.",
 };
 
 const features = [
   {
     title: "Find current offers",
-    text: "Search products, filter by store or category, and sort by price or unit price.",
+    text: "Search for a product and narrow the results by store, category or freshness. Sort by price or compare prices for the same weight, volume or count.",
     href: "/?period=current",
     action: "Browse flyers",
   },
   {
     title: "Revisit past weeks",
-    text: "Choose a saved week to see its past offers. Move between weeks without losing your filters.",
+    text: "Pick a previous flyer week to see offers still stored in the app. Move between weeks with your search and filters in place.",
     href: "/?period=past",
     action: "View flyer history",
   },
   {
     title: "Compare prices",
-    text: "Search Statistics Canada monthly averages by product and region, or open a flyer item to compare its unit price.",
+    text: "Open an offer to see similar products at other stores. Where a suitable reference is available, see how its unit price compares with a monthly average.",
+    href: "/?period=current",
+    action: "Find an offer to compare",
+  },
+  {
+    title: "Explore monthly price trends",
+    text: "Search Statistics Canada prices by product and region. View the monthly chart or table and switch units to compare the same amount.",
     href: "/trends",
     action: "Explore price trends",
   },
   {
     title: "Keep a grocery watchlist",
-    text: "Save offers or add groceries. Organize groups, set quantities, check prices and tick off purchases.",
+    text: "Bookmark offers or type a grocery list. Organize items into groups, set quantities, check loaded flyer prices and tick off purchases. Print or share your list when you are ready to shop.",
     href: "/plan",
     action: "Open watchlist",
   },
   {
     title: "Adjust item details",
-    text: "Use Edit item on a product to correct its price or category, or adjust its size and comparison reference.",
+    text: "Open an offer and choose Edit item to correct its name, description, price, category or package size. You can also choose the price reference used for its comparison.",
     href: "/?period=current",
     action: "Find an item",
   },
   {
-    title: "Keep your data up to date",
-    text: "Download nearby flyers, optionally analyze active offers, and review stored datasets in Flyers & analysis. Your data keeps personal references and backups together.",
-    href: "/data",
+    title: "Use your own reference prices",
+    text: "Keep a library of average prices you enter yourself. Choose one on an offer when you want to compare it with your own estimate.",
+    href: "/references",
+    action: "Manage custom references",
+  },
+  {
+    title: "Download new flyers",
+    text: "Save your postal code in Settings, then update flyers for that area. Flyers & analysis shows download progress and lets you check stored flyers and monthly price data.",
+    href: "/data#update",
     action: "Open flyers & analysis",
+  },
+  {
+    title: "Review offers with AI",
+    text: "If AI analysis is set up on this server, use it to read flyer images and suggest product details and price references. Open an item to review the evidence and correct mistakes.",
+    href: "/data#weekly-analysis-title",
+    action: "View analysis options",
+  },
+  {
+    title: "Back up your lists and settings",
+    text: "Export your lists, filters and custom references from Your data. Restore an export to recover them or move them to another browser or device.",
+    href: "/personal-data",
+    action: "Open your data",
   },
 ];
 
@@ -55,7 +79,8 @@ export default function WelcomePage() {
         <AppLogo />
         <h1 id="welcome-title">Find offers. Plan your grocery shop.</h1>
         <p>
-          Browse local flyers, compare prices and keep track of what you need.
+          Find grocery offers by store, compare prices and build a list for your
+          next shopping trip.
         </p>
         <div className="actions">
           <Link className="btn btn--primary" href="/?period=current">
@@ -73,7 +98,8 @@ export default function WelcomePage() {
             <h3>Set your location</h3>
             <p>
               Enter your postal code in <Link href="/settings">Settings</Link>{" "}
-              and save it. Then <Link href="/data#update">refresh flyers</Link>.
+              and save it. Then <Link href="/data#update">download flyers</Link>{" "}
+              for that area.
             </p>
           </li>
           <li>
@@ -86,8 +112,9 @@ export default function WelcomePage() {
           <li>
             <h3>Save what you need</h3>
             <p>
-              Tap the bookmark to add an offer to your{" "}
-              <Link href="/plan">Watchlist</Link>.
+              Tap the bookmark on an offer to add it to your{" "}
+              <Link href="/plan">Watchlist</Link>. You can also type items into
+              your list.
             </p>
           </li>
         </ol>
@@ -108,12 +135,19 @@ export default function WelcomePage() {
         <h2 id="notes-title">Good to know</h2>
         <details className="quiet-details">
           <summary className="disclosure-trigger">
-            <DisclosureTitle>Where is my list saved?</DisclosureTitle>
+            <DisclosureTitle>How do saves and backups work?</DisclosureTitle>
           </summary>
           <p>
-            Your watchlist and comparison preferences are saved in a database on
-            this server. Keep this site’s profile cookie to retain access.
-            Profiles do not sync between devices.
+            Your lists and settings save automatically on this server. A check
+            icon beside the Flyers logo confirms a completed save. If a save
+            fails, the app shows an error with options to retry or export your
+            changes. Wait for saving to finish before closing the tab.
+          </p>
+          <p>
+            Keep this site’s cookies to access your saved lists. There is no
+            sign-in, and devices do not sync automatically. Use{" "}
+            <Link href="/personal-data">Your data</Link> to export a backup or
+            restore one in another browser.
           </p>
         </details>
         <details className="quiet-details">
@@ -122,8 +156,9 @@ export default function WelcomePage() {
           </summary>
           <p>
             Statistics Canada averages include sales and promotions. The chart
-            shows monthly averages, not a store’s past flyer prices. Differences
-            are calculated comparisons, not guaranteed savings.
+            shows published monthly averages. It does not show a store’s past
+            flyer prices. Each comparison gives its region, month and price
+            basis. A lower price does not guarantee savings on your shopping.
           </p>
         </details>
         <details className="quiet-details">
@@ -133,10 +168,10 @@ export default function WelcomePage() {
             </DisclosureTitle>
           </summary>
           <p>
-            History shows retained offers that have ended, grouped into
-            Thursday–Wednesday weeks in Eastern time. Longer offers can appear
-            in several weeks. Deleted or overwritten data cannot be recovered
-            here.
+            Previous flyers shows stored offers that have ended. Weeks run from
+            Thursday to Wednesday in Eastern time. An offer that spans several
+            weeks can appear in each one. Deleted or overwritten offers are no
+            longer available here.
           </p>
         </details>
         <details className="quiet-details">
@@ -144,9 +179,11 @@ export default function WelcomePage() {
             <DisclosureTitle>Who sees my item changes?</DisclosureTitle>
           </summary>
           <p>
-            Price and category corrections apply to the listing for everyone and
-            require editing access. Quantity and comparison choices stay in your
-            personal database profile.
+            Product details, price and category corrections, and references
+            selected for a product listing are shared with other shoppers.
+            Editing may require access from the person running this app. Your
+            lists and custom reference library stay private to your browser
+            profile.
           </p>
         </details>
         <details className="quiet-details">
@@ -154,8 +191,9 @@ export default function WelcomePage() {
             <DisclosureTitle>How do I get new flyers?</DisclosureTitle>
           </summary>
           <p>
-            Use Flyers &amp; analysis to refresh flyers. Check prices in
-            Watchlist looks through flyers already loaded in the app.
+            Open <Link href="/data#update">Flyers &amp; analysis</Link> and
+            choose Update flyers. The Check prices action in Watchlist searches
+            offers already loaded in the app. It does not download new flyers.
           </p>
         </details>
       </section>

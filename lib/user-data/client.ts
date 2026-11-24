@@ -187,10 +187,7 @@ export function flushUserData(): Promise<void> {
           for (const [key, edit] of batch)
             if (pending.get(key) === edit) pending.delete(key);
           notify({ error: "", conflict: false });
-          if (
-            batch.some(([key]) => key !== FILTERS_KEY) &&
-            typeof window !== "undefined"
-          ) {
+          if (typeof window !== "undefined") {
             window.dispatchEvent(new Event("flyer:saved"));
           }
           channel?.postMessage("saved");

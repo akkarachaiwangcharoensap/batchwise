@@ -87,11 +87,16 @@ def update_category(flyer: Path, destination: Path, request: dict) -> dict:
             payload = {
                 "version": 1,
                 "entries": sorted(entries.values(), key=lambda e: e["key"]),
-                "history": [*data.get("history", []), {
-                    "key": key, "at": now(), "category": category,
-                    "before": existing if existing is not None and not superseded else source_category,
-                    "after": category if category is not None else source_category,
-                }],
+                "history": [
+                    *data.get("history", []),
+                    {
+                        "key": key,
+                        "at": now(),
+                        "category": category,
+                        "before": existing if existing is not None and not superseded else source_category,
+                        "after": category if category is not None else source_category,
+                    },
+                ],
             }
             if (
                 not isinstance(data.get("history", []), list)

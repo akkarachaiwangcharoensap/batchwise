@@ -84,8 +84,13 @@ def test_airtag_accents_and_specific_identity_override_the_wrong_model_category(
     title = "AIRTAG APPLE 2E GÉNÉRATION, PQT DE 4"
     text = "AIRTAG APPLE 2E GENERATION, PQT DE 4\n$99.00\nAPPLE AIR TAG\nMembres économisent 30$"
     item = {**ITEM, "name": title, "price": 99, "evidence": {**ITEM["evidence"], "title": title}}
-    model = {"product": "Apple AirTag", "category": "personal_care", "price_text": "99.00",
-             "quantity_text": "2E GENERATION, PQT DE 4", "conditions": ["Membres économisent 30$"]}
+    model = {
+        "product": "Apple AirTag",
+        "category": "personal_care",
+        "price_text": "99.00",
+        "quantity_text": "2E GENERATION, PQT DE 4",
+        "conditions": ["Membres économisent 30$"],
+    }
     original = deepcopy(model)
     fields, reasons = reconcile_fields(model, text, item)
     assert fields["product"] == title and fields["category"] == "general_merchandise"
@@ -115,13 +120,20 @@ def test_reference_family_restricts_model_output_and_checks_series(monkeypatch):
         ("46", selected, "abstained"),
         (None, selected, "abstained"),
     ]:
+
         def response(server, content, schema, name, timeout, max_tokens):
             assert name == "reference_family"
             assert schema["properties"]["family"]["enum"] == [None, "Potatoes"]
             assert "10 lb bagged russet potatoes" in content[0]["text"]
             return {"message": {"content": json.dumps({"family": family})}, "finish_reason": "stop"}, {}
+
         monkeypatch.setattr(reference, "chat_completion", response)
-        assert reference.classify_reference(None, "10 lb bagged russet potatoes", ["Potatoes"], expected)["status"] == status
+        assert (
+            reference.classify_reference(None, "10 lb bagged russet potatoes", ["Potatoes"], expected)[
+                "status"
+            ]
+            == status
+        )
 
 
 def test_recovers_a_pound_unit_only_with_verified_title_and_separate_weight():
@@ -130,13 +142,26 @@ def test_recovers_a_pound_unit_only_with_verified_title_and_separate_weight():
 
     title = "10 lb bagged russet potatoes"
     item = {
-        "name": title, "price": 3.94, "source_item_id": "1", "source_flyer_id": "2",
+        "name": title,
+        "price": 3.94,
+        "source_item_id": "1",
+        "source_flyer_id": "2",
         "evidence": {
-            "source": "flipp_item_popup", "title": title, "price": "3.94",
-            "source_item_id": "1", "source_flyer_id": "2", "description": "Canada No. 1\n#1286624/18085801",
+            "source": "flipp_item_popup",
+            "title": title,
+            "price": "3.94",
+            "source_item_id": "1",
+            "source_flyer_id": "2",
+            "description": "Canada No. 1\n#1286624/18085801",
         },
     }
-    model = {"product": "1286624", "category": "produce", "quantity_text": "10", "price_text": "$3.94", "conditions": []}
+    model = {
+        "product": "1286624",
+        "category": "produce",
+        "quantity_text": "10",
+        "price_text": "$3.94",
+        "conditions": [],
+    }
     text = "10 Ib bagged russet potatoes\n\n$3.94\nSKU: 1286624\n\n10\n\nLB"
     fields, origins = reconcile_fields(model, text, item)
     assert fields["product"] == title and fields["quantity_text"] == "10 lb"

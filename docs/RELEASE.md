@@ -1,102 +1,157 @@
-# Release preparation
+# GitHub publication and deployment
 
-## Changes in this candidate
+## Publish the repository
 
-- `/welcome` provides a short guide to setting location, finding offers, saving groceries and checking prices. The shared Flyers logo links to it. `/` remains Browse so saved links, filters and item back-navigation continue to work.
-- Navigation and the landing page share the app logo, fonts, colors, buttons and panel styles. A matching SVG browser icon is included.
-- Removed promotional headings and the watchlist's inline item editor. Product names still open product pages; quantity, group, checkmarks, removal and replacement remain on the watchlist.
-- Shared flyer price corrections and the consolidated product editor from the preceding work are included in this working-tree candidate. No schema migration or live ingest is needed for these UI changes.
+GitHub stores the source. This repository has no enabled Actions workflows;
+run validation locally to avoid Actions usage charges. The app requires a persistent Node
+host. GitHub Pages serves static files and cannot run this app's Node APIs,
+SQLite storage or Python workers.
 
-## Deployment requirements
+Before the first push:
 
-Use a persistent Node 22+ host with a compatible `better-sqlite3` native binary, Python environment and persistent storage. This application runs local workers and reads SQLite files; a static export or ephemeral serverless filesystem is not a suitable deployment.
+1. Run `npm run check:repo` and review `git status --short` and the staged diff.
+2. Keep environment files, databases/sidecars, logs, captures, downloaded models
+   and personal exports out of the commit. Commit `.env*.example`, curated rules
+   and small synthetic fixtures. Never commit deployment tokens.
+3. Review tracked correction seeds for intentional shared values. Runtime price
+   and category overlays on a production host should live outside the checkout.
+4. Run the checks in [Contributing](../CONTRIBUTING.md). Review the known browser
+   comparison failure separately; a passing smoke run does not certify the full suite.
+5. Review history before making the repository public. Ignoring or untracking a
+   file does not remove earlier commits. Rotate any exposed credentials before
+   considering a separately authorized history rewrite.
+6. Keep the application unlicensed as requested. Third-party notices remain.
 
-Keep the database paths (`FLYER_DB`, `STATSCAN_DB`, `BENCHMARK_DB`, `USER_DB`), curated category/price seeds and worker state on persistent storage. Back up databases using SQLite's backup mechanism or a snapshot taken while writers are stopped; copying a live SQLite file alone can miss WAL data. Back up the curated JSON seeds as well. Personal watchlists and preferences now live in `USER_DB` and must be included in server backups. Preserve profile cookies for access; personal export/import supports recovery when the cookie is lost. Legacy browser values remain an import backup.
-
-Review `.env.local.example` against the intended host. For remote editing/refresh, use `DATASET_REFRESH_ENABLED=token` with a strong server-only `DATASET_REFRESH_TOKEN`. Leave refresh disabled when it is not needed. Do not set `PIPELINE_LOCAL_BOUND` manually or expose the local-mode launcher through a public proxy. Serve remote traffic over HTTPS and verify same-origin requests through the actual proxy. Enable flyer refresh only with configured locations and explicit opt-in. Existing ingestion jobs and schedules are unchanged.
-
-Install from the lockfiles in the target environment. Verify that the native SQLite module loads there. Keep the Python interpreter available at `PIPELINE_PYTHON` or the checkout's `.venv/bin/python`; see README setup and pipeline documentation for dependencies.
-
-## Validation
-
-Run against isolated fixtures before release:
+Create an empty GitHub repository in the intended account. This checkout has no
+remote configured at the time of this review. After selecting the destination,
+review and commit your changes, then use your actual URL and branch:
 
 ```sh
-npm test
-.venv/bin/python -m pytest -q
-npm run lint
-npm run format:check
-.venv/bin/python -m ruff check grocery_pipeline tests
-.venv/bin/python -m ruff format --check grocery_pipeline tests
-npm run build -- --webpack
-npm run test:e2e
+git remote add origin https://github.com/OWNER/REPOSITORY.git
+git push -u origin YOUR_BRANCH
 ```
 
-`npm test` discovers `tests/*.test.ts` through Node's test runner and tsx import hook. Browser tests cover the landing page at 320, 390 and 1280 px, product editing, price corrections, filters, saved groups, quantity estimates and navigation. Existing legacy cart tests remain relevant because persisted data and additive API contracts are retained.
+Replace all placeholders. The existing branch is `master`; no branch rename or
+history rewrite is required. If `origin` already exists, inspect it before making
+changes. Run the local checks before pushing. Publishing the source does not
+deploy the app, ingest production data or change external schedules.
 
-For an isolated build directory, set `NEXT_DIST_DIR=.next-build` for both the build and start commands. A normal build/start uses `.next`.
+## Host requirements
 
-## Host acceptance and rollback
+Use Node 22+, npm, a compatible `better-sqlite3` binary and persistent writable
+storage. Python 3.12+ supports the documented full worker/analysis setup. Start
+with one app instance and worker environment sharing local paths; multi-host
+SQLite coordination is not configured. Do not use an ephemeral serverless disk
+or a static export for production data.
 
-1. Back up persistent data and retain the previous application release and lockfiles.
-2. Build and start the candidate on the target host. Check `/welcome`, Browse, an item, Watchlist and Settings; verify that reload retains filters and a saved watchlist on the same browser.
-3. Check a shared price/category correction and restore on staging. Confirm unauthorized and cross-origin writes are rejected. Check worker permissions and refresh progress on staging before enabling production refresh.
-4. Check server logs, the configured proxy/HTTPS behavior, and database/seed file access. Run dependency advisory checks against the current registries and review findings before public exposure.
-5. To roll back the application, stop it, restore the previous release and its dependencies, and restart against the preserved data. Do not delete browser storage, overwrite curated corrections or restore older databases unless a separate data rollback is intended.
+Run dependency installation and native-module checks on the target OS/architecture.
+`package-lock.json` locks npm dependencies; Python requirements currently specify
+version ranges, not a reproducible resolved lock. Review dependency advisories
+against the current registries before public exposure. Local offline tests do
+not establish advisory status or native compatibility on another host.
 
-Local validation does not verify the deployment host, live upstream services, dependency advisory status or backups. No deployment, live ingest, external schedule change or production data migration was performed for this release preparation.
+## Persistent storage
 
-## Earlier local results, November 10, 2026
+Configure absolute paths before running the app or workers:
 
-38 Node tests, 67 Python tests and 54 browser tests passed. Production webpack
-build and TypeScript passed; ESLint, Prettier, Ruff lint/format and diff whitespace
-checks passed. Desktop and mobile landing-page screenshots were reviewed. These
-results apply to the local working-tree candidate and isolated fixture data.
+| State                                               | Requirement                                                                                            |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `FLYER_DB`, `STATSCAN_DB`, `BENCHMARK_DB`           | Three independent source/derived files; web connections are read-only, workers write.                  |
+| `USER_DB`                                           | Separate writable file for profiles and shared reference records; never alias a source file or backup. |
+| `PIPELINE_STATE_DIR`                                | Preserve jobs, shared product details, history, analysis runtime/results and cleanup backups.          |
+| `PIPELINE_RAW_DIR`                                  | Source downloads and replay evidence; separate from checkout/build output.                             |
+| `FLYER_PRICE_OVERRIDES`, `FLYER_CATEGORY_OVERRIDES` | Writable correction JSON paths; initialize from curated seeds once, then preserve across releases.     |
+| `BENCHMARK_SEEDS` and other curated rules           | Version-controlled configuration; deploy with the matching application version.                        |
 
-## Per-update deletion acceptance
+Use a service user with only the needed filesystem permissions. A rollout must
+not replace existing mutable overlays with their repository seed copies. Keep
+build output in its own directory: Next.js owns and may remove `NEXT_DIST_DIR`.
 
-Flyers & analysis (`/data`) includes Delete controls on recent flyer, monthly-average and comparison updates. Verify
-preview counts and cancellation on staging fixtures before release. Flyer
-removal must preserve item versions saved by newer updates. Comparison removal
-must preserve flyer/StatCan sources, hide the removed build, and prevent older
-builds being promoted as current. Rebuild comparisons must recreate comparisons.
+## Build and start
 
-Migration 004 is additive and runs only through matcher-owned writes. Verify
-worker permissions and free space for full pre-removal backups under
-`PIPELINE_STATE_DIR/cleanup-backups`. Backups remain until explicitly removed through Flyers & analysis or by an operator.
-Restore only as an explicit data rollback with source writers and the web app
-stopped. Removed flyer product URLs can become unavailable; personal watchlists
-remain saved. No live removal was performed during implementation.
+From the checkout root on the target host:
 
+```sh
+npm ci
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+npm run build -- --webpack
+```
 
-Storage acceptance: delete large fixture payloads and check live DB plus WAL
-bytes decrease, not just row counts. Verify remaining records and explicit item
-IDs survive compaction. Exercise Reclaim space after earlier deletion with no
-update entries left. An idle web connection should not block reclamation; a
-pinned WAL reader should produce a pending-storage message and a successful
-retry after release. Recovery backups remain separate from the live size chart.
+Configure server environment values through your process manager or `.env.local`;
+see [configuration](CONFIGURATION.md). Export the same paths for direct Python
+commands. Build and start must use the same `NEXT_DIST_DIR` if customized.
 
+For local-only use, `npm run start:local` binds to `127.0.0.1` and asserts local
+operation access. For a reverse-proxied remote service, start Next directly:
 
-## Complete data-management acceptance
+```sh
+npm start -- --hostname 127.0.0.1 --port 3000
+```
 
-On staging fixtures, open **Flyers & analysis → Stored data**. Verify single, selected and
-clear-all previews for Flyers, Monthly averages and Price comparisons. Cancel a
-preview and confirm nothing changes. Confirm each deletion refreshes row counts,
-coverage, history and measured storage. Empty schemas retain a small baseline.
-Monthly import removal must preserve newer observations and invalidate derived
-comparisons. A subsequent source refresh can restore removed observations.
+Set `DATASET_REFRESH_ENABLED=0` to disable protected operations, or use `token`
+with a strong server-only `DATASET_REFRESH_TOKEN`. Leave `PIPELINE_LOCAL_BOUND`
+unset. Token mode applies to shared editing, analysis and data operations, not
+just source refresh. Enable flyer downloads separately with
+`FLYER_REFRESH_ENABLED=1` and either default locations or a saved valid postal code.
 
-Verify Recovery backups and Source downloads list their own file sizes and dates.
-Test individual, selected and full file removal, stale previews and cancellation.
-These are permanent deletions without another backup. Unrelated files and symlinks
-must remain excluded. Confirm empty-source Browse remains usable, personal watchlists
-survive, and curated seed files are preserved. Tests use isolated temporary data;
-no production data was deleted, compacted or downloaded during implementation.
+Serve remote traffic through HTTPS and a configured reverse proxy. Verify actual
+Host/Origin/protocol handling: protected writes and the profile cookie depend on
+it. Do not cache personal API responses. Add host-level login/access controls if
+the whole site should be private; the app has no account sign-in. Never expose
+local authorization through a public tunnel/proxy.
 
+Install [optional analysis](ANALYSIS.md) only if needed. Chromium, Tesseract,
+language data and local model/runtime assets require additional storage and
+installation. Normal app startup does not install or download them.
 
-Final local verification, November 11, 2026: **116/116 Python tests, 41/41 Node
-tests and 69/69 browser tests passed**. The final browser suite includes real
-protected fixture deletion across all five data groups, empty-source browsing,
-sequential and batch removal, cancellation and responsive layouts. Production
-webpack build and TypeScript, ESLint, Prettier, Ruff lint/format and whitespace
-checks passed. No live deletion, compaction, ingestion or deployment was run.
+## Staging acceptance
+
+Use isolated staging data, then verify:
+
+1. Browse, `/welcome`, an item, Watchlist, Settings, Your data and Price trends load.
+2. Filters and lists survive reload; navigation/back restores the previous list.
+3. A pending save shows progress, success shows a check without shifting the page,
+   and a failed save preserves unsaved work with retry/export controls.
+4. Shared edits and source refresh work only with the intended authorization.
+   Reject wrong-origin/unauthorized requests and check proxy behavior over HTTPS.
+5. Workers can create state, backups and replacement files. Refresh failures
+   retain usable source data; incompatible/stale comparisons are withheld.
+6. Source-deletion previews, cancellation and backup restoration work on fixtures.
+   Deleting source data preserves private lists; deleting backup/download files
+   is permanent and creates no further backup.
+7. Check free space, runtime logs, service restart behavior and current advisories.
+   Measure host capacity before enabling optional full analysis.
+
+Run repository hygiene, formatting/lint, type and unit checks locally, then build
+and run `npm run test:e2e:smoke` as described in [Contributing](../CONTRIBUTING.md).
+No GitHub Actions jobs run on push or pull request. Local tests do not validate
+live upstream services, production backups or a deployment host.
+
+## Backups and rollback
+
+Back up all four databases with SQLite's online backup API or with writers stopped.
+Do not copy only a live WAL database file. For one configured file, for example:
+
+```sh
+.venv/bin/python - <<'PYBACKUP'
+import sqlite3
+with sqlite3.connect("/absolute/path/to/user.db") as source:
+    with sqlite3.connect("/absolute/path/to/user-backup.db") as destination:
+        source.backup(destination)
+PYBACKUP
+```
+
+Repeat for source/derived databases as needed and retain generation provenance.
+Also back up price/category overlays, `product-details.json`, reference/audit
+state and required worker evidence. Recovery backups created by deletion are
+additional copies and need their own retention and disk-space plan. Test a
+restore before relying on backups. A DB backup does not reconnect a lost browser
+cookie; keep personal exports for that recovery case.
+
+For an application rollback, stop the service, restore the previous release and
+its dependency versions, then restart against preserved data. Do not overwrite
+mutable corrections, delete databases or restore older data as part of a routine
+code rollback. A separate data rollback requires stopped writers, a reviewed
+consistent backup set and explicit operator approval. Existing ingestion jobs
+and schedules remain unchanged by repository publication or application rollout.

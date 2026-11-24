@@ -1,4 +1,4 @@
-# Benchmark architecture
+# Application and benchmark architecture
 
 The existing flyer pipeline owns `flyers.db`. StatCan owns `statscan.db`. The matcher owns `benchmark.db`. Independent files isolate writer locks, refresh schedules and failures; a combined database would couple them. Node opens all sources read-only through `lib/db.ts`. Personal records have a separate writable `user.db`, never attached to those connections. It detects inode replacement and reconnects the connection and attachments together.
 
@@ -21,11 +21,13 @@ flowchart LR
   Jobs --> Worker[Detached Python worker]
   Worker --> Pipeline
   Worker --> Matcher
+  Browser --> PersonalAPI[Cookie-scoped personal-data API]
+  PersonalAPI --> User[(user.db: private profiles and shared references)]
 ```
 
 StatCan schema migrations describe products (source dimension member IDs and quantities), geography members, complete monthly observations with original values/flags/series identifiers, and successful ingest runs. `latest_prices` and `national_fallback` are indexed lookup views; source observations and monthly history are retained. FTS5 is built when available; indexed text is the fallback. Actual comparisons preload the small product vocabulary and use deterministic token sets instead of issuing one FTS query per flyer item. The candidate generation is bounded by category and unit.
 
-The derived schema stores versioned matches and explanation, one comparison per item/scope, curated seed snapshots, and build provenance. Denormalized comparison JSON accompanies indexed status/confidence/percentage fields. List queries use one LEFT JOIN before filtering, facets, sorting and pagination; they do not open a connection or run a lookup per tile. Detail uses bounded queries for history and other geographies.
+The derived schema stores versioned matches and explanation, one comparison per item/scope, curated seed snapshots, and build provenance. Denormalized comparison JSON accompanies indexed status/confidence/percentage fields. Base list queries join derived records before filtering, facets, sorting and pagination. Active shared selections and valid previews are resolved for comparison views; Price vs average can additionally use the requesting profile's automatic custom references. Resolved comparison inputs are cached by source, scope, pricing and reference revisions. This avoids a separate lookup request per tile. Detail uses bounded queries for history and other geographies.
 
 A benchmark key hashes source flyer ID, source item ID and flyer validity window. Numeric item IDs only accelerate joins within a verified source generation. Inputs include item content/derived values, location context, StatCan generation, settings and seed checksum. Unchanged matches are reused; comparison snapshots are regenerated. Expired source items remain eligible for a bounded 90 days. Removed items move to archived_matches with their explanation and comparison payloads, retained for up to 90 days after expiry or first observed disappearance. Original overrides remain in the tracked seed regardless of rebuilds.
 
@@ -35,7 +37,7 @@ The flyer DB remains in its existing WAL mode and uses existing upserts. Source 
 
 The client cache uses a new response namespace and withholds cached benchmark values until freshness is checked. Status polling, focus revalidation and successful jobs expose generation changes; in-memory and session caches are invalidated while loaded counts/preferences remain. Filters and sort restore from the hydrated personal database with URL precedence; search and scroll restoration remain session/browser based. Requests beyond 200 loaded items are split into offset pages without increasing the API cap.
 
-The public dataset registry in `lib/datasets/registry.ts` declares names, sources, refresh actions and suggested check intervals; status derives last-success/next-check timestamps from provenance. Dataset jobs use atomic JSON records and OS `flock`, shared between CLI and UI processes. Enqueue returns immediately, identical concurrent active requests attach to one job, and workers survive Node restarts. Process death releases locks; orphan jobs are detected and retryable. Logs and completed job records are retained for seven days. There is no network requirement for matching. Refresh endpoints accept only fixed dataset names and a boolean force, and spawn Python without a shell or user paths.
+The public dataset registry in `lib/datasets/registry.ts` declares names, sources, refresh actions and suggested check intervals; status derives last-success/next-check timestamps from provenance. Dataset jobs use atomic JSON records and process-held OS locks, shared between CLI and UI processes; the DB helper uses `flock` on POSIX and the Windows locking implementation on Windows. Enqueue returns immediately, identical concurrent active requests attach to one job, and workers survive Node restarts. Process death releases locks; orphan jobs are detected and retryable. Logs and completed job records are retained for seven days. There is no network requirement for matching. Refresh endpoints accept fixed dataset names, a boolean force and an optional flyer postal code, and spawn Python without a shell or user paths.
 
 Local refresh requires the provided launcher to bind the process to loopback. Behind a proxy or for remote access use explicit token mode. Do not expose the loopback service through a tunnel/reverse proxy while treating its refresh capability as local-only. This project requires a persistent writable disk and a Python executable; workers do not run on a stateless serverless host.
 
@@ -53,10 +55,29 @@ The cookie-scoped `/api/user-data` API owns a separate `USER_DB` (default
 `data/user.db`). It stores profile hashes and versioned personal records;
 source workers and source-removal jobs never write it. Client state hydrates before
 preferences restore, and legacy localStorage imports once atomically. Plans,
-watchlists, reference geography and personal comparison choices use the same
-validated serialized formats. Optimistic memory state is acknowledged by WAL
+watchlists, reference geography and custom libraries use validated serialized
+formats. Listing reference choices and comparison settings use a shared namespace
+in the same database, and affect item/Browse comparisons, filters and sorting.
+Earlier profile-specific records remain supported until superseded by a shared
+choice. A chosen Custom reference shares only its selected snapshot; the library
+remains private. Optimistic memory state is acknowledged by WAL
 transactions with per-key revision checks, tombstones and idempotent retries.
 Conflicts require an explicit reload; unsaved values remain exportable.
 Cross-tab signals/focus polling reload records without uploading browsing caches.
-See the README for cookie identity limits, manual export/import recovery, API
-limits and SQLite-aware backup instructions.
+See the [user guide](USER_GUIDE.md#saving-and-privacy) for cookie identity limits
+and export/restore, [API reference](API.md) for contracts and limits, and
+[deployment](RELEASE.md#backups-and-rollback) for backup instructions.
+
+## Shared corrections and analysis
+
+Node reads price/category overlays from the configured JSON seed paths and shared
+product details from `PIPELINE_STATE_DIR/product-details.json`. Protected actions
+run the owning Python helper with source evidence/revision checks; original source
+rows and matcher seeds are preserved. Manual or verified analysis overlays can
+change effective prices, quantities, classification and comparisons without
+rewriting source databases. These mutable overlays require persistent storage.
+
+Optional analysis captures the exact source offer, runs OCR and installed local
+CPU inference, validates evidence and applies corroborated fields. Weekly runs
+preserve manual edits; explicit item reanalysis can replace supported fields
+while preserving edits made during the run. See [analysis](ANALYSIS.md).

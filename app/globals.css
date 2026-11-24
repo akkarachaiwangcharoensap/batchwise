@@ -1333,6 +1333,9 @@
   .site-nav__links {
     @apply flex items-center gap-1;
   }
+  .site-nav__identity {
+    @apply flex items-center gap-2;
+  }
   .site-nav__links > a {
     @apply inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-3 text-sm font-medium hover:bg-slate-50 hover:no-underline;
   }
@@ -2328,7 +2331,7 @@
     @apply mt-5 text-3xl font-semibold tracking-tight sm:text-5xl;
   }
   .welcome-intro > p {
-    @apply mt-4 text-base text-muted sm:text-lg;
+    @apply mt-4 text-base leading-relaxed text-muted sm:text-lg;
   }
   .welcome-page h2 {
     @apply text-xl font-semibold tracking-tight sm:text-2xl;
@@ -2353,7 +2356,7 @@
     color: var(--color-accent);
   }
   .welcome-steps p {
-    @apply mt-2 text-sm leading-relaxed text-muted;
+    @apply mt-2 text-base leading-relaxed text-muted;
   }
   .welcome-features {
     @apply mt-5 grid list-none gap-x-8 p-0 sm:grid-cols-2;
@@ -2362,13 +2365,13 @@
     @apply grid content-start gap-2 border-b border-line py-5;
   }
   .welcome-features p {
-    @apply text-sm leading-relaxed text-muted;
+    @apply max-w-prose text-base leading-relaxed text-muted;
   }
   .welcome-features a {
     @apply inline-flex min-h-11 w-fit items-center text-sm font-medium;
   }
   .welcome-notes p {
-    @apply my-3 text-sm leading-relaxed text-muted;
+    @apply my-3 max-w-prose text-base leading-relaxed text-muted;
   }
   .welcome-notes {
     @apply mt-8;
@@ -3638,9 +3641,30 @@ details[open] > summary > .disclosure-state > .ui-icon {
 .save-feedback--error {
   color: #a22c25;
 }
-.user-save-status {
-  padding: 0 1rem;
-  border-bottom: 1px solid var(--color-line, #dedbd3);
+.save-status {
+  display: inline-flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--color-accent);
+}
+.save-status[data-state="error"] {
+  color: #a22c25;
+}
+.save-status[data-state="saving"] .ui-icon {
+  animation: save-status-spin 1s linear infinite;
+}
+@keyframes save-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .save-status[data-state="saving"] .ui-icon {
+    animation: none;
+  }
 }
 .reference-selection {
   margin: 16px 0;

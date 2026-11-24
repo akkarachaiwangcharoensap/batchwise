@@ -1,5 +1,7 @@
 # Local flyer image analysis and automatic reference selection
 
+> Historical investigation and implementation checkpoints. Earlier category scopes, pilot limits and proposed interfaces can be superseded by later entries. Use [ANALYSIS.md](ANALYSIS.md) for current setup and eligibility.
+
 Phases 1–2 checkpoint, November 16, 2026 (America/Toronto).
 **Implementation authorized. Capture and CPU extraction pilots are implemented.**
 Sections 13–14 record their measured results. Production matching/storage/UI

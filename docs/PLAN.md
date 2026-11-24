@@ -1,5 +1,7 @@
 # Statistics Canada benchmark: findings and implementation plan
 
+> Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
+
 ## 60. Shared frontend controls and small font icons — November 23, 2026
 
 The user requested a frontend UI/UX review and revision, free small font icons,
@@ -5010,3 +5012,148 @@ All 18 focused production browser tests pass on isolated fixtures, covering the
 new regression, persistence, retries/conflicts and watchlists. An earlier run
 lost its final page load when a build replaced the running server's output;
 rerunning the full focused suite after the build completed passed.
+
+## 66. Save icons and a clearer welcome page (2026-11-24)
+
+The user requested replacing the global “Saved.” text with an icon because its
+banner changes the page height, and revising the welcome page with complete,
+readable feature descriptions and no em dashes. The review found that both the
+pending-save banner and success message were inserted before navigation. The
+welcome page omitted custom references, personal backups and several shopping
+and analysis features; its explanation of shared listing references was stale.
+
+Replaced normal save banners with a shared status icon beside the Flyers logo.
+The slot always occupies 28 × 28 px, including while idle. Pending personal saves
+show a rotating refresh icon; completed saves show a check for 3.5 seconds.
+Repeated confirmations renew the timer. Status has accessible text and a tooltip,
+and reduced-motion preferences disable rotation. Failures/conflicts retain their
+existing error and recovery controls, and never display a successful-save icon.
+Filter-only writes now confirm through this icon too, superseding section 65's
+suppression of success feedback. Product-detail saves use the same confirmation
+event as price/category saves instead of inserting another success paragraph.
+Storage formats, API fields, URL state and ingestion behavior are unchanged.
+
+The welcome page now lists ten features: current offers, weekly history,
+cross-store comparisons, monthly price trends, Watchlist and list sharing, item
+corrections, custom reference prices, flyer downloads, optional AI analysis and
+personal backups. Getting-started steps and help use plain language. Supporting
+text uses 16 px type with relaxed line spacing and bounded paragraph widths.
+Help explains automatic saving, cookie access, export/restore, shared listing
+edits and private lists, and preserves the caveat that StatCan averages include
+sales and promotions. README descriptions and affected browser save assertions
+have been updated.
+
+Verification: 134/134 Node tests, TypeScript, ESLint, changed-file
+formatting, production webpack build and git whitespace checks pass. The first
+production browser run passed 42/44 scenarios, including all new icon, pending,
+failure/retry, timer-renewal and layout checks, plus welcome navigation at 320,
+390 and 1280 px. The layout checks measure unchanged document height, content
+position, navigation height and indicator width before/during/after success.
+Reviewed phone and desktop welcome screenshots. A second run passed 19/20 Browse
+and analysis scenarios; one initial-grid count check timed out. The final focused
+run passed 9/9 scenarios, including all new icon/welcome checks and reruns of that
+desktop grid check and an initially rejected product-edit price write.
+
+One existing price-comparison scenario remains failing: after a manual price
+change it expects "$0.75 per kg" but the item has no selected comparison. It
+fails at the same assertion on an untouched HEAD snapshot built separately in
+/tmp. That baseline also passed the isolated desktop/product-edit reruns and its
+complete 5-test product-details suite. No comparison behavior was changed to
+hide the baseline failure. These results include reruns, not a claim that every
+broad test run was clean. Removed the temporary production Playwright config.
+All browser runs used isolated fixtures; no live flyer downloads, AI processing,
+source-schema changes, deployment or external schedule changes were performed.
+
+## 67. Documentation and GitHub preparation (2026-11-24)
+
+The user requested a documentation review and a project ready for GitHub.
+The user explicitly chose to keep the application unlicensed. This work prepares
+local source and checks; no destination repository or hosting target was provided.
+Existing save-icon/welcome changes remain
+in the working tree.
+
+Review found a 1,300-line README mixing current behavior, setup and historical
+changes; stale release instructions said the logo opened Welcome, and several
+guides still described browser-only references that did not affect shared
+filtering. The environment ignore rule covered only `.env.local`. `ingest.log`
+and `flyers.db.lock` remained tracked despite existing ignore entries. No GitHub
+workflow, contribution guide or security-reporting policy existed. Ruff's existing
+format gate reported 17 files requiring formatting.
+
+Replaced the README with a concise overview, verified commands and documentation
+map. Split current instructions into Setup, User guide, Configuration, API,
+Operations and Analysis guides, preserving capture/evaluation and operating
+details from the previous README. Rewrote Release around GitHub publication,
+persistent Node hosting, access controls, staging, backups and rollback. Added a
+documentation index and historical notices on the supplied guideline and plans;
+corrected architecture, matching and pipeline explanations of shared selections,
+private libraries, navigation, source ownership and supported analysis eligibility.
+Application reuse remains unlicensed; third-party notices and StatCan attribution
+remain explicit. No new application reuse rights were assigned.
+
+Added CONTRIBUTING.md, SECURITY.md, a read-only-permission GitHub Actions workflow,
+a production Playwright configuration and `test:e2e:smoke`. CI installs tools,
+runs repository/format/lint/type/unit checks, builds with webpack and runs the
+7-scenario save/welcome smoke selection against isolated fixtures. It does not
+deploy or run live ingestion/model inference. Official Actions repositories were
+checked for the workflow's v7 action usage. The known broader price-comparison
+failure from section 66 is documented separately; passing smoke is not a claim
+that the full browser suite passes.
+
+Fresh-checkout review also found that `next-env.d.ts` is correctly ignored but
+the old typecheck script expected it to exist already. Updated `typecheck` to
+run the installed Next.js `typegen` command before TypeScript, following its
+bundled CLI guide. This generates route/environment declarations without a build.
+
+`check:repo` checks tracked runtime/private files, source size, common credential
+patterns and local Markdown file destinations; it also reviews visible untracked
+source files. Expanded ignores cover environment variants, runtime logs, Next
+build directories and named personal exports while retaining example configs.
+Removed only the log/DB-lock entries from Git's index, preserving both local
+files. Previous history remains intact. A separate local scan inspected 975
+historical blobs across 21 commits and found no matches for the selected private
+key/GitHub/AWS/OpenAI credential patterns or historical environment/database paths.
+This is a bounded pattern check, not a security audit or proof of no private data.
+
+Applied Ruff formatting to its 17 reported Python pipeline/test files. Compared
+every parsed Python AST before/after and found no semantic changes. The original
+flyer invocation, source schemas, existing schedules and data were preserved.
+
+Measured verification:
+
+- 134/134 Node tests, 314/314 Python tests and 22/22 ingest self-checks pass.
+- TypeScript, ESLint, expanded Prettier checks, Ruff lint/format, the production
+  webpack build and git whitespace checks pass.
+- The actual `npm run test:e2e:smoke` command passes 7/7 production browser
+  scenarios using the new configuration and isolated fixtures.
+- The updated typecheck command passes in a separate clean source copy without
+  generated declarations, build output, private environment files or databases.
+  This check reused the installed dependencies; it was not a fresh npm install.
+- Repository checks pass across all 19 Markdown files. Synthetic negative cases
+  reject tracked DB/env files, a missing local link and a fake token pattern;
+  the repaired fixture passes. Ignore checks retain example configs while
+  excluding real env variants, generated state and personal exports.
+- The native SQLite module loads locally and reports SQLite 3.53.4. Local
+  validation used Node 24.3.0 and Python 3.13.9; GitHub's Ubuntu/Node 24/Python 3.12
+  workflow awaits its first hosted run after publication. Target-host installation,
+  live dependency advisories, upstream services and production backups are not
+  verified by these local results.
+
+There is no configured Git remote. No commit, push, deployment, live ingest,
+database deletion, source migration, external schedule change or history rewrite
+was performed. The application is prepared for review/commit and publication;
+running it still requires the persistent host and operator configuration in
+RELEASE.md.
+
+## 68. Remove hosted CI to avoid possible charges (2026-11-24)
+
+The user requested removing or commenting out GitHub CI if it can cost money.
+GitHub's billing documentation confirms standard public-repository runners are
+free, while private-repository compute beyond included usage can be billed.
+Removed `.github/workflows/ci.yml`, superseding section 67's hosted CI setup.
+No Actions workflows remain enabled. Retained all local test/build commands and
+the production smoke configuration. Updated README, contribution, release and
+security guidance to describe local validation, and removed the empty `.github`
+directory from the Prettier input list. No hosted workflow was run or remote
+account setting changed. Verified repository links/hygiene, formatting and Git
+whitespace after removal; application behavior is unchanged.

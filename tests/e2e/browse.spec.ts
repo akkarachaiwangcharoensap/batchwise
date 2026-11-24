@@ -185,8 +185,8 @@ test("stored preview agrees with the price and one-unit package pricing survives
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel.getByLabel("Package weight or count", { exact: true }).fill("1");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
   await page.reload();
   await openItemEditor(page);
   await expect(panel).toHaveAttribute("aria-busy", "false");
@@ -426,7 +426,7 @@ test("searchable reference, province, trend and quantity preferences", async ({
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
   await expect(panel).toContainText("$1.00 per kg");
   await waitQuantity(page, "2");
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
   await page.reload();
   await openItemEditor(page);
   await expect(panel).toContainText("$1.00 per kg");
@@ -597,7 +597,7 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   await expect(flyer).toContainText("$2.20");
   await expect(flyer).toContainText("$4.98 for 4.98 lb");
   await waitQuantity(page, "4.98");
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
   await page.reload();
   await openItemEditor(page);
   await expect(flyer).toContainText("$2.20");
@@ -613,7 +613,7 @@ test("a $4.98 per pound flyer displays $10.98 per kg and converts back", async (
   await panel.locator(".quantity-adjustment").screenshot({
     path: "test-results/flyer-price-details-mobile.png",
   });
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
   await page.reload();
   await openItemEditor(page);
   await expect(flyer).toContainText("$10.98");
@@ -743,7 +743,7 @@ test("price details autosave the final edit and retain saved values for invalid 
   await quantity.fill("2");
   await quantity.fill("3");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
   await quantity.fill("");
   await expect(panel).toContainText("Not saved: enter a positive quantity");
   await page.reload();
@@ -757,7 +757,7 @@ test("price details autosave the final edit and retain saved values for invalid 
     };
   });
   await quantity.fill("4");
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
   let choiceKey = "";
   await expect
     .poll(async () => {

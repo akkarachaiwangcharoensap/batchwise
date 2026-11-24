@@ -201,7 +201,7 @@ test("watchlist uses current edited flyer facts and saved price details, includi
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
   await page
     .getByRole("button", { name: "Add Apples 1 kg to watchlist", exact: true })
     .click();

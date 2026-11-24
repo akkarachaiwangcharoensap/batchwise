@@ -7,10 +7,7 @@ import re
 IDENTITIES = json.loads(
     (Path(__file__).resolve().parents[2] / "data/curated/product-identities.json").read_text()
 )
-RULES = [
-    {**rule, "regex": re.compile(rule["pattern"], re.I)}
-    for rule in IDENTITIES
-]
+RULES = [{**rule, "regex": re.compile(rule["pattern"], re.I)} for rule in IDENTITIES]
 
 
 def product_identity(name: str, brand: str = "") -> dict | None:

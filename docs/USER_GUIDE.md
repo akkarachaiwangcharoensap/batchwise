@@ -1,0 +1,165 @@
+# User guide
+
+## Find grocery offers
+
+Browse is `/`. Use **Search products** on any page. Typing shows suggestions;
+choose an offer to open it, or press Enter/Search to apply the search with your
+browsing filters retained. Arrow keys select suggestions and Escape closes them.
+Press `/` to focus search. **Filter flyer products** on Browse narrows the grid
+without changing the selected store, category or reference province.
+
+Categories allow multiple selections. Filters appear beside the grid on desktop
+and in a bottom sheet on phones. Store search narrows the store list.
+
+| Control                       | Meaning                                                                                      |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| Not Expired                   | Keeps offers with known end dates that have not passed. Upcoming offers can remain included. |
+| Groceries                     | Hides recognized non-food items; uncertain items remain visible.                             |
+| Confident categories          | Hides low-confidence category guesses.                                                       |
+| Freshness stated in the flyer | Hides freshness labels that were only assumed.                                               |
+| Price vs average              | Any, Below average or Above average, using a valid comparison for the same quantity.         |
+| Reference province            | Changes the monthly-average area without filtering flyer stores.                             |
+
+Unit sorting compares only the chosen compatible unit. Open a product for its
+image, source price, quantity evidence, explanation and similar offers elsewhere.
+
+## Current and previous flyers
+
+Shopping weeks run Thursday through Wednesday in Eastern time. **Current flyers**
+includes stored offers overlapping this week, including ended or upcoming offers.
+Labels identify those dates; the shopping-week grouping does not extend a sale.
+
+**Previous flyers** starts with a week list. Choose **View week**, use the week
+picker or move with **Newer week / Older week**. **All weeks** returns to the list.
+The expiry-month option remains under **Other date options**. Choosing a week
+clears the month, and choosing a month clears the week. Counts follow filters;
+multiweek offers may appear in more than one week.
+
+Week and filter links are bookmarkable. Opening an item and using Browse restores
+filters, loaded results and scroll position. History contains retained expired
+offers, not immutable snapshots of every ingestion or price revision. Deleted
+and overwritten facts cannot be reconstructed here.
+
+## Price comparisons
+
+The comparison panel names the reference product and shows both prices for the
+same amount, their calculated difference, region, month and confidence. Bars give
+a visual comparison with numeric amounts and labels. Unknown quantities,
+incompatible units and unsuitable matches have no numeric result.
+
+Statistics Canada averages include sales and promotions. They are monthly
+observations, not current offers or an inflation index. A below-average price
+does not guarantee savings. Source flags and match confidence describe different
+things. [Matching](MATCHING.md) explains the rules and limits.
+
+**Change reference** opens the Comparison tab. Search Statistics Canada products
+or choose a custom reference. An approximate relationship stays labelled
+approximate. Remove a reference to leave the listing without it, or use **Reset
+to suggested reference** to restore automatic selection.
+
+If quantity is unclear, enter the amount covered by the stated price. For
+`$4.98/lb`, choose a rate of **1 lb**, not a package of 4.98 lb. Package and rate
+choices save automatically; invalid input stays visible with an explanation.
+Assumptions are labelled estimates. Mass, volume and count are not interchangeable.
+
+**Price vs average** uses the signed percentage, including differences inside the
+near-average color band. Equal and non-comparable prices remain under Any.
+Private automatic custom references can give different results for another
+profile. Changing this selector clears the legacy comparison-status filter.
+The average view updates on reference changes, dataset events and new requests;
+reload after external source changes made while this view is idle.
+
+## Monthly price trends
+
+Open **Price trends** (`/trends`) to search imported products by name or size,
+then choose a product, geography and year. Missing observations stay gaps. Hover,
+tap, use month controls, or focus the chart and use arrow keys. Compatible weight
+series support per kg/per lb; fixed packages retain their published basis.
+
+Search, product, geography, year and result page are bookmarkable. The explorer
+does not silently replace an unavailable region. Whitehorse and Yellowknife are
+city series. Visiting the page reads stored data and never starts a download.
+
+## Watchlist and shopping lists
+
+Use a bookmark to save an offer into the selected Watchlist group. **Save to…**
+chooses a group directly. In Watchlist (`/plan`), type a grocery need or select a
+flyer suggestion to save its exact offer. Re-selecting the same offer/group keeps
+its quantity and checkmark.
+
+Create groups, rename or reorder them in **Group settings**, move items, set
+quantities and check off purchases. Checkmarks survive refreshes. Removing an
+item offers Undo. Deleting a group keeps its items in a remaining group.
+
+**Check prices** searches loaded flyers; it does not download new ones. A verified
+new offer is shown separately from the saved original. Ambiguous alternatives
+require **Use this deal**. Expired, upcoming, missing and unverified offers stay
+saved and carry availability labels. **Price breakdown** explains package
+rounding and estimated cost; conditional or incompatible calculations are flagged.
+
+Under **Print and share**, print the current group or all groups, save a PDF using
+the browser print dialog, copy/download text, or open a draft in your email app.
+Completed items are excluded by default. The app does not send email itself.
+
+## Correct an item
+
+Use **Edit item** on the Overview tab:
+
+- **Price & size:** correct the price, name, description or explicit flyer quantity.
+  Text/quantity uses **Save product details**; price edits autosave after a pause
+  or leaving the field. **Restore source price** removes a correction. Store
+  comes from the source retailer.
+- **Comparison:** choose a reference, region, relationship and pricing basis.
+- **Category:** choose a correction or **Automatic** to restore the suggestion.
+
+Price corrections accept positive CAD amounts up to $100,000 with at most two
+decimal places. Source evidence is retained; corrections do not transfer blindly
+to changed listings. Editing requires [local/token access](CONFIGURATION.md#access-controls).
+Tokens are not saved in browser storage.
+
+Close with Close or Escape. Arrow keys navigate tabs. **Change history** lists
+saved old/new values. Clearing history removes timeline entries without reverting
+active corrections. **AI analysis** keeps evidence and suggestions separate.
+
+## Custom references
+
+Use **More → Your data → Custom references** (`/references`) to add, edit, search
+or delete estimates. Enter a name, CAD amount, quantity and unit; date, area and
+source notes are optional. Each profile can hold up to 100 references. They work
+without StatCan data and have no invented monthly history.
+
+Selecting an entry for a listing shares that reference snapshot. The rest of the
+library stays private. Editing/deleting an entry updates its linked shared
+snapshot when it still agrees with the previous entry. Automatic suggestions use
+the current profile's library and remain estimates; ambiguous matches stay empty.
+
+## Saving and privacy
+
+Lists, filters, reference geography and custom libraries save in the server's
+personal database, identified by an HttpOnly browser profile cookie. There is no
+sign-in or automatic device synchronization. Clearing the cookie loses access,
+not the stored records. Export/restore in **Your data** transfers data between
+browsers. Keep an export before clearing cookies.
+
+Product corrections, selected listing references and comparison settings are
+shared across the app. Earlier profile-specific choices can remain until a
+shared choice supersedes them. URLs take precedence over saved browsing filters.
+Search and navigation caches stay in session storage/memory.
+
+A spinner beside the logo indicates pending saves; a check briefly confirms
+success. Its space stays reserved. Errors and conflicts have recovery controls.
+Unsaved edits remain in the current tab for retry/export, but cannot survive a
+forced tab close. Wait for saving to finish before closing. Conflicting changes
+do not silently overwrite another tab's saved version.
+
+Old localStorage values import once without replacing server records and remain
+as an import backup. Exports include personal records, not flyer datasets or raw
+AI evidence. Restore replaces matching records and can update shared references
+included in those choices. See [backups](RELEASE.md#backups-and-rollback).
+
+## Update data and analyze offers
+
+Settings saves a postal code without downloading. **Flyers & analysis** (`/data`)
+owns downloads, optional analysis, source groups and tools. [Operations](OPERATIONS.md)
+explains deletion and backups. [Analysis](ANALYSIS.md) covers optional tools,
+supported categories and evidence limits. Visiting Browse does not download flyers.

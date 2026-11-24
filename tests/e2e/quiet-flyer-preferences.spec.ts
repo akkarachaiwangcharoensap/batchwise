@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures";
 
-test("switching flyer periods saves quietly while watchlist saves still confirm", async ({
+test("flyer preferences and watchlist changes confirm with icons without a banner", async ({
   page,
 }) => {
   await page.goto("/");
@@ -33,6 +33,9 @@ test("switching flyer periods saves quietly while watchlist saves still confirm"
         );
       })
       .toBe(period);
+    await expect(
+      page.locator('.save-status[data-state="saved"]'),
+    ).toBeVisible();
     await expect(page.locator(".user-save-status")).toHaveCount(0);
   }
   expect(
@@ -46,5 +49,6 @@ test("switching flyer periods saves quietly while watchlist saves still confirm"
     .first()
     .getByRole("button", { name: /Add .* to watchlist/ })
     .click();
-  await expect(page.locator(".user-save-status")).toHaveText("Saved.");
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0);
 });

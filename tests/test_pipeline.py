@@ -440,14 +440,23 @@ def test_kg_package_and_per_kg_price_agree():
 
 def test_potato_series_uses_explicit_offer_basis():
     amount = {
-        "category": "produce", "category_confidence": "high", "storage": "fresh",
-        "price": 3.94, "calc_unit": "per_100g", "calc_unit_price": 0.0869,
-        "name": "10 lb bagged russet potatoes", "calc_basis": "package size '10 lb'",
+        "category": "produce",
+        "category_confidence": "high",
+        "storage": "fresh",
+        "price": 3.94,
+        "calc_unit": "per_100g",
+        "calc_unit_price": 0.0869,
+        "name": "10 lb bagged russet potatoes",
+        "calc_basis": "package size '10 lb'",
     }
     products = [
         {
-            "product_id": pid, "display_name": name, "original_label": f"{name}, {label}",
-            "canonical_unit": "per_100g", "unit_quantity": units, "category": "produce",
+            "product_id": pid,
+            "display_name": name,
+            "original_label": f"{name}, {label}",
+            "canonical_unit": "per_100g",
+            "unit_quantity": units,
+            "category": "produce",
         }
         for pid, name, label, units in [
             ("30", "Potatoes", "4.54 kilograms", 45.4),
@@ -459,8 +468,23 @@ def test_potato_series_uses_explicit_offer_basis():
     bag = choose(amount, products, {})
     assert bag["product_id"] == "30"
     assert bag["package_match"] is True
-    assert choose({**amount, "name": "Russet potatoes", "calc_basis": "priced per 1 kg"}, products, {})["product_id"] == "46"
+    assert (
+        choose({**amount, "name": "Russet potatoes", "calc_basis": "priced per 1 kg"}, products, {})[
+            "product_id"
+        ]
+        == "46"
+    )
     assert choose({**amount, "name": "10 lb or 5 lb russet potatoes"}, products, {})["product_id"] is None
-    assert choose({**amount, "name": "5 lb russet potatoes", "calc_basis": "package size '5 lb'"}, products, {})["product_id"] is None
+    assert (
+        choose({**amount, "name": "5 lb russet potatoes", "calc_basis": "package size '5 lb'"}, products, {})[
+            "product_id"
+        ]
+        is None
+    )
     assert choose({**amount, "name": "Sweet potatoes"}, products, {})["product_id"] == "47"
-    assert choose({**amount, "name": "Frozen french fried potatoes", "storage": "frozen"}, products, {})["product_id"] == "50"
+    assert (
+        choose({**amount, "name": "Frozen french fried potatoes", "storage": "frozen"}, products, {})[
+            "product_id"
+        ]
+        == "50"
+    )

@@ -51,13 +51,20 @@ def record(root, item, stage, outcome, *, result=None, message=None):
             and state.get("outcome") == "succeeded"
             and state.get("stage") == "validation"
             and state.get("result", {}).get("extracted_at") == result.get("extracted_at")
-            and (not result.get("analysis_snapshot") or state.get("result", {}).get("analysis_snapshot") == result["analysis_snapshot"])
+            and (
+                not result.get("analysis_snapshot")
+                or state.get("result", {}).get("analysis_snapshot") == result["analysis_snapshot"]
+            )
             and state.get("result", {}).get("status") == result.get("status")
             and state.get("result", {}).get("fields") == result.get("fields")
             and state.get("result", {}).get("field_origins") == result.get("field_origins")
-            and (not result.get("application") or state.get("result", {}).get("application") == result["application"])
+            and (
+                not result.get("application")
+                or state.get("result", {}).get("application") == result["application"]
+            )
             and state.get("result", {}).get("detail_evidence") == result.get("detail_evidence")
-            and state.get("result", {}).get("reference_classification") == result.get("reference_classification")
+            and state.get("result", {}).get("reference_classification")
+            == result.get("reference_classification")
         ):
             return
         if (

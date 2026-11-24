@@ -127,7 +127,8 @@ def candidates(item: dict, fields: dict, ocr: str, *, replace=False) -> tuple[di
     elif (
         fields["category"] == "uncategorized"
         or fields["category"] != item.get("category", fields["category"])
-        or category["category_confidence"] == "high" and category["category"] != fields["category"]
+        or category["category_confidence"] == "high"
+        and category["category"] != fields["category"]
     ):
         review.append("The product category needs independent identity evidence.")
     if replace or title != item["name"]:
@@ -174,7 +175,11 @@ def candidates(item: dict, fields: dict, ocr: str, *, replace=False) -> tuple[di
         if not VALIDITY.fullmatch(line)
     )
     if fields.get("conditions") or RESTRICTION.search(purchase_text):
-        return updates, reasons, [*review, "Check possible purchase conditions before using these prices or quantities."]
+        return (
+            updates,
+            reasons,
+            [*review, "Check possible purchase conditions before using these prices or quantities."],
+        )
 
     amount_text = fields.get("price_text") or ""
     amounts = prices(ocr)
@@ -184,7 +189,11 @@ def candidates(item: dict, fields: dict, ocr: str, *, replace=False) -> tuple[di
         and prices(amount_text) == {popup}
     )
     if not price_match:
-        return updates, reasons, [*review, "The visible current price could not be confirmed as a single amount."]
+        return (
+            updates,
+            reasons,
+            [*review, "The visible current price could not be confirmed as a single amount."],
+        )
     size = fields.get("quantity_text")
     if size:
         try:

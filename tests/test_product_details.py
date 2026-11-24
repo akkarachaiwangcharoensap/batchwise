@@ -92,12 +92,15 @@ def test_application_keeps_ambiguous_quantities_in_review(description):
     offer["price"] = 4.99
     offer["evidence"]["description"] = description
     changes, _, review = candidates(offer, model(), f"Apples\n{description}\n$4.99")
-    assert set(changes) == {"description", "price"} and review == ["Package size or pricing unit needs confirmation."]
+    assert set(changes) == {"description", "price"} and review == [
+        "Package size or pricing unit needs confirmation."
+    ]
 
 
 def build_offer(config):
     with closing(flyer_ingest.connect(str(config.flyer))) as conn:
         from datetime import datetime, timedelta, timezone
+
         clock = datetime.now(timezone.utc)
         timestamp = (clock - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
         conn.execute(
@@ -216,21 +219,31 @@ def test_override_and_reset_are_logged_when_the_displayed_name_is_equal(config):
     first = edit(config, {**request, "revision": "", "fields": {"name": "Apples"}})
     assert first["changed"]
     stored = read_json(storage(config))["offers"][source["key"]]
-    assert stored["history"][0]["changes"] == [{
-        "field": "name_source", "before": "Original flyer", "after": "Manual override",
-    }]
+    assert stored["history"][0]["changes"] == [
+        {
+            "field": "name_source",
+            "before": "Original flyer",
+            "after": "Manual override",
+        }
+    ]
     edit(config, {**request, "revision": stored["revision"], "fields": {"name": None}})
     stored = read_json(storage(config))["offers"][source["key"]]
-    assert stored["history"][1]["changes"] == [{
-        "field": "name_source", "before": "Manual override", "after": "Original flyer",
-    }]
+    assert stored["history"][1]["changes"] == [
+        {
+            "field": "name_source",
+            "before": "Manual override",
+            "after": "Original flyer",
+        }
+    ]
 
 
 def test_verified_analysis_replaces_a_populated_quantity_and_updates_reference(config, tmp_path, monkeypatch):
     build_offer(config)
     monkeypatch.setenv("FLYER_PRICE_OVERRIDES", str(tmp_path / "prices.json"))
     with sqlite3.connect(config.flyer) as conn:
-        conn.execute("UPDATE items SET price=4.99,calc_unit='per_100g',calc_unit_price=4.99,calc_basis=\"package size '100 g'\" WHERE id=1")
+        conn.execute(
+            "UPDATE items SET price=4.99,calc_unit='per_100g',calc_unit_price=4.99,calc_basis=\"package size '100 g'\" WHERE id=1"
+        )
     offer = weekly.source_inventory(config.flyer, [1])[0]
     offer["evidence"] = {**verified_offer()["evidence"], "description": "Grown in Canada\n115 g"}
     values, reasons, issues = candidates(offer, model(), "Apples\nGrown in Canada\n115 g\n$4.99")
@@ -240,8 +253,11 @@ def test_verified_analysis_replaces_a_populated_quantity_and_updates_reference(c
         assert effective["calc_basis"] == "package size '115 g'"
         assert original["calc_basis"] == "package size '100 g'"
         return {
-            "product_id": "30", "series": "Apples, 115 grams", "generation": "catalog-v1",
-            "unit": "per_100g", "category": "produce",
+            "product_id": "30",
+            "series": "Apples, 115 grams",
+            "generation": "catalog-v1",
+            "unit": "per_100g",
+            "category": "produce",
         }, {"product_id": "31", "series": "Apples, 100 grams"}
 
     result = {"extracted_at": "2026-11-18T12:00:00Z", "fields": model()}

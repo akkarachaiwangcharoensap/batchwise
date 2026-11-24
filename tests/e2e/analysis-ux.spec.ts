@@ -85,7 +85,7 @@ test("reference removal and product edits reach a separate browser", async ({
   await expect(
     page.getByRole("link", { name: "Choose reference", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.locator('.save-status[data-state="saved"]')).toBeVisible();
   const other = await browser.newContext();
   try {
     const reader = await other.newPage();

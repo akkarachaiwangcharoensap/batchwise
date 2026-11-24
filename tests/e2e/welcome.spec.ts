@@ -10,21 +10,32 @@ for (const width of [320, 390, 1280]) {
       "Find offers. Plan your grocery shop.",
     );
     await expect(page.locator(".welcome-steps > li")).toHaveCount(3);
-    await expect(page.locator(".welcome-features > li")).toHaveCount(6);
+    await expect(page.locator(".welcome-features > li")).toHaveCount(10);
     for (const title of [
       "Find current offers",
       "Revisit past weeks",
       "Compare prices",
+      "Explore monthly price trends",
       "Keep a grocery watchlist",
       "Adjust item details",
-      "Keep your data up to date",
+      "Use your own reference prices",
+      "Download new flyers",
+      "Review offers with AI",
+      "Back up your lists and settings",
     ])
       await expect(
         page.getByRole("heading", { name: title, exact: true }),
       ).toBeVisible();
-    await page.getByText("Where is my list saved?", { exact: true }).click();
+    await page
+      .getByText("How do saves and backups work?", { exact: true })
+      .click();
     await expect(page.locator(".welcome-notes")).toContainText(
-      "Profiles do not sync between devices",
+      "devices do not sync automatically",
+    );
+    await expect(page.getByRole("main")).not.toContainText("—");
+    await expect(page.locator(".welcome-features p").first()).toHaveCSS(
+      "font-size",
+      "16px",
     );
     expect(
       await page.evaluate(

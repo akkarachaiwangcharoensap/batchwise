@@ -87,7 +87,9 @@ def resolve_reference(config, family, effective, original):
     if not family or not config.statscan.is_file() or safe_quantity(effective):
         return None, None
     with readonly(config.statscan) as catalog:
-        generation = catalog.execute("SELECT generation_id FROM ingest_runs ORDER BY id DESC LIMIT 1").fetchone()
+        generation = catalog.execute(
+            "SELECT generation_id FROM ingest_runs ORDER BY id DESC LIMIT 1"
+        ).fetchone()
         products = [dict(p) for p in catalog.execute("SELECT * FROM products")]
     if not generation:
         return None, None
@@ -95,7 +97,11 @@ def resolve_reference(config, family, effective, original):
     seed = seeds(config, set(by_id))
     match = choose(effective, products, seed)
     selected = by_id.get(match["product_id"])
-    if not selected or selected["display_name"] != family or selected["canonical_unit"] != effective["calc_unit"]:
+    if (
+        not selected
+        or selected["display_name"] != family
+        or selected["canonical_unit"] != effective["calc_unit"]
+    ):
         return None, None
     previous = by_id.get(choose(original, products, seed)["product_id"])
     return {

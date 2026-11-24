@@ -1,0 +1,136 @@
+# API reference
+
+Routes run on Node.js and read stored data unless a write is explicitly listed.
+See the route implementations in [app/api](../app/api) for complete response
+types and validation. Responses extend the original flyer contract additively.
+Source APIs do not accept filesystem paths or upstream URLs from clients.
+
+## Browse and item reads
+
+`GET /api/items` returns `{items, total, facets, meta}` with private, no-store
+caching. Each item can include a nullable benchmark, source/correction fields,
+offer status and analysis provenance.
+
+| Parameter                         | Values or behavior                                                                                        |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `q`                               | Search name/brand words; bounded input.                                                                   |
+| `category`, `storage`, `merchant` | Existing category/freshness/store selections; multiple values use commas.                                 |
+| `postal`                          | Flyer-location filter.                                                                                    |
+| `province`                        | Independent reference-region code, such as `ON` or `CA`.                                                  |
+| `food=0`                          | Includes non-grocery items.                                                                               |
+| `confident=1`, `strict=1`         | Require confident category or explicitly stated freshness.                                                |
+| `not_expired=1`                   | Known effective end timestamp has not passed; can include upcoming offers.                                |
+| `period`                          | `current` (default) or `past`.                                                                            |
+| `group=week`                      | Browse shopping-week grouping, including ended/upcoming offers overlapping the current week.              |
+| `week`                            | Thursday `YYYY-MM-DD`; takes precedence over `month` in past browsing.                                    |
+| `month`                           | Legacy stored-UTC expiry month, `YYYY-MM`.                                                                |
+| `sort`                            | `name`, `store`, `price`, `unit`, `recent`, `benchmark`.                                                  |
+| `unit`                            | `per_100g`, `per_100ml`, `per_each`.                                                                      |
+| `average`                         | `any`, `below`, `above`; signed active comparison before filtering/pagination.                            |
+| `benchmark=1`                     | Requires a product match, including non-comparable matches.                                               |
+| `comparison`                      | Comma-separated `below_benchmark`, `near_benchmark`, `above_benchmark`, `not_comparable`, `no_benchmark`. |
+| `benchmark_confidence`            | `high` or `all`; high-confidence restrictions apply by default in comparison/savings views.               |
+| `limit`, `offset`                 | Maximum 200 items; offset clamped to 0–1,000,000,000.                                                     |
+
+`average` results can depend on the request's browser profile and private custom
+library; responses vary by cookie. Percent differences use `(flyer-reference) /
+reference * 100`. Internal canonical unit fields remain per 100 g, 100 mL or each;
+presentation can use the reference's actual published package basis.
+
+Without `group=week`, current/expired API behavior retains its timestamp-based
+semantics. With week grouping, effective item dates override flyer dates; an
+unknown start uses the known end. Invalid weeks are ignored. The current week is
+excluded from the previous-week index. Week/month apply to past browsing only.
+
+`meta` includes dataset freshness/generations, current/period totals, past-month
+and week summaries where applicable. Overlapping week counts cannot be summed
+as unique offers. `offer_status` is `active`, `ended`, `upcoming` or `unknown`.
+
+`GET /api/items/:id/benchmark` accepts `product`, `postal` and `province`, and
+returns the catalog, selected reference, applicable observation and history.
+`product=none` selects no reference. It works without an automatic matcher result;
+missing StatCan data returns 503. The server item page is `/item/:id`.
+
+`GET /api/cart?ids=…&postal=…&province=…` re-reads saved listing IDs for availability,
+quantity and price estimates. `/api/planner` serves the retained planner search
+contract. These reads do not ingest flyers or change saved lists.
+
+## Statistics Canada explorer
+
+- `GET /api/statscan/products?q=apples&limit=25&offset=0`: product page, total,
+  geographies and source metadata. Search is capped at 100 characters; default
+  page size 25, maximum 100; offset is bounded to one billion.
+- `GET /api/statscan/products/:id?geography=6`: exact product/geography history,
+  latest usable value and source metadata. Geography defaults to Canada. IDs
+  are source member IDs, not province codes. History retains raw/canonical prices,
+  flags, comparability reasons, vectors and coordinates.
+
+Invalid explorer input returns 400, unknown members 404 and unavailable sources 503. An empty loaded source returns an empty catalog. Missing values remain gaps.
+
+## Personal data and shared reference records
+
+`GET /api/user-data` establishes/loads the browser profile cookie and returns
+`{records:[{key,value,version}], migrated}`. `POST` imports legacy values once;
+`PATCH` saves `{changes:[{key,value,version,itemEdit?}]}` transactionally. A null
+value is a versioned deletion tombstone. No profile ID is accepted from clients.
+
+Writes require the profile cookie, JSON and same-origin access. Unsupported media
+types return 415, oversized requests 413, conflicts 409, malformed values 400 and
+missing sessions 401. Limits include 1,000 records, 10 MB per profile and 8 MB per
+request. Responses are private/no-store and vary by cookie.
+
+Lists, filters and custom libraries are profile-scoped. Listing reference choices
+are stored in a shared namespace and affect Browse and item comparisons. An
+`itemEdit` audit scope records supported editor changes. The profile cookie is
+HttpOnly, SameSite=Strict, and Secure for HTTPS requests. Proxy configuration must
+preserve correct protocol/host behavior.
+
+## Protected shared item writes
+
+These operations use the [local/token controls](CONFIGURATION.md#access-controls).
+Always fetch current evidence keys/revisions before a write; conflicts return 409.
+
+| Route                           | Contract                                                                                                              |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/items/:id/price`      | `{item, mode}` including current `price_key` and source/manual values.                                                |
+| `PUT /api/items/:id/price`      | `{price,key,expected}`; null restores source price. Positive prices have at most two decimals and a $100,000 maximum. |
+| `GET /api/items/:id/category`   | Current item and editing mode.                                                                                        |
+| `PUT /api/items/:id/category`   | `{category,key,expected}`; null restores the automatic category.                                                      |
+| `GET /api/items/:id/details`    | Current product correction identity/revision and values.                                                              |
+| `PATCH /api/items/:id/details`  | `{key,revision,fields}` for supported product text and quantity corrections.                                          |
+| `POST /api/items/:id/activity`  | Protected `{key}` action clearing listed AI activity while keeping evidence/corrections.                              |
+| `DELETE /api/items/:id/details` | `{key,event}` removes an event or listed-history cutoff, preserving active corrections.                               |
+
+Price fields include `source_price`, `source_price_display`, `price_key` and
+`price_basis` (`source`, `manual`, `analysis`). Effective price/unit values reflect
+applicable overlays. Source SQLite rows are not rewritten by these routes.
+
+## Datasets and workers
+
+- `GET /api/datasets`: source status, freshness, capabilities, storage/history and
+  recent jobs. Operational paths and tokens are withheld.
+- `POST /api/datasets/{flyers|statscan|matcher}/refresh`: protected enqueue;
+  accepts `{"force":false}` and an optional `postal` for flyer refresh. Returns
+  202 with the job. Duplicate compatible active jobs are reused.
+- `GET /api/jobs/:id`: progress/result of a known job.
+- `POST /api/datasets/cleanup`: protected, validated preview/confirmation actions
+  for source groups, derived data and recognized backup/download files. Use the
+  app's reviewed preview flow; confirmations reject stale fingerprints.
+
+Errors use `{error,hint?}` where supported, with validation, authorization,
+conflict, rate-limit and availability status codes. Writes run in workers,
+separate from read-only source connections. See [operations](OPERATIONS.md).
+
+## Optional analysis
+
+`GET /api/enrichment` reads status. Protected `GET` with `download=results|evidence`
+downloads saved results. Protected `POST` accepts `{action:"start"|"resume"|"restart"}`;
+an empty body preserves the older automatic lifecycle behavior. Starting over
+while another analysis is active returns 409. `/api/enrichment/cancel` stops an
+owned job through the protected cancellation contract.
+
+`/api/items/:id/analysis` exposes individual-item status, lifecycle and activity
+actions; `/api/items/:id/reference-history` exposes the listing-reference timeline.
+These contracts validate source identity and supported actions rather than
+accepting paths, URLs or arbitrary model settings. Read their route files before
+writing an external client. [Analysis](ANALYSIS.md) documents eligibility and limits.

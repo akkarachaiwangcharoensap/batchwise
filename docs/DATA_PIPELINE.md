@@ -2,6 +2,9 @@
 
 Investigated 2026-11-09. This document describes the current implementation first;
 section “Weekly history proposal” is a design checkpoint, **not implemented schema**.
+Current setup and operating instructions are in [SETUP.md](SETUP.md) and
+[OPERATIONS.md](OPERATIONS.md). Later implementation details supersede this
+dated investigation where noted in [PLAN.md](PLAN.md).
 See [architecture](ARCHITECTURE.md) for benchmark publication and generation checks.
 
 ## Current storage and ownership
@@ -12,7 +15,7 @@ See [architecture](ARCHITECTURE.md) for benchmark publication and generation che
 | `statscan.db` | `grocery_pipeline.statscan` | Products, geographies, monthly observations, source flags and successful ingest provenance. Full source monthly history is retained. |
 | `benchmark.db` | `grocery_pipeline.matcher` | Rebuildable matches, comparisons, source identities, seed snapshots and build provenance. Archived matches have bounded retention; this is not flyer price history. |
 | `data/raw`, `data/state` (configurable) | Pipeline worker / CLI | Downloaded archives, conditional-request state, locks, job JSON, logs and failed-attempt audit. Jobs/logs are retained for seven days. |
-| `data/user.db` (`USER_DB`) | Personal-data API | Cookie-isolated profiles, cart/legacy lists and watches under `flyer:shopping-plan:v1`, preferences and evidence-keyed reference choices. WAL transactions and record revisions protect writes. |
+| `data/user.db` (`USER_DB`) | Personal-data API | Cookie-isolated profiles, cart/legacy lists and watches under `flyer:shopping-plan:v1`, preferences and custom libraries; a separate shared namespace holds listing reference choices. WAL transactions and record revisions protect writes. |
 | Browser `localStorage` | Legacy import only | Old durable values are imported once without replacing server values, then left untouched as a backup. No new durable writes. |
 | Browser `sessionStorage` and memory | Browsing UI | Search, bounded result cache, loaded counts, navigation context and scroll restoration. These are disposable caches, not history. |
 
@@ -71,7 +74,7 @@ existing retained rows can remain date-current until their validity ends.
 
 ## Refresh workers and monthly reference data
 
-Settings calls `POST /api/datasets/{flyers|statscan|matcher}/refresh` with the
+Flyers & analysis calls `POST /api/datasets/{flyers|statscan|matcher}/refresh` with the
 existing fixed action and boolean force contract. Security validates origin and
 local-launcher or transient token authorization. The server enqueues a detached
 Python worker and immediately returns a job ID. Duplicate active requests attach
@@ -125,7 +128,8 @@ flowchart TD
 - **Item:** `/item/[id]` calls `getItem()` on the server and can retrieve an
   expired row. `findSimilar()` searches current alternatives conservatively.
   `/api/items/:id/benchmark` reads selected products, geography and monthly history;
-  personal mappings persist in `user.db` and affect display rather than shared source records.
+  listing selections persist in the shared namespace of `user.db` and affect
+  item/Browse comparisons, filters and sorting without rewriting source rows.
 - **Cart:** `usePlanner()` reads hydrated, validated personal database snapshots
   through `/api/user-data` and synchronizes browser tabs. `/api/cart?ids=…&postal=…&province=…` re-reads saved numeric IDs,
   at most 100 per request, returning live rows (including expired ones),
@@ -140,12 +144,11 @@ flowchart TD
 
 ## Old offers in the cart: implemented behavior
 
-The shared navigation shows Browse, Cart (with count) and Settings on every route,
-including item loading/error/not-found states. Product search is embedded in this
-sticky navigation: Browse searches live, while submitting from another page opens
-Browse and retains the saved filter context. The `/` shortcut focuses it throughout
-the app. Browse query context is retained in
-session storage for navigation; item Back retains its existing history restoration.
+The shared navigation shows Browse, Watchlist, Price trends and Flyers & analysis.
+More contains Your data, Settings and How it works; phones use Menu for secondary
+destinations. Search suggestions appear while typing; Enter or Search submits the
+product search and retains browsing context. The `/` shortcut focuses search.
+Session storage preserves disposable navigation state and Back restoration.
 
 The cart now explicitly labels **Expired offer · saved from an older flyer**,
 **Upcoming offer**, **Offer no longer in the data**, and **Offer availability
@@ -255,8 +258,9 @@ A changed category suppresses an incompatible automatic benchmark match. The see
 revision participates in dataset cache invalidation. Selecting Automatic deletes the
 correction. Deployments must share the configured seed file to share edits across instances.
 
-Price and reference preferences still use browser storage. Debounced autosave validates
-explicit quantity edits before replacing a saved choice and reports storage failures.
+Comparison settings and listing references use the shared namespace in `USER_DB`.
+Debounced autosave validates explicit quantities before saving and reports failures.
+Private profile settings and disposable browser caches remain separate.
 
 ## Shared flyer price corrections
 
@@ -459,7 +463,7 @@ was lost. Browser edits are optimistic in memory until acknowledged; failures an
 conflicts are visible, exportable and retryable. Forced closure can lose unsaved
 in-memory edits. Cross-tab messages carry only a reload signal; focus/minute
 revalidation reads saved records. Temporary result caches and navigation state
-remain browser-owned. Exports can be explicitly restored in Settings. Cookie loss
+remain browser-owned. Exports can be explicitly restored in Your data. Cookie loss
 loses profile access, not server records; export/import provides manual recovery
 or transfer. Back up `USER_DB` with SQLite's backup API, including it in server
 backup policy independently of source dataset backups.

@@ -172,7 +172,7 @@ export default function ProductEditor({
       setForm(editorState(body.item));
       setLoadError("");
       setToken("");
-      setMessage("Product details saved.");
+      window.dispatchEvent(new Event("flyer:saved"));
       invalidateResults();
       window.dispatchEvent(new Event(DATA_CHANGED));
       router.refresh();

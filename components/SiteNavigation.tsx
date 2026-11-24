@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { loadPrefs } from "@/lib/prefs";
 import AppLogo from "./AppLogo";
+import SaveStatus from "./SaveStatus";
 import FlyerItemSearch from "./FlyerItemSearch";
 import { FROM_LIST_FLAG } from "./BackLink";
 import { PlannerLink } from "./PlannerActions";
@@ -50,9 +51,12 @@ export function NavigationBar({
   return (
     <header className="site-nav">
       <nav className="site-nav__inner" aria-label="Main navigation">
-        <Link href={browseTo} className="nav__brand" aria-label="Flyers home">
-          <AppLogo />
-        </Link>
+        <div className="site-nav__identity">
+          <Link href={browseTo} className="nav__brand" aria-label="Flyers home">
+            <AppLogo />
+          </Link>
+          <SaveStatus />
+        </div>
         {search ?? (
           <form action="/" role="search" className="site-nav__search">
             <label className="nav__search">

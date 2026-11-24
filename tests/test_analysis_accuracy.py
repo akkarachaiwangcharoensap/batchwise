@@ -20,36 +20,87 @@ from tests.test_enrichment_weekly import hybrid, latest
 from tests.test_product_details import build_offer, model, verified_offer
 
 
-@pytest.mark.parametrize("name", [
-    "AIRTAG APPLE 2E GÉNÉRATION, PQT DE 4", "Apple AirTag 4 pack",
-    "Apple iPhone", "Apple Watch", "Apple iPad", "Apple AirPods",
-])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "AIRTAG APPLE 2E GÉNÉRATION, PQT DE 4",
+        "Apple AirTag 4 pack",
+        "Apple iPhone",
+        "Apple Watch",
+        "Apple iPad",
+        "Apple AirPods",
+    ],
+)
 def test_electronics_win_over_brand_keyword_even_with_stale_produce_category(name):
     assert categorize(name, "", "", "")["category"] == "general_merchandise"
-    result = choose({"name": name, "category": "produce", "category_confidence": "high",
-                     "calc_unit": "per_100g", "calc_unit_price": 99, "storage": "fresh"},
-                    [{"product_id": "21", "display_name": "Apples", "category": "produce", "canonical_unit": "per_100g"}], {})
+    result = choose(
+        {
+            "name": name,
+            "category": "produce",
+            "category_confidence": "high",
+            "calc_unit": "per_100g",
+            "calc_unit_price": 99,
+            "storage": "fresh",
+        },
+        [{"product_id": "21", "display_name": "Apples", "category": "produce", "canonical_unit": "per_100g"}],
+        {},
+    )
     assert result["product_id"] is None and result["method"] == "identity_exclusion"
 
 
-@pytest.mark.parametrize("name,expected", [
-    ("227 g whole white mushrooms", "38"), ("White mushrooms 227 g", "38"),
-    ("Mushrooms 227 g", "38"), ("Organic white mushrooms 227 g", None),
-    ("Frozen mushrooms 227 g", None), ("Stuffed white mushrooms 227 g", None),
-    ("Mushroom sauce 227 g", None),
-])
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("227 g whole white mushrooms", "38"),
+        ("White mushrooms 227 g", "38"),
+        ("Mushrooms 227 g", "38"),
+        ("Organic white mushrooms 227 g", None),
+        ("Frozen mushrooms 227 g", None),
+        ("Stuffed white mushrooms 227 g", None),
+        ("Mushroom sauce 227 g", None),
+    ],
+)
 def test_mushroom_qualifier_exception_is_narrow(name, expected):
-    result = choose({"name": name, "category": "produce", "category_confidence": "high",
-                     "calc_unit": "per_100g", "calc_unit_price": 1.44 / 2.27, "storage": "fresh"},
-                    [{"product_id": "38", "display_name": "Mushrooms", "category": "produce", "canonical_unit": "per_100g"}], {})
+    result = choose(
+        {
+            "name": name,
+            "category": "produce",
+            "category_confidence": "high",
+            "calc_unit": "per_100g",
+            "calc_unit_price": 1.44 / 2.27,
+            "storage": "fresh",
+        },
+        [
+            {
+                "product_id": "38",
+                "display_name": "Mushrooms",
+                "category": "produce",
+                "canonical_unit": "per_100g",
+            }
+        ],
+        {},
+    )
     assert result["product_id"] == expected
 
 
 def test_single_mushroom_series_records_nominal_size_evidence_without_inflating_confidence():
-    product = {"product_id": "38", "display_name": "Mushrooms", "original_label": "Mushrooms, 227 grams",
-               "category": "produce", "canonical_unit": "per_100g", "unit_quantity": 2.27}
-    item = {"name": "227 g whole white mushrooms", "category": "produce", "category_confidence": "high",
-            "calc_unit": "per_100g", "calc_unit_price": 0.6344, "calc_basis": "package size '227 g'", "storage": "fresh"}
+    product = {
+        "product_id": "38",
+        "display_name": "Mushrooms",
+        "original_label": "Mushrooms, 227 grams",
+        "category": "produce",
+        "canonical_unit": "per_100g",
+        "unit_quantity": 2.27,
+    }
+    item = {
+        "name": "227 g whole white mushrooms",
+        "category": "produce",
+        "category_confidence": "high",
+        "calc_unit": "per_100g",
+        "calc_unit_price": 0.6344,
+        "calc_basis": "package size '227 g'",
+        "storage": "fresh",
+    }
     result = choose(item, [product], {})
     assert result["product_id"] == "38" and result["package_match"] is True
     assert result["confidence"] == "low"
@@ -61,7 +112,9 @@ def test_an_uncertain_category_does_not_discard_independently_verified_product_f
     fields = {**model(), "category": "personal_care"}
     updates, reasons, review = candidates(verified_offer(), fields, "Apples\n115 g\n$4.99", replace=True)
     assert {"name", "description", "quantity", "price"} <= updates.keys()
-    assert "category" not in updates and review == ["The product category needs independent identity evidence."]
+    assert "category" not in updates and review == [
+        "The product category needs independent identity evidence."
+    ]
     assert reasons.keys() == updates.keys()
 
 
@@ -97,19 +150,23 @@ def test_weekly_and_single_offer_run_the_same_reference_and_application_stages(c
     monkeypatch.setenv("FLYER_PRICE_OVERRIDES", str(tmp_path / "prices.json"))
     monkeypatch.setenv("FLYER_CATEGORY_OVERRIDES", str(tmp_path / "categories.json"))
     capture = weekly.capture
+
     def verified(*args, **kwargs):
         manifest = capture(*args, **kwargs)
         for item in manifest["items"]:
             item["evidence"].update(verified_offer()["evidence"])
         return manifest
+
     monkeypatch.setattr(weekly, "capture", verified)
     monkeypatch.setattr(weekly, "ocr", lambda *args: {"text": "Apples\n115 g\n$4.99"})
     monkeypatch.setattr(weekly, "text_extract", lambda *args: {"status": "extracted", "fields": model()})
     monkeypatch.setattr(weekly, "shortlist", lambda *args: ("Apples", ["Apples"], {"display_name": "Apples"}))
     checks = []
+
     def classify(*args):
         checks.append("reference")
         return {"status": "confirmed", "family": "Apples"}
+
     monkeypatch.setattr(weekly, "classify_reference", classify)
     monkeypatch.setattr(weekly, "resolve_reference", lambda *args: (None, None))
     weekly.run_weekly(config)
@@ -121,14 +178,32 @@ def test_weekly_and_single_offer_run_the_same_reference_and_application_stages(c
     assert checks == ["reference", "reference"]
 
 
-def test_explicit_reanalysis_replaces_supported_manual_fields_but_preserves_later_edits(config, monkeypatch, tmp_path):
+def test_explicit_reanalysis_replaces_supported_manual_fields_but_preserves_later_edits(
+    config, monkeypatch, tmp_path
+):
     source = build_offer(config)
     monkeypatch.setenv("FLYER_PRICE_OVERRIDES", str(tmp_path / "prices.json"))
     monkeypatch.setenv("FLYER_CATEGORY_OVERRIDES", str(tmp_path / "categories.json"))
     monkeypatch.setenv("PIPELINE_STATE_DIR", str(config.state))
-    edit(config, {**source, "action": "edit", "revision": "", "fields": {"name": "Wrong title", "quantity": {"text": "1 kg", "mode": "package"}}})
-    update_price(config.flyer, tmp_path / "prices.json", {"id": 1, "key": source["price_key"], "price": 8, "expected": None})
-    update_category(config.flyer, tmp_path / "categories.json", {"id": 1, "key": source["key"], "category": "bakery", "expected": None})
+    edit(
+        config,
+        {
+            **source,
+            "action": "edit",
+            "revision": "",
+            "fields": {"name": "Wrong title", "quantity": {"text": "1 kg", "mode": "package"}},
+        },
+    )
+    update_price(
+        config.flyer,
+        tmp_path / "prices.json",
+        {"id": 1, "key": source["price_key"], "price": 8, "expected": None},
+    )
+    update_category(
+        config.flyer,
+        tmp_path / "categories.json",
+        {"id": 1, "key": source["key"], "category": "bakery", "expected": None},
+    )
     offer = weekly.source_inventory(config.flyer, [1])[0]
     offer["evidence"] = verified_offer()["evidence"]
     values, reasons, _ = candidates(offer, model(), "Apples\n115 g\n$4.99", replace=True)
@@ -144,16 +219,34 @@ def test_explicit_reanalysis_replaces_supported_manual_fields_but_preserves_late
     assert set(entry["replaced"]) == {"price", "category"}
     assert config.flyer.read_bytes() == before
     next_start = replacement_start(config, 1)
-    edit(config, {**source, "action": "edit", "revision": entry["revision"], "fields": {"description": "Newer manual edit"}})
+    edit(
+        config,
+        {
+            **source,
+            "action": "edit",
+            "revision": entry["revision"],
+            "fields": {"description": "Newer manual edit"},
+        },
+    )
     changed = deepcopy(read_json(storage(config)))
     outcome = apply_analysis(config, offer, result, values, reasons, replacement=next_start)
     assert not outcome["changes"] and "after analysis started" in outcome["review"][0]
     assert read_json(storage(config)) == changed
     # A later manual category or price selection remains a new correction.
     assert json.loads((tmp_path / "categories.json").read_text())["entries"][0]["category"] == "bakery"
-    assert seed_superseded(config, "category", entry["replaced"]["category"], source["key"], source["source_hash"])
-    assert update_category(config.flyer, tmp_path / "categories.json", {"id": 1, "key": source["key"], "category": "bakery", "expected": "bakery"})["changed"]
-    assert update_price(config.flyer, tmp_path / "prices.json", {"id": 1, "key": source["price_key"], "price": 8, "expected": 8})["changed"]
+    assert seed_superseded(
+        config, "category", entry["replaced"]["category"], source["key"], source["source_hash"]
+    )
+    assert update_category(
+        config.flyer,
+        tmp_path / "categories.json",
+        {"id": 1, "key": source["key"], "category": "bakery", "expected": "bakery"},
+    )["changed"]
+    assert update_price(
+        config.flyer,
+        tmp_path / "prices.json",
+        {"id": 1, "key": source["price_key"], "price": 8, "expected": 8},
+    )["changed"]
     current_category = read_json(tmp_path / "categories.json")["entries"][0]
     assert not seed_superseded(config, "category", current_category, source["key"], source["source_hash"])
     assert read_json(tmp_path / "prices.json")["history"][-1]["before"] == 4.99

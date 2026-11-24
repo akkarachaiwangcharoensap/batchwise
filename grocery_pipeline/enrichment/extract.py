@@ -117,7 +117,8 @@ def fold_text(text: str) -> str:
     import unicodedata
 
     return "".join(
-        character for character in unicodedata.normalize("NFKD", text.casefold())
+        character
+        for character in unicodedata.normalize("NFKD", text.casefold())
         if not unicodedata.combining(character)
     )
 
@@ -320,7 +321,8 @@ def corroborated_pound_size(item, text):
         return None
     title_line = next(
         (
-            line for line in text.splitlines()
+            line
+            for line in text.splitlines()
             if re.fullmatch(rf"\s*{amount}\s+(?:lbs?|Ibs?)\s+{re.escape(name)}\s*", line, re.I)
         ),
         None,
