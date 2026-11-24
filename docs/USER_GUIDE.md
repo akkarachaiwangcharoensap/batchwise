@@ -1,5 +1,12 @@
 # User guide
 
+Batchwise helps you compare Canadian grocery flyer prices and plan your shop.
+Teal marks primary actions and flyer values; blueberry marks navigation and
+reference series. Comparison labels, units and sources explain the numbers.
+The Batchwise logo returns to Browse with your current context. On phones,
+**List** opens your deal watchlist and **Menu** contains the other destinations.
+Keyboard users can use **Skip to content** to pass the persistent navigation.
+
 ## Find grocery offers
 
 Browse is `/`. Use **Search products** on any page. Typing shows suggestions;
@@ -163,6 +170,20 @@ Settings saves a postal code without downloading. **Flyers & analysis** (`/data`
 owns downloads, optional analysis, source groups and tools. Its three tabs separate
 **Update & analyze**, **Stored data**, and **Sources & tools**. Stored data shows
 sizes by category, including recovery backups and retained source downloads.
+
+**Prepare your weekly flyers** groups two separate steps: **Update flyers**
+downloads and saves nearby offers; **Analyze weekly flyer offers** optionally
+checks stored offers across supported categories and all stored locations.
+**Start Analysis** creates a fresh current-week run. **Resume Analysis** appears
+for unfinished or cancelled current-week work and keeps completed results.
+While analysis runs, you can cancel it; wait for confirmation before resuming.
+Data updates and analysis cannot be started together.
+
+Update progress separates fetched flyers, saved offers, removed listings and
+download errors. Saved counts include updated listings as well as new ones.
+The outcome distinguishes saved flyers from price-comparison failures. Expand
+**View update activity** for timestamped details.
+
 [Operations](OPERATIONS.md)
 explains deletion and backups. [Analysis](ANALYSIS.md) covers optional tools,
 supported categories and evidence limits. Visiting Browse does not download flyers.

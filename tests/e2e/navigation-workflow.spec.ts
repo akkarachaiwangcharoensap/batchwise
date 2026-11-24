@@ -50,7 +50,9 @@ for (const width of [320, 1280]) {
     await expect(page.locator(".nav-menu > summary")).toContainText(
       "Your data",
     );
-    await page.getByRole("link", { name: "Flyers home", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Batchwise home", exact: true })
+      .click();
     await expect(page).toHaveURL(browseUrl);
     await expect(page.locator(".tile")).toHaveCount(48);
     await page.locator(".nav-menu > summary").click();

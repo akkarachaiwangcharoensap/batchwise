@@ -28,6 +28,7 @@ export default function DataManagement({
   const control = useDatasetRefresh();
   const [browseTo] = useBrowseContext(browseFrom);
   const [active, setActive] = useState<Tab>(dataTab(initialTab));
+  const [analysisActive, setAnalysisActive] = useState(false);
   useEffect(() => {
     function readLocation() {
       // Keep existing links to page sections working after introducing tabs.
@@ -117,17 +118,41 @@ export default function DataManagement({
         hidden={active !== "update"}
       >
         <section
-          id="update"
-          className="settings-section"
-          aria-labelledby="update-title"
+          className="settings-section flyer-workflow"
+          aria-labelledby="preparation-title"
         >
-          <h2 id="update-title">Update flyers</h2>
-          <FlyerRefresh control={control} browseFrom={browseTo} />
-          <Link className="btn" href={browseTo}>
-            Browse offers
-          </Link>
+          <header className="flyer-workflow__intro">
+            <h2 id="preparation-title">Prepare your weekly flyers</h2>
+            <p>
+              Update nearby offers, then analyze stored offers when you need
+              more detail. Each step runs separately.
+            </p>
+          </header>
+          <section
+            id="update"
+            className="workflow-step"
+            aria-labelledby="update-title"
+          >
+            <div className="workflow-step__heading">
+              <span className="workflow-step__number" aria-hidden="true">
+                1
+              </span>
+              <h3 id="update-title">Update flyers</h3>
+            </div>
+            <FlyerRefresh
+              control={control}
+              browseFrom={browseTo}
+              blockedByAnalysis={analysisActive}
+            />
+            <Link className="btn" href={browseTo}>
+              Browse offers
+            </Link>
+          </section>
+          <WeeklyAnalysis
+            datasetRunning={datasetRunning}
+            onActivityChange={setAnalysisActive}
+          />
         </section>
-        <WeeklyAnalysis datasetRunning={datasetRunning} />
       </div>
       <div
         id="data-panel-storage"

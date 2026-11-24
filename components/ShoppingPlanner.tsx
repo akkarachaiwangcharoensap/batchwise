@@ -149,10 +149,11 @@ export default function ShoppingPlanner() {
     <main className="watch-page">
       <header className="watch-heading">
         <div>
+          <p className="eyebrow">Your grocery game plan</p>
           <h1>
             <Icon name="bookmark" size="lg" /> Deal watchlist
           </h1>
-          <p>Save groceries, compare offers and check off your list.</p>
+          <p>Plan your staples, compare offers and buy the amounts you need.</p>
         </div>
         <div className="watch-check-action">
           <Button disabled={loading} onClick={() => setRevision((v) => v + 1)}>

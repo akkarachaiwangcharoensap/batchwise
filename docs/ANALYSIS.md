@@ -121,7 +121,7 @@ See the [measured checkpoint](ITEM_ENRICHMENT_PLAN.md#14-authorized-phase-3b-ext
 ## Run analysis in the app
 
 Open **Flyers & analysis → Update & analyze → Analyze weekly flyer offers**, then select
-**Start analysis**. Weekly and individual item analysis use the same worker:
+**Start Analysis**. Weekly and individual item analysis use the same worker:
 open the original offer, capture its title/text and screenshots, run English/French
 OCR, extract details with a small local model, verify the reference family against
 the current catalog, and apply only corroborated fields. Weekly analysis covers
@@ -143,14 +143,14 @@ The app stays available while analysis runs.
 Analysis is optional and covers eligible offers across all stored locations, not
 only the postal code most recently refreshed. You can analyze already stored
 offers without downloading again. After fetching more offers in the same week,
-use Restart for a fresh snapshot; Resume retains the existing snapshot.
+use Start Analysis for a fresh snapshot; Resume Analysis retains the existing snapshot.
 
 The page polls progress every two seconds and shows processed/passed/flagged/failed
 counts, estimated remaining time and the latest 30 meaningful events. Progress names
 the product and store being processed, with a link that opens the item in another
 tab. **Cancel analysis** stops the job's owned browser/OCR/model operations; completed
 results remain saved. The page shows **Cancelling…** until the worker confirms it,
-then **Resume analysis**. Cancellation errors never imply the job has stopped.
+then **Resume Analysis**. Cancellation errors never imply the job has stopped.
 
 **Download results & log** is a compact summary of extracted fields, checks and
 activity. It omits repeated counters/settings/hashes and raw OCR from log events.
@@ -194,7 +194,7 @@ worker interruption. The old `ENRICHMENT_SESSION_SECONDS` setting is ignored.
 Results, per-item files and full logs are in `PIPELINE_STATE_DIR/enrichment/`;
 background job metadata/logs use its existing `jobs/` directory. The weekly snapshot
 is invalidated when source fingerprints, week, selected model, runtime/OCR or
-prompt change. Use **Restart analysis** for older produce-only runs; previous
+prompt change. Use **Start Analysis** for older produce-only runs; previous
 evidence and history remain saved.
 
 A three-offer saved-image smoke test took 11.926 seconds including OCR/model startup,
@@ -277,7 +277,7 @@ Inference allows 30–600 seconds per offer; startup allows 15–600 seconds; mo
 threads allow 1–4. These are individual operation limits, not a session deadline.
 A timed-out model server is closed before another offer is processed, preventing
 abandoned work from backing up its queue. The item is logged as timed out and
-analysis continues; **Resume analysis** retries failed offers using saved capture
+analysis continues; **Resume Analysis** retries failed offers using saved capture
 and OCR evidence. Ordinary OCR, extraction, validation and transport failures
 are recorded per offer and never stop the run just because several occur in a
 row. The log explicitly says processing is continuing. A completed run with
@@ -342,20 +342,25 @@ existing category/price seed files. Cached browse responses withhold extraction
 metadata until a fresh response verifies it; optional history files never gate
 source browsing. A stopped worker cannot keep an item labelled as working.
 
-### Start, resume and restart
+### Start and resume
 
-The page shows one fresh-run action: **Start analysis** (teal) before a run this
-week, or **Restart analysis** (amber) afterward. **Resume analysis** (blue) appears
-only for incomplete current-week work, including paused, cancelled or failed
-offers. Completed analysis shows Restart without Resume. While running, the
-fresh-run action shows a disabled progress label and **Cancel analysis** (red)
-is available. Cancel an active run and wait for confirmation before restarting.
-Resume reuses its saved screenshots/OCR/extraction. Restart creates a fresh run,
-recaptures eligible item pages and repeats OCR/model extraction, preserving prior
-run directories and item history. Resume rejects changed weekly source/policy
-settings rather than silently mixing different runs. Older saved runs should use
-Restart after this policy update. The legacy empty POST still resumes matching
-saved state for existing callers; the app sends explicit lifecycle actions.
+The preparation panel has two independent steps: update flyers, then optionally
+analyze stored offers. Downloading flyers never starts analysis automatically.
+**Start Analysis** (teal) always creates a fresh current-week snapshot, captures
+eligible item pages and repeats OCR/model extraction. It preserves previous runs,
+item history and manual edits. **Resume Analysis** (blueberry) appears for
+unfinished current-week work, including paused, cancelled, failed or partial
+runs. Resume reuses saved screenshots/OCR/extraction and retries unfinished or
+failed offers. A completed run shows Start Analysis alone. Previous-week work
+starts with a fresh run rather than resuming an obsolete weekly snapshot.
+
+While running, Start Analysis is disabled and **Cancel analysis** (red) is
+available. Wait for cancellation to be confirmed before resuming or starting a
+fresh run. Active analysis also blocks flyer updates; active data updates block
+both analysis actions. Resume rejects changed weekly source/policy settings;
+select Start Analysis to use the current offers and settings. The API still
+accepts legacy start/resume/restart actions, and an empty POST keeps its existing
+behavior. The weekly UI sends explicit start or resume actions.
 
 **Results & downloads** below progress contains both downloads. The main controls
 remain focused on running/stopping analysis. Progress includes skipped-entry counts

@@ -146,6 +146,7 @@ test("public flyer jobs retain live counts/activity without worker internals or 
     assert.equal(live.events?.length, 30);
     assert.ok(!JSON.stringify(live).includes("SECRET_INTERNAL_PATH"));
     assert.ok(!("pid" in live));
+    assert.equal(live.flyer_result, undefined);
     fs.writeFileSync(
       file,
       JSON.stringify({
@@ -156,7 +157,32 @@ test("public flyer jobs retain live counts/activity without worker internals or 
       }),
     );
     assert.match(getJob(id)!.message, /Flyers were saved/);
+    assert.deepEqual(getJob(id)!.flyer_result, {
+      source_status: "ok",
+      comparison_status: "failed",
+    });
     assert.ok(!JSON.stringify(getJob(id)).includes("SECRET_INTERNAL_PATH"));
+    for (const [result, expected] of [
+      [
+        { flyer_status: "partial" },
+        { source_status: "partial", comparison_status: "not_run" },
+      ],
+      [
+        {
+          flyer_status: "ok",
+          matching: { private_path: "SECRET_INTERNAL_PATH", changed: false },
+        },
+        { source_status: "ok", comparison_status: "checked" },
+      ],
+      [{ flyer_status: "unexpected" }, undefined],
+    ] as const) {
+      fs.writeFileSync(
+        file,
+        JSON.stringify({ ...job, status: "done", result }),
+      );
+      assert.deepEqual(getJob(id)!.flyer_result, expected);
+      assert.ok(!JSON.stringify(getJob(id)).includes("SECRET_INTERNAL_PATH"));
+    }
   } finally {
     if (previous === undefined) delete process.env.PIPELINE_STATE_DIR;
     else process.env.PIPELINE_STATE_DIR = previous;

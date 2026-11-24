@@ -144,9 +144,6 @@ export default function ItemTile({
             {itemName(item)}
           </Link>
         </h3>
-        <Tags item={item} showInfo={false} />
-        <ExtractionBadge item={item} />
-        <BenchmarkBadge benchmark={benchmark} />
         <div className="tile__price">
           <PriceTag item={item} />
           {save ? <p className="tile__save">Save {money(save)}</p> : null}
@@ -156,6 +153,9 @@ export default function ItemTile({
             </p>
           ) : null}
         </div>
+        <Tags item={item} showInfo={false} />
+        <ExtractionBadge item={item} />
+        <BenchmarkBadge benchmark={benchmark} />
         <PlannerActions item={item} />
       </div>
     </article>

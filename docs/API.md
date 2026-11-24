@@ -121,6 +121,13 @@ Errors use `{error,hint?}` where supported, with validation, authorization,
 conflict, rate-limit and availability status codes. Writes run in workers,
 separate from read-only source connections. See [operations](OPERATIONS.md).
 
+Flyer jobs may add `flyer_result` when the worker recorded a source outcome:
+`source_status` is `ok` or `partial`; `comparison_status` is `checked`, `failed`
+or `not_run`. Checked means matching ran against the available reference data,
+not that every offer matched or any prices changed. The object is omitted when
+unknown. Raw matching errors and worker result internals remain private. Existing
+fields and routes are unchanged.
+
 ## Optional analysis
 
 `GET /api/enrichment` reads status. Protected `GET` with `download=results|evidence`

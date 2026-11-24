@@ -107,7 +107,7 @@ test("location save is independent of refresh and retains filters", async ({
     .getByRole("link", { name: "Update flyers for this location" })
     .click();
   await page
-    .getByRole("button", { name: "Refresh flyers", exact: true })
+    .getByRole("button", { name: "Update flyers", exact: true })
     .click();
   expect(calls).toBe(1);
   await page.getByRole("link", { name: "Browse", exact: true }).first().click();

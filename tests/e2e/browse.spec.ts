@@ -86,18 +86,18 @@ for (const width of [390, 1280]) {
       const header = page.locator(".flyer-refresh");
       const initial = loads;
       await header
-        .getByRole("button", { name: "Refresh flyers", exact: true })
+        .getByRole("button", { name: "Update flyers", exact: true })
         .click();
       await expect(
-        header.getByRole("button", { name: "Refreshing flyers…", exact: true }),
+        header.getByRole("button", { name: "Updating flyers…", exact: true }),
       ).toBeDisabled();
       await expect(header.locator(".flyer-fetch-activity")).not.toHaveAttribute(
         "open",
         "",
       );
-      await header.getByText("View refresh activity", { exact: true }).click();
+      await header.getByText("View update activity", { exact: true }).click();
       await expect(
-        header.getByRole("log", { name: "Flyer ingestion activity" }),
+        header.getByRole("log", { name: "Flyer update activity" }),
       ).toContainText("Fetching Fixture Market");
       job.progress!.flyers_fetched = 1;
       job.progress!.items_written = 139;
@@ -105,10 +105,13 @@ for (const width of [390, 1280]) {
       job.stage = "saved";
       job.message = "Fetched Fixture Market flyer: 139 items processed.";
       publish();
-      await expect(header.locator(".flyer-fetch-counts")).toContainText(
-        "1 flyer fetched · 139 items saved",
-        { timeout: 10000 },
-      );
+      const counts = header.locator(".flyer-update-counts > div");
+      await expect(
+        counts.filter({ hasText: "Flyers fetched" }).locator("dd"),
+      ).toHaveText("1", { timeout: 10000 });
+      await expect(
+        counts.filter({ hasText: "Offers saved" }).locator("dd"),
+      ).toHaveText("139");
       await expect(header.getByRole("log")).toContainText(
         "139 items processed",
       );
@@ -120,7 +123,7 @@ for (const width of [390, 1280]) {
       job.message = "Flyers refreshed";
       publish();
       await expect(
-        header.getByRole("button", { name: "Refresh flyers", exact: true }),
+        header.getByRole("button", { name: "Update flyers", exact: true }),
       ).toBeEnabled({ timeout: 10000 });
       await page
         .getByRole("link", { name: "Browse", exact: true })

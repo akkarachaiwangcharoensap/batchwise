@@ -52,7 +52,11 @@ export function NavigationBar({
     <header className="site-nav">
       <nav className="site-nav__inner" aria-label="Main navigation">
         <div className="site-nav__identity">
-          <Link href={browseTo} className="nav__brand" aria-label="Flyers home">
+          <Link
+            href={browseTo}
+            className="nav__brand"
+            aria-label="Batchwise home"
+          >
             <AppLogo />
           </Link>
           <SaveStatus />
@@ -116,14 +120,7 @@ export function NavigationBar({
               }
             >
               <span className="nav-menu__desktop">{utility || "More"}</span>
-              <span className="nav-menu__mobile">
-                {utility ||
-                  (pathname === "/data"
-                    ? "Flyers"
-                    : pathname === "/trends"
-                      ? "Trends"
-                      : "Menu")}
-              </span>
+              <span className="nav-menu__mobile">Menu</span>
               <Icon name="chevronDown" size="sm" />
             </summary>
             <div

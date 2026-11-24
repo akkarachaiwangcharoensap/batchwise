@@ -32,16 +32,19 @@ function duration(seconds: number) {
 
 export default function WeeklyAnalysis({
   datasetRunning = false,
+  onActivityChange,
 }: {
   datasetRunning?: boolean;
+  onActivityChange?: (active: boolean) => void;
 }) {
   const [status, setStatus] = useState<AnalysisStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
   const [pollError, setPollError] = useState("");
   const [token, setToken] = useState("");
   const [pending, setPending] = useState<
-    "start" | "resume" | "restart" | "download" | "cancel" | "evidence" | null
+    "start" | "resume" | "download" | "cancel" | "evidence" | null
   >(null);
   const submitting = useRef(false);
   const sequence = useRef(0);
@@ -55,8 +58,8 @@ export default function WeeklyAnalysis({
   const currentRun = status?.run?.week === week ? status.run : null;
   const currentAnalysis = analysis?.week === week ? analysis : null;
   const hasRun = !!(currentRun || currentAnalysis);
-  const outcome = currentRun?.status ?? currentAnalysis?.outcome ?? job?.status;
-  const progress = currentRun ?? currentAnalysis;
+  const outcome = currentAnalysis?.outcome ?? currentRun?.status ?? job?.status;
+  const progress = currentAnalysis ?? currentRun;
   const resumable =
     !running &&
     hasRun &&
@@ -64,6 +67,10 @@ export default function WeeklyAnalysis({
     (["paused", "partial", "cancelled", "failed"].includes(outcome ?? "") ||
       (!!progress && progress.completed < progress.total));
   const lastEvent = job?.events?.at(-1)?.at;
+  const active = starting || running || !!status?.blocking_href;
+  useEffect(() => {
+    onActivityChange?.(active);
+  }, [active, onActivityChange]);
 
   const update = useCallback(async () => {
     const request = ++sequence.current;
@@ -108,12 +115,13 @@ export default function WeeklyAnalysis({
   }, [pending]);
 
   async function act(
-    action: "start" | "resume" | "restart" | "download" | "cancel" | "evidence",
+    action: "start" | "resume" | "download" | "cancel" | "evidence",
   ) {
     if (
       submitting.current ||
-      (["start", "resume", "restart"].includes(action) && datasetRunning) ||
-      (["start", "resume", "restart"].includes(action) && running) ||
+      (["start", "resume"].includes(action) && !status?.enabled) ||
+      (["start", "resume"].includes(action) && datasetRunning) ||
+      (["start", "resume"].includes(action) && running) ||
       (action === "cancel" && (!job || job.cancel_requested))
     )
       return;
@@ -122,11 +130,12 @@ export default function WeeklyAnalysis({
       return;
     }
     submitting.current = true;
+    setStarting(action === "start" || action === "resume");
     setBusy(true);
     setError("");
     try {
       const response = await fetch(
-        ["start", "resume", "restart"].includes(action)
+        ["start", "resume"].includes(action)
           ? "/api/enrichment"
           : action === "cancel"
             ? "/api/enrichment/cancel"
@@ -134,16 +143,16 @@ export default function WeeklyAnalysis({
               ? "/api/enrichment?download=evidence"
               : "/api/enrichment?download=results",
         {
-          method: ["start", "resume", "restart", "cancel"].includes(action)
+          method: ["start", "resume", "cancel"].includes(action)
             ? "POST"
             : "GET",
           headers: {
-            ...(["start", "resume", "restart", "cancel"].includes(action)
+            ...(["start", "resume", "cancel"].includes(action)
               ? { "Content-Type": "application/json" }
               : {}),
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          ...(["start", "resume", "restart"].includes(action)
+          ...(["start", "resume"].includes(action)
             ? { body: JSON.stringify({ action }) }
             : action === "cancel"
               ? { body: JSON.stringify({ job_id: job!.id }) }
@@ -158,7 +167,7 @@ export default function WeeklyAnalysis({
           body.error ?? "Weekly analysis request failed. Try again.",
         );
       }
-      if (["start", "resume", "restart", "cancel"].includes(action)) {
+      if (["start", "resume", "cancel"].includes(action)) {
         const next = (await response.json()) as Job;
         sequence.current++;
         setStatus((old) => (old ? { ...old, job: next } : old));
@@ -179,17 +188,18 @@ export default function WeeklyAnalysis({
       setError((e as Error).message);
     } finally {
       submitting.current = false;
+      setStarting(false);
       setBusy(false);
     }
   }
 
   return (
-    <section
-      className="settings-section"
-      aria-labelledby="weekly-analysis-title"
-    >
-      <div className="reference-picker-heading">
-        <h2 id="weekly-analysis-title">Analyze weekly flyer offers</h2>
+    <section className="workflow-step" aria-labelledby="weekly-analysis-title">
+      <div className="workflow-step__heading">
+        <span className="workflow-step__number" aria-hidden="true">
+          2
+        </span>
+        <h3 id="weekly-analysis-title">Analyze weekly flyer offers</h3>
         <InfoTip label="About weekly analysis">
           Reads active, non-expired offers in{" "}
           {ANALYSIS_CATEGORIES.map(categoryLabel).join(", ")}. Verified details
@@ -218,17 +228,11 @@ export default function WeeklyAnalysis({
       )}
       <div className="actions analysis-actions" aria-label="Analysis controls">
         <Button
-          className={
-            hasRun ? "analysis-action--restart" : "analysis-action--start"
-          }
+          className="analysis-action--start"
           disabled={!status?.enabled || busy || running || datasetRunning}
-          onClick={() => void act(hasRun ? "restart" : "start")}
+          onClick={() => void act("start")}
         >
-          {running
-            ? "Analysis running…"
-            : hasRun
-              ? "Restart analysis"
-              : "Start analysis"}
+          Start Analysis
         </Button>
         {resumable && (
           <Button
@@ -242,7 +246,7 @@ export default function WeeklyAnalysis({
             }
             onClick={() => void act("resume")}
           >
-            Resume analysis
+            Resume Analysis
           </Button>
         )}
         {running && (
@@ -257,11 +261,19 @@ export default function WeeklyAnalysis({
       </div>
       <p className="analysis-control-help">
         {running
-          ? "Cancel keeps completed work. Wait for the running analysis to stop before starting over."
-          : hasRun
-            ? `${resumable ? "Resume keeps completed work and retries unfinished or failed offers. " : "This week’s analysis is complete. "}Restart captures and analyzes eligible offers again, preserving previous results. After downloading more offers, restart to create a fresh analysis snapshot.`
-            : "Start checks eligible offers already stored for this week. You can keep browsing while analysis runs."}
+          ? "Analysis is running. Cancel keeps completed work; wait for it to stop before starting or resuming."
+          : resumable
+            ? "Resume Analysis keeps completed work and retries unfinished or failed offers. Start Analysis begins a fresh run using the currently stored offers and keeps previous results."
+            : hasRun
+              ? "This week’s analysis is complete. Start Analysis creates a fresh run, including offers downloaded since the last run. Previous results and manual edits are kept."
+              : "Start Analysis checks eligible offers already stored for this week. You can keep browsing while it runs."}
       </p>
+      {!analysis && currentRun && (
+        <p className="analysis-saved-progress">
+          Saved run: {currentRun.completed.toLocaleString()} /{" "}
+          {currentRun.total.toLocaleString()} processed.
+        </p>
+      )}
       {status?.blocking_href && (
         <a className="link-btn" href={status.blocking_href}>
           View running analysis
@@ -289,12 +301,13 @@ export default function WeeklyAnalysis({
       ) : null}
       {pending && (
         <form
+          className="location-form"
           onSubmit={(e) => {
             e.preventDefault();
             void act(pending);
           }}
         >
-          <label>
+          <label className="flyer-refresh-token">
             Analysis token
             <input
               ref={credential}
@@ -302,10 +315,11 @@ export default function WeeklyAnalysis({
               autoComplete="off"
               value={token}
               required
+              aria-describedby="analysis-token-help"
               onChange={(e) => setToken(e.target.value)}
             />
           </label>
-          <p>
+          <p id="analysis-token-help">
             Use the server’s refresh token. It is kept only in memory for this
             request.
           </p>

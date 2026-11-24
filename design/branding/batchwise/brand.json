@@ -1,0 +1,37 @@
+{
+  "name": "Batchwise",
+  "wordmark": "batchwise",
+  "scope": "Canadian grocery flyers, price comparisons and shopping lists",
+  "positioning": "Intentional grocery spending: compare equivalent quantities, plan staples and buy what fits the household's needs.",
+  "palette": {
+    "teal": "#087F72",
+    "tealStrong": "#06675D",
+    "blueberry": "#384B8F",
+    "blueberryStrong": "#293A73",
+    "mint": "#DDEEE8",
+    "lavender": "#E5E9F6",
+    "canvas": "#F7F7F2",
+    "ink": "#242B28",
+    "muted": "#596475",
+    "line": "#DEE3E9"
+  },
+  "roles": {
+    "teal": "Primary actions, flyer values, links and saved states",
+    "blueberry": "Navigation, selected controls, reference series and analytical context",
+    "canvas": "Warm neutral page background",
+    "status": "Retain amber and red for caution and errors, with explicit text labels"
+  },
+  "logo": {
+    "concept": "Two overlapping sheets or portions form a batch; a lowercase b anchors the mark.",
+    "implementation": "Native SVG, revised from the existing vector logo system; no raster generation or new dependency.",
+    "appComponent": "components/AppLogo.tsx",
+    "favicon": "app/icon.svg",
+    "export": "public/brand/batchwise.svg",
+    "typeface": "Inter Variable in the app; Inter/Arial/sans-serif in the standalone SVG."
+  },
+  "content": {
+    "welcomeHeadline": "Buy with a plan. Keep more.",
+    "scopeLabel": "Grocery planning for Canada",
+    "constraints": "Do not imply guaranteed savings, automatic recipes, meal plans, investment advice, or availability outside Canada."
+  }
+}

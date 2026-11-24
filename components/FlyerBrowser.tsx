@@ -351,7 +351,13 @@ export default function FlyerBrowser() {
         <section className="hero">
           <div className="hero-heading">
             <div className="hero-copy">
+              <p className="eyebrow">Canadian grocery flyers</p>
               <h1>{past ? "Flyer history" : "This week’s flyer prices"}</h1>
+              <p className="hero-intro">
+                {past
+                  ? "Look back at stored offers to put today’s prices in context."
+                  : "Compare unit prices. Plan your shop."}
+              </p>
               <p>
                 {data?.meta.locations.length === 1
                   ? `Flyers for ${data.meta.locations[0].postal_code} · `
@@ -371,6 +377,10 @@ export default function FlyerBrowser() {
                 Update flyers or change location
               </Link>
             </div>
+            <Link className="btn btn--primary hero-action" href="/plan">
+              <Icon name="bookmark" />
+              Open watchlist
+            </Link>
           </div>
           {!past && (stale || problem) ? (
             <p className="notice" role="status">
@@ -414,7 +424,7 @@ export default function FlyerBrowser() {
             These offers have ended. Prices are shown for reference.
           </p>
         ) : (
-          <p className="archive-notice">
+          <p className="flyer-week-note">
             {archiveWeekLabel(data?.meta.currentWeek ?? currentFlyerWeek())} ·
             Eastern time. Offers overlapping this week; check each offer’s
             dates. Missing a new flyer? Open Flyers &amp; analysis to refresh.
@@ -700,6 +710,13 @@ export default function FlyerBrowser() {
                   <Button type="button" onClick={resetAll}>
                     Reset filters
                   </Button>
+                ) : !past && data.meta.totalPeriodItems === 0 ? (
+                  <Link
+                    className="btn btn--primary"
+                    href={`/data?from=${encodeURIComponent("/?" + filterKey)}#update`}
+                  >
+                    Update flyers
+                  </Link>
                 ) : null}
               </div>
             ) : (
@@ -747,6 +764,7 @@ export default function FlyerBrowser() {
         </div>
 
         <footer className="foot">
+          <p className="foot__brand">Batchwise · Plan your grocery spending.</p>
           Prices, dates and images come from the flyers. Categories, freshness
           and unit prices are worked out by this app and marked when they are
           guesses.

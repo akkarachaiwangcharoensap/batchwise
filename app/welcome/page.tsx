@@ -77,11 +77,21 @@ export default function WelcomePage() {
     <main className="welcome-page">
       <section className="welcome-intro" aria-labelledby="welcome-title">
         <AppLogo />
-        <h1 id="welcome-title">Find offers. Plan your grocery shop.</h1>
+        <p className="eyebrow">Grocery planning for Canada</p>
+        <h1 id="welcome-title">Buy with a plan. Keep more.</h1>
         <p>
-          Find grocery offers by store, compare prices and build a list for your
-          next shopping trip.
+          Make your grocery budget go further. Compare flyer prices for the same
+          amount, find offers worth buying and build a list around what you
+          actually need.
         </p>
+        <ul
+          className="welcome-principles"
+          aria-label="Plan your grocery spending"
+        >
+          <li>Compare unit prices</li>
+          <li>Plan your staples</li>
+          <li>Buy with purpose</li>
+        </ul>
         <div className="actions">
           <Link className="btn btn--primary" href="/?period=current">
             Browse current flyers
@@ -139,7 +149,7 @@ export default function WelcomePage() {
           </summary>
           <p>
             Your lists and settings save automatically on this server. A check
-            icon beside the Flyers logo confirms a completed save. If a save
+            icon beside the Batchwise logo confirms a completed save. If a save
             fails, the app shows an error with options to retry or export your
             changes. Wait for saving to finish before closing the tab.
           </p>

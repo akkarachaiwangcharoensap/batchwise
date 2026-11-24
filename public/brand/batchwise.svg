@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 48" role="img" aria-labelledby="title">
+  <title id="title">Batchwise</title>
+  <g transform="translate(2 3)">
+    <rect x="3" y="3" width="27" height="29" rx="6" fill="#384B8F"/>
+    <rect x="10" y="9" width="27" height="29" rx="6" fill="#087F72"/>
+    <path d="M18 15v16h6a5 5 0 0 0 0-10h-6" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="52" y="34" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="-1" fill="#293A73">batch<tspan fill="#087F72">wise</tspan></text>
+</svg>

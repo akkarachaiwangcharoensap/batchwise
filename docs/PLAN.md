@@ -2,6 +2,156 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 72. Weekly preparation workflow and update breakdown — November 24, 2026
+
+The user authorized reviewing/consolidating Update flyers and Analyze weekly
+flyer offers, using Start Analysis and conditional Resume Analysis controls,
+and revising the update breakdown. This follows the completed investigation
+checkpoint and revises existing behavior, not the benchmark algorithms.
+
+Review: downloads and optional local analysis already have separate protected
+workers. Combining them into one automatic action would obscure their different
+scope and availability. The UI currently changes Start to Restart after a run,
+shows only fetched/saved counts, and omits removed listings. The ingest counter
+for saved items includes all upserts, not just new/unique groceries. Download
+success can coexist with comparison failure. Client and CSS guidance was read
+from the installed Next.js package before editing.
+
+Plan: group the two actions into one numbered preparation panel while retaining
+their independent controls, IDs, tab state and Browse return context. Always
+offer Start Analysis for a fresh snapshot; conditionally offer Resume Analysis
+for unfinished current-week snapshots, and Cancel only while running. Keep token
+handling and worker locking intact and block conflicting UI actions promptly.
+Show the recorded update phase/store and fetched/saved/removed/error counters,
+explain their meaning, and distinguish source and comparison outcomes using only
+safe additive status fields. Do not invent per-store totals or completion
+percentages. Preserve worker/CLI/database ownership, existing API fields and
+accepted lifecycle actions. Verify lifecycle transitions, failures, progress,
+tokens, tabs, deep links and phone/desktop layout with offline fixtures; record
+actual results after checks.
+
+Delivered: Update & analyze now presents one **Prepare your weekly flyers**
+panel with numbered Update flyers and optional Analyze weekly flyer offers
+steps. Both remain mounted across tab switches and retain `#update`,
+`#weekly-analysis-title`, location settings, credentials, downloads and Browse
+context. Start Analysis always sends the existing fresh `start` action;
+Resume Analysis appears for unfinished current-week work, including cancelled,
+failed, paused and partial runs. Running analysis disables Start and provides
+Cancel; completion removes Resume. The backend still accepts start/resume/restart
+and legacy empty requests. Current job progress takes precedence over an older
+completed report. Analysis activity immediately blocks flyer updates without
+waiting for the dataset poller; active data updates block both analysis actions.
+
+The download breakdown reports the observed phase/store and four ingest totals:
+flyers fetched, offers saved, listings removed and download errors. A help control
+explains upserts, non-unique counts, removed-listing scope and the absence of a
+reported total. Unknown counts remain unavailable; recorded zeros remain zero.
+Timestamped update activity respects manual scrolling and has Jump to latest.
+The optional, allowlisted `Job.flyer_result` exposes only source/comparison outcome
+enums; raw worker results/errors remain private. A comparison failure explicitly
+preserves the saved-flyer outcome and links to comparison tools with Browse
+context. Corrected the stale produce-only/Restart failure message to refer to
+Start Analysis and the current weekly source/settings. Added consistent token
+input styling. Updated the operations, analysis, API and user guides.
+
+Measured verification: **137/137 Node tests** pass, including safe public outcomes,
+unknown result omission and private-error redaction. **7/7 offline Python flyer
+refresh tests** pass using mocked HTTP and temporary databases with the real
+ingest CLI/worker. TypeScript, the production webpack build, targeted ESLint and
+Prettier, repository checks and `git diff --check` pass.
+
+The production browser selection passed **70/70** scenarios. A focused follow-up
+passed **6/6**, including one added log-reading regression (**71 unique browser
+scenarios** overall). Checks cover fresh/complete/previous-week/report-only states,
+cancel/reload/resume, partial failures, availability/tokens, current-job precedence,
+mutual action blocking, exact update counters and phase transitions, missing/zero
+counts, retained-source/comparison failure, manual log reading, tab state, shared
+spacing, deep links, source-generation behavior, search, saving and Back. Reviewed
+clean full-page phone/desktop screenshots at 390/1280 px; the workflow checks also
+cover 320 px without horizontal overflow. The initial element screenshots captured
+sticky navigation/hover overlays; switched those test artifacts to full-page
+captures after moving focus/pointer away. No product change was needed for that
+capture correction. These are fixture observations, not live performance claims.
+No source schema, ingestion command, worker lifecycle, production data, external
+job/schedule or deployment changed. Browser servers were stopped after checks.
+
+## 71. Batchwise identity and shopping interface — November 24, 2026
+
+The user selected Batchwise and authorized applying the teal/blueberry palette,
+revising the logo, and reviewing and improving the existing UI/UX. This is local
+presentation work on the implemented application, not a new benchmark phase.
+The completed benchmark investigation checkpoint and existing data contracts
+remain applicable. Read the installed Next.js CSS, metadata and app-icon guides.
+
+Review checkpoint: shared controls contain competing teal and forest-green
+rules, selected navigation is indistinguishable from price-comparison accents,
+the wordmark is hidden at phone widths, and product prices follow long reference
+panels. Routine current-week information uses warning styling. Reviewed Browse,
+Watchlist and the guide with isolated fixture data before editing.
+
+Plan: introduce a two-color stacked-sheet/portion monogram and matching favicon;
+apply Batchwise to the visible identity and metadata; consolidate teal actions
+and blueberry navigation/reference colors with a warm canvas. Bring offer prices
+before comparisons, improve compact comparison layout, distinguish routine week
+information from warnings, and add clearer shopping entry points and keyboard
+skip navigation. Preserve all provenance, assumptions, dates and confidence
+labels, routes, queries, saved keys, API contracts, worker behavior and Back.
+Keep Canada-only scope explicit without implying meal recipes or financial
+planning features. Existing exploratory brand files remain separate artifacts.
+
+Verification targets: Node regressions, TypeScript, production webpack build,
+format/lint/repository checks and isolated browser checks of branding, keyboard
+navigation, search, saving, comparison rendering and responsive layouts. Review
+loaded phone/desktop screenshots. Record measured results after verification.
+
+Delivered: Batchwise replaces the visible Flyers identity in the header, loading
+screen, guide, metadata and README. A native SVG stacked-sheet/portion mark with
+a lowercase b appears in the header and matching favicon; a standalone wordmark
+is available at `/brand/batchwise.svg`. The brand specification is recorded in
+`design/branding/batchwise/brand.json`. Teal drives primary actions and flyer
+values; blueberry drives navigation, page headings and reference series. Removed
+the competing forest-green primary-button overrides and retained explicit
+warning/error colors. No dependency or generated raster logo was needed.
+
+Offer prices now precede reference panels. Compact comparisons use equal-width
+side-by-side tracks with aligned labels and retain units, assumptions, reference
+product, geography, month and confidence. Monthly charts pair a solid blueberry
+reference series with a dashed teal flyer line and matching legend. Routine
+current-week information is visually distinct from expired/stale warnings.
+The guide introduces intentional Canadian grocery spending without claiming
+recipe generation or investment functionality. Browse has a desktop Watchlist
+entry point and the empty current-flyer state links to the existing update page.
+
+Keyboard users can skip persistent navigation. The wordmark remains visible
+from 390 px; 320 px retains the named home link and compact mark. Phones use
+List and a consistent Menu label, with the active destination retained inside
+the disclosure. Count badges accommodate multiple digits. Existing saved-data
+keys, source labels, routes, query state, ingestion invocation and Back behavior
+remain intact. Updated the user guide and affected branding/menu assertions.
+
+Measured verification: **137/137 Node tests**, TypeScript, the production webpack
+build, targeted ESLint/Prettier, repository checks and `git diff --check` pass.
+**50 unique targeted production browser scenarios pass** across the original
+run and a focused rerun (44 existing scenarios and six new ones). The initial
+run passed 44/50: five new tests incorrectly assumed an untouched default list
+had already been persisted, and one existing assertion expected the old mobile
+Trends label. Corrected only that fixture setup and the intended menu assertion;
+the focused rerun passed **7/7** on the same application build.
+
+New checks cover a persisted 120-item list, brand/metadata, header separation,
+44 px navigation targets, keyboard skip focus, preserved Browse queries, price
+ordering, aligned comparison tracks and the empty-state update route. Responsive
+checks cover 320, 390, 768, 1024 and 1280 px without horizontal overflow. Existing
+scenarios cover search, saving/retry, watchlist groups and quantities, current
+and archived navigation, comparisons/assumptions, monthly charts, disclosure
+semantics and utility controls. Reviewed loaded Browse, card and guide screenshots
+and the phone/desktop shopping and settings layouts. These are fixture/layout
+measurements, not a user-study or full accessibility audit. The known broader
+shared-price correction failure documented in section 66 is outside this targeted
+selection. No source data/schema, API, worker or external schedule changed;
+no live refresh or deployment was performed. Test servers were stopped and the
+temporary Next.js type-directory additions were removed from tsconfig.
+
 ## 70. Per-group storage estimates and consistent spacing — November 24, 2026
 
 The user requested quick MB/GB breakdowns within Flyer fetch groups and

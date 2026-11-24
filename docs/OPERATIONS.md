@@ -163,6 +163,25 @@ distinguishes queued/running updates, **Update applied**, updates with errors an
 failures. The main **Browse** navigation retains location and filters. Unavailable
 refresh controls show the server's setup reason.
 
+The **Prepare your weekly flyers** panel groups **Update flyers** and optional
+**Analyze weekly flyer offers** as separate numbered steps. Updating never starts
+AI analysis automatically. A running analysis blocks flyer updates, and an active
+data update blocks starting/resuming analysis.
+
+The update breakdown shows the recorded phase/store and this run's fetched
+flyers, saved offers, removed listings and download errors. Saved counts include
+inserts and updates, not just new/unique groceries. Removed listings disappeared
+from a refreshed flyer's source response; this count does not measure storage
+freed. Missing counters remain unavailable. No total flyer count is reported, so
+the UI does not estimate a completion percentage. Expand **View update activity**
+for timestamped events; scroll up to read without auto-scrolling, or choose
+**Jump to latest**. Public status retains at most 30 events.
+
+When recorded, flyer data and comparison outcomes appear separately. A failed
+comparison update can leave downloaded flyers saved and usable. **Review
+comparison tools** opens Sources & tools while retaining Browse context. Legacy
+jobs without recorded outcomes do not infer comparison success.
+
 ### Cascading source deletion
 
 The protected cleanup worker includes both source and comparison evidence in one

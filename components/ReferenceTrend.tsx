@@ -209,7 +209,7 @@ export default function ReferenceTrend({
               {flyerPrice != null ? (
                 <ReferenceLine
                   y={flyerPrice * basis.factor}
-                  stroke="#b46a16"
+                  stroke="var(--color-accent)"
                   strokeDasharray="6 4"
                   strokeWidth={2}
                 />
@@ -223,10 +223,10 @@ export default function ReferenceTrend({
                 type="linear"
                 dataKey="price"
                 name="StatCan average"
-                stroke="#087f72"
+                stroke="var(--color-blueberry)"
                 strokeWidth={2.5}
                 connectNulls={false}
-                dot={{ r: 3, fill: "#087f72", strokeWidth: 0 }}
+                dot={{ r: 3, fill: "var(--color-blueberry)", strokeWidth: 0 }}
                 activeDot={{ r: 5, stroke: "white", strokeWidth: 2 }}
                 isAnimationActive={false}
               />
@@ -235,7 +235,7 @@ export default function ReferenceTrend({
                   x={active}
                   y={current.value * basis.factor}
                   r={5}
-                  fill="#087f72"
+                  fill="var(--color-blueberry)"
                   stroke="white"
                   strokeWidth={2}
                 />
@@ -285,13 +285,13 @@ export default function ReferenceTrend({
       </div>
       <p className="trend-legend">
         <span className="inline-flex items-center gap-2">
-          <i className="h-0.5 w-5 bg-teal-700" aria-hidden="true" />
+          <i className="h-0.5 w-5 bg-blueberry" aria-hidden="true" />
           StatCan monthly average
         </span>
         {flyerPrice != null ? (
           <span className="inline-flex items-center gap-2">
             <i
-              className="w-5 border-t-2 border-dashed border-amber-600"
+              className="w-5 border-t-2 border-dashed border-accent"
               aria-hidden="true"
             />
             This flyer’s price

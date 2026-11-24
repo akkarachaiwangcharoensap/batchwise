@@ -336,6 +336,10 @@ export interface Job {
   message: string;
   started_at: string;
   finished_at?: string;
+  flyer_result?: {
+    source_status: "ok" | "partial";
+    comparison_status: "checked" | "failed" | "not_run";
+  };
   progress?: {
     stage: string;
     message: string;

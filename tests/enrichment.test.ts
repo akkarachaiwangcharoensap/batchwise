@@ -312,7 +312,7 @@ test("analysis failure reasons are actionable, allowlisted and never imply a mis
     ["analysis_storage_failed", /Free disk space/],
     ["analysis_resources_exhausted", /out of memory/],
     ["analysis_access_denied", /Check permissions/],
-    ["resume_source_changed", /Restart.*produce-only/],
+    ["resume_source_changed", /Start Analysis.*fresh run/],
     ["__proto__", /worker log for the cause/],
     ["toString", /worker log for the cause/],
   ] as const) {

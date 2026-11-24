@@ -18,7 +18,10 @@ export function PlannerLink({ active = false }: { active?: boolean }) {
       aria-label={`Deal watchlist${count ? `, ${count} items` : ""}`}
     >
       <CartIcon />
-      <span className="cart-link-label">Watchlist</span>
+      <span className="cart-link-label">
+        <span className="cart-link-label__full">Watchlist</span>
+        <span className="cart-link-label__short">List</span>
+      </span>
       {count > 0 ? <span className="badge">{count}</span> : null}
     </Link>
   );

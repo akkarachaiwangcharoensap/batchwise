@@ -1,0 +1,95 @@
+{
+  "status": "Brand exploration concept; not applied to the application.",
+  "recommendedName": "Aisleworth",
+  "pronunciation": "aisle-worth",
+  "rationale": "Connects grocery shopping with understanding the worth of a price; broad enough for flyers, quantity comparisons, reference prices, and shopping lists.",
+  "tagline": "Know your grocery prices.",
+  "supportingLine": "Compare prices. Plan your shop.",
+  "alternatives": [
+    {
+      "name": "Flyerfield",
+      "direction": "A clear connection to the current Flyers name, with room for comparison and discovery."
+    },
+    {
+      "name": "Aisle & Able",
+      "direction": "A warmer household-shopping brand focused on confidence and planning."
+    }
+  ],
+  "availability": "Basic web exploration only. Domain, social handle, and trademark availability have not been cleared.",
+  "logo": {
+    "description": "Rounded basket with one arch handle and two horizontal comparison slats, paired with a bold humanist sans wordmark.",
+    "format": "AI-generated raster concept PNG; not an SVG master.",
+    "primary": "#087F72",
+    "wordmark": "#242B28",
+    "boardFile": "aisleworth-brand-board.png",
+    "transparentLockupFile": "aisleworth-logo-transparent.png"
+  },
+  "palettes": [
+    {
+      "name": "Market Teal",
+      "recommended": true,
+      "roles": {
+        "primary": "#087F72",
+        "tint": "#DDEEE8",
+        "canvas": "#F7F7F2",
+        "ink": "#242B28",
+        "accent": "#DFA24B"
+      },
+      "mood": "Calm, useful, grocery-oriented; carries forward the current teal, canvas, and ink.",
+      "contrastRatios": {
+        "whiteOnPrimary": 4.9,
+        "inkOnCanvas": 13.47,
+        "inkOnAccent": 6.48
+      }
+    },
+    {
+      "name": "Blueberry & Oat",
+      "recommended": false,
+      "roles": {
+        "primary": "#384B8F",
+        "tint": "#E5E9F6",
+        "canvas": "#FAF7F0",
+        "ink": "#252A3A",
+        "accent": "#D8A452"
+      },
+      "mood": "Analytical, composed, dependable.",
+      "contrastRatios": {
+        "whiteOnPrimary": 8.17,
+        "inkOnCanvas": 13.34,
+        "inkOnAccent": 6.36
+      }
+    },
+    {
+      "name": "Plum & Pear",
+      "recommended": false,
+      "roles": {
+        "primary": "#6D3657",
+        "tint": "#F1E5ED",
+        "canvas": "#FBF8F2",
+        "ink": "#30272D",
+        "accent": "#D7E6A5"
+      },
+      "mood": "Warm, distinctive, welcoming.",
+      "contrastRatios": {
+        "whiteOnPrimary": 9.07,
+        "inkOnCanvas": 13.63,
+        "inkOnAccent": 10.83
+      }
+    }
+  ],
+  "usage": {
+    "primary": "Buttons, links, selected controls, and logo.",
+    "tint": "Subtle selected surfaces and reference panels.",
+    "canvas": "Page background.",
+    "ink": "Body text and headings.",
+    "accent": "Small highlights with dark ink; use explicit labels for any price comparison."
+  },
+  "verification": "Contrast ratios calculated from specified sRGB hex values for the listed pairings only; generated raster fills may vary. No full UI accessibility audit performed.",
+  "generation": {
+    "mode": "Built-in image_gen",
+    "prompts": {
+      "brandBoard": "Use case: logo-brand.\nAsset type: professional brand exploration board for a Canadian grocery price comparison and shopping-list web application.\nPrimary request: Create a beautifully composed, exceptionally polished landscape brand identity concept sheet for the proposed name \"Aisleworth\". This application helps people browse grocery flyers, compare equivalent quantities, understand prices, and plan a grocery shop. Personality: clear, useful, warm, trustworthy.\nScene/backdrop: flat warm ivory #F7F7F2 canvas. Generous negative space, restrained Swiss editorial layout, perfect typography and precisely aligned grid.\nLogo design: develop an original compact geometric symbol combining a shopping basket silhouette with an abstract lowercase a or a comparison mark formed by two horizontal basket slats. The meaning must be immediately clean and simple rather than overengineered. A bold rounded open basket with a single arch handle and two well-spaced horizontal slats is a suitable direction. Distinct silhouette at favicon size. Dark teal #087F72 primary mark and deep charcoal #242B28 wordmark. Wordmark \"Aisleworth\" in clean friendly humanist sans with balanced optical spacing. No leaves or maple leaf.\nComposition: top left small label \"BRAND CONCEPT\"; large hero horizontal symbol + Aisleworth wordmark at top left, tagline beneath verbatim \"Know your grocery prices.\" To its right, a restrained square app-icon example with ivory basket mark on teal, and one-color small mark.\nBelow a thin hairline divider, three equal palette columns. Each column includes its title, five generous flat color swatches with accurate hex values printed legibly below each swatch, and a tiny matching logo lockup.\nPalette 1 title \"01  MARKET TEAL\"; colors #087F72, #DDEEE8, #F7F7F2, #242B28, #DFA24B.\nPalette 2 title \"02  BLUEBERRY & OAT\"; colors #384B8F, #E5E9F6, #FAF7F0, #252A3A, #D8A452.\nPalette 3 title \"03  PLUM & PEAR\"; colors #6D3657, #F1E5ED, #FBF8F2, #30272D, #D7E6A5.\nAt bottom a subtle small line of type: \"Compare prices. Plan your shop.\"\nStyle/medium: crisp vector-like graphic design, flat solid colors, no photographic objects, no paper textures, no mock stationery, no 3D objects, no shadows, no gradients. Premium and approachable. Everything rendered sharp and readable.\nConstraints: All text spelled exactly. Color swatch codes must correspond to their fills. No other brands, no currency symbols, no government insignia, no sale stickers, no unsubstantiated savings claims. Treat as a design concept, not a trademark-cleared identity.",
+      "transparentLogo": "Use case: logo-brand.\nAsset type: standalone transparent-background horizontal logo, derived from the Aisleworth concept board in the preceding image.\nInput images: the preceding concept board is the reference image; preserve its top-left hero logo design and wordmark.\nPrimary request: Produce ONLY the horizontal Aisleworth logo lockup on a genuinely transparent background, as a clean high-resolution production concept asset. On the left, the exact simple dark teal #087F72 shopping basket mark from the reference: a rounded arched single handle over a solid trapezoidal rounded basket body containing two horizontal rounded slots that are cut out to transparency. On the right, wordmark \"Aisleworth\" in the same bold friendly humanist sans as the hero reference, solid deep charcoal #242B28. Maintain the relative proportions and optical alignment of the hero lockup.\nText (verbatim): \"Aisleworth\".\nComposition: wide horizontal logo, centered and tightly but comfortably framed with even clear space. Crisp, flat, solid vector-like fills, opaque logo shapes, transparent surrounding canvas and transparent basket slots/handle opening.\nConstraints: no tagline, no swatches, no board, no app-icon tile, no other text, no gradients, no texture, no 3D, no drop shadow, no background or checkerboard painted into the image. Preserve the reference design."
+    }
+  }
+}

@@ -1,6 +1,6 @@
-# Flyers
+# Batchwise
 
-Browse Canadian grocery flyers, compare prices and plan a shopping list. Flyers
+Browse Canadian grocery flyers, compare prices and plan a shopping list. Batchwise
 uses Next.js, React, TypeScript and SQLite, with a separate Python data pipeline.
 
 ## Features

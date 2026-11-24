@@ -17,14 +17,15 @@ const icons = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "Flyers · Grocery deals & watchlists",
-    template: "%s · Flyers",
+    default: "Batchwise · Canadian grocery deals & planning",
+    template: "%s · Batchwise",
   },
-  description: "Browse grocery flyers, save deals and plan your weekly shop.",
+  description:
+    "Compare Canadian grocery flyer prices by quantity, save worthwhile offers and plan your next grocery shop with Batchwise.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: "#087f72",
   colorScheme: "light",
 };
 
@@ -37,10 +38,15 @@ export default function RootLayout({
     <html lang="en" className={icons.variable} data-scroll-behavior="smooth">
       <body>
         <UserDataProvider>
+          <a className="skip-link" href="#main-content">
+            Skip to content
+          </a>
           <Suspense fallback={<NavigationBar />}>
             <SiteNavigation />
           </Suspense>
-          {children}
+          <div id="main-content" tabIndex={-1}>
+            {children}
+          </div>
         </UserDataProvider>
       </body>
     </html>

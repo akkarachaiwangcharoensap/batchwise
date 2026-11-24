@@ -31,7 +31,7 @@ export default function UserDataProvider({
   }, []);
   if (!attempted)
     return (
-      <main className="app-startup" aria-label="Loading Flyers">
+      <main className="app-startup" aria-label="Loading Batchwise">
         <div className="app-startup__content" role="status">
           <AppLogo />
           <div className="app-startup__progress" aria-hidden="true" />

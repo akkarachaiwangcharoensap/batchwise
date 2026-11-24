@@ -7,7 +7,7 @@ for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/welcome");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Find offers. Plan your grocery shop.",
+      "Buy with a plan. Keep more.",
     );
     await expect(page.locator(".welcome-steps > li")).toHaveCount(3);
     await expect(page.locator(".welcome-features > li")).toHaveCount(10);
@@ -54,7 +54,9 @@ for (const width of [320, 390, 1280]) {
       .click();
     await expect(page).toHaveURL(/period=current/);
     await expect(page.locator(".tile").first()).toBeVisible();
-    await page.getByRole("link", { name: "Flyers home", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Batchwise home", exact: true })
+      .click();
     await expect(page).toHaveURL(/period=current/);
     await navigateViaHeader(page, "How it works");
     await expect(page).toHaveURL(/\/welcome$/);
@@ -73,7 +75,9 @@ for (const width of [320, 390, 1280]) {
     await expect(
       page.getByRole("heading", { name: "Browse by week", exact: true }),
     ).toBeVisible();
-    await page.getByRole("link", { name: "Flyers home", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Batchwise home", exact: true })
+      .click();
     await expect(page).toHaveURL(/period=past/);
     await navigateViaHeader(page, "How it works");
     await page

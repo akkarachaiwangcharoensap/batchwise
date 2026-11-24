@@ -95,6 +95,7 @@ export function getJob(id: string): Job | null {
       result?: {
         flyer_status?: string;
         matching_error?: string;
+        matching?: unknown;
         code?: string;
       };
       analysis?: Job["analysis"];
@@ -127,7 +128,7 @@ export function getJob(id: string): Job | null {
             : "Flyer ingestion did not finish. Some offers may have updated; retry the refresh."
           : job.dataset === "enrichment"
             ? job.result?.code === "resume_source_changed"
-              ? "The weekly offers, categories or extraction policy changed. Restart analysis to use the current produce-only scope."
+              ? "The weekly offers or analysis settings changed. Select Start Analysis to create a fresh run."
               : ENRICHMENT_FAILURES.get(job.result?.code ?? "") ||
                 "Weekly analysis stopped. Saved proposals are retained. Check the worker log for the cause, then Resume analysis."
             : "Refresh failed. Previous data is retained. Check CLI status and the server worker log, then retry."
@@ -184,6 +185,19 @@ export function getJob(id: string): Job | null {
       : {}),
     ...(job.dataset === "flyers"
       ? {
+          ...(job.result?.flyer_status === "ok" ||
+          job.result?.flyer_status === "partial"
+            ? {
+                flyer_result: {
+                  source_status: job.result.flyer_status,
+                  comparison_status: job.result.matching_error
+                    ? ("failed" as const)
+                    : job.result.matching
+                      ? ("checked" as const)
+                      : ("not_run" as const),
+                },
+              }
+            : {}),
           progress: job.progress
             ? {
                 stage: job.progress.stage,

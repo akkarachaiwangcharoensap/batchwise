@@ -7,13 +7,16 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatDateTime } from "@/lib/format";
 import type { DatasetRefreshControl } from "./useDatasetRefresh";
+import FlyerUpdateProgress from "./FlyerUpdateProgress";
 
 export default function FlyerRefresh({
   control,
   browseFrom,
+  blockedByAnalysis = false,
 }: {
   control: DatasetRefreshControl;
   browseFrom?: string;
+  blockedByAnalysis?: boolean;
 }) {
   const {
     status,
@@ -37,6 +40,7 @@ export default function FlyerRefresh({
     returnTo: "/data#update",
   });
   const [showToken, setShowToken] = useState(false);
+  const [followingLog, setFollowingLog] = useState(true);
   const tokenInput = useRef<HTMLInputElement>(null);
   const job = status?.jobs.find((j) => j.dataset === "flyers");
   const lastSuccess =
@@ -47,9 +51,9 @@ export default function FlyerRefresh({
   const activity = useRef<HTMLOListElement>(null);
   const lastEvent = job?.events?.at(-1)?.at;
   useEffect(() => {
-    if (activity.current)
+    if (activity.current && followingLog)
       activity.current.scrollTop = activity.current.scrollHeight;
-  }, [lastEvent]);
+  }, [lastEvent, followingLog]);
   useEffect(() => {
     if (showToken) tokenInput.current?.focus();
   }, [showToken]);
@@ -62,7 +66,7 @@ export default function FlyerRefresh({
     !(normalizedPostal
       ? (status.refresh.flyersPostal ?? status.refresh.flyers)
       : status.refresh.flyers);
-  const waiting = (busy || running) && !updating;
+  const waiting = (busy || running || blockedByAnalysis) && !updating;
   const needsToken = status?.refresh.mode === "token";
   const availability = !status
     ? "Checking refresh availability…"
@@ -71,12 +75,14 @@ export default function FlyerRefresh({
         (status.refresh.flyersPostal
           ? "Set a Canadian postal code in Settings to refresh flyers."
           : "Flyer downloads are disabled on this server. Enable FLYER_REFRESH_ENABLED=1 to allow updates.")
-      : waiting
-        ? "Another data update is running. You can keep browsing."
-        : "";
+      : blockedByAnalysis && !updating
+        ? "Analysis is starting or running. Wait for it to stop before updating flyers. You can keep browsing."
+        : waiting
+          ? "Another data update is running. You can keep browsing."
+          : "";
 
   async function start() {
-    if (unavailable || busy || running) return;
+    if (unavailable || busy || running || blockedByAnalysis) return;
     if (needsToken && !token.trim()) {
       setShowToken(true);
       tokenInput.current?.focus();
@@ -90,7 +96,7 @@ export default function FlyerRefresh({
   return (
     <div className="flyer-refresh">
       <form
-        className="location-form"
+        className="location-form flyer-update-form"
         onSubmit={(e) => {
           e.preventDefault();
           void start();
@@ -109,7 +115,9 @@ export default function FlyerRefresh({
           </Link>
         </div>
         <p>
-          Download nearby flyers. Other stored locations and your watchlist stay
+          Download nearby flyers and save their offers. Available monthly
+          reference data is used to update price comparisons afterward. AI
+          analysis is a separate, optional step below. Your watchlist stays
           saved.
         </p>
         <p className="fineprint">
@@ -117,14 +125,15 @@ export default function FlyerRefresh({
           {lastSuccess ? formatDateTime(lastSuccess) : "Not available"}
         </p>
         <Button
+          variant="primary"
           type="submit"
-          disabled={unavailable || busy || running}
+          disabled={unavailable || busy || running || blockedByAnalysis}
           aria-describedby={
             availability && !error ? "flyer-refresh-availability" : undefined
           }
         >
           <Icon name="refresh" />
-          {updating ? "Refreshing flyers…" : "Refresh flyers"}
+          {updating ? "Updating flyers…" : "Update flyers"}
         </Button>
       </form>
       {showToken && needsToken && !unavailable ? (
@@ -151,8 +160,11 @@ export default function FlyerRefresh({
             Enter the server’s refresh token. It isn’t saved in your browser.
           </p>
           <div className="actions">
-            <Button type="submit" disabled={busy || running}>
-              Start refresh
+            <Button
+              type="submit"
+              disabled={busy || running || blockedByAnalysis}
+            >
+              Start update
             </Button>
             <button
               type="button"
@@ -195,51 +207,84 @@ export default function FlyerRefresh({
                 ? "Updated with errors"
                 : "Update applied"
               : job.status === "failed"
-                ? "Update failed"
+                ? job.flyer_result
+                  ? "Flyers saved; comparisons need attention"
+                  : "Update failed"
                 : job.status === "queued"
                   ? "Update queued"
                   : "Updating flyers"}
           </span>
           <p role={job.status === "failed" ? "alert" : undefined}>
-            {job.status === "failed" ? "Flyer refresh failed. " : ""}
             {job.message}
           </p>
-          {job.progress ? (
-            <p className="flyer-fetch-counts" aria-live="polite">
-              {job.progress.flyers_fetched.toLocaleString()}{" "}
-              {job.progress.flyers_fetched === 1 ? "flyer" : "flyers"} fetched ·{" "}
-              {job.progress.items_written.toLocaleString()} items saved
-              {job.progress.errors
-                ? ` · ${job.progress.errors.toLocaleString()} errors`
-                : ""}
-            </p>
-          ) : null}
+          <FlyerUpdateProgress job={job} />
+          {job.flyer_result?.comparison_status === "failed" && (
+            <Link
+              className="link-btn"
+              href={`/data?${new URLSearchParams({ tab: "sources", from: browseFrom ?? "/" })}#sources`}
+            >
+              Review comparison tools
+            </Link>
+          )}
           {job.events?.length ? (
             <details
               key={job.id}
               className="flyer-fetch-activity quiet-details"
+              onToggle={(event) => {
+                if (
+                  event.currentTarget.open &&
+                  followingLog &&
+                  activity.current
+                )
+                  activity.current.scrollTop = activity.current.scrollHeight;
+              }}
             >
               <summary className="disclosure-trigger">
-                <DisclosureTitle>View refresh activity</DisclosureTitle>
+                <DisclosureTitle>View update activity</DisclosureTitle>
               </summary>
               <ol
                 ref={activity}
                 role="log"
-                aria-label="Flyer ingestion activity"
+                aria-label="Flyer update activity"
                 aria-live="off"
                 tabIndex={0}
+                onScroll={(event) => {
+                  const log = event.currentTarget;
+                  setFollowingLog(
+                    log.scrollHeight - log.clientHeight - log.scrollTop < 40,
+                  );
+                }}
               >
                 {job.events.map((event, index) => (
                   <li key={`${event.at}-${index}`}>
+                    <time dateTime={event.at}>
+                      {new Date(event.at).toLocaleTimeString("en-CA", {
+                        timeZone: "America/Toronto",
+                      })}
+                    </time>
+                    {" · "}
                     <span>{event.message}</span>
                   </li>
                 ))}
               </ol>
+              {!followingLog && (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => setFollowingLog(true)}
+                >
+                  Jump to latest
+                </button>
+              )}
+              <p className="fineprint">
+                Latest 30 recorded updates. Counts cover this run, not just the
+                visible activity.
+              </p>
             </details>
           ) : null}
         </div>
       ) : updating ? (
-        <p role="status">Starting refresh… You can keep browsing.</p>
+        <p role="status">Starting update… You can keep browsing.</p>
       ) : null}
       {error ? (
         <p role="alert">

@@ -39,7 +39,7 @@ const base: Job = {
 };
 
 for (const reportOnly of [false, true]) {
-  test(`completed analysis offers only Restart (${reportOnly ? "saved report" : "job"})`, async ({
+  test(`completed analysis offers only Start Analysis (${reportOnly ? "saved report" : "job"})`, async ({
     page,
   }) => {
     const job: Job = {
@@ -78,18 +78,18 @@ for (const reportOnly of [false, true]) {
       .getByRole("region", { name: "Analyze weekly flyer offers" })
       .locator(".analysis-actions");
     await expect(
-      controls.getByRole("button", { name: "Restart analysis", exact: true }),
+      controls.getByRole("button", { name: "Start Analysis", exact: true }),
     ).toBeEnabled();
     await expect(controls.getByRole("button")).toHaveCount(1);
     await page.reload();
     await expect(
-      controls.getByRole("button", { name: "Restart analysis", exact: true }),
+      controls.getByRole("button", { name: "Start Analysis", exact: true }),
     ).toBeEnabled();
     await expect(controls.getByRole("button")).toHaveCount(1);
   });
 }
 
-test("a previous week's incomplete analysis does not show Resume or Restart", async ({
+test("a previous week's incomplete analysis does not show Resume", async ({
   page,
 }) => {
   await page.route("**/api/enrichment", (route) =>
@@ -113,7 +113,7 @@ test("a previous week's incomplete analysis does not show Resume or Restart", as
   await page.goto("/data");
   const controls = page.locator(".analysis-actions");
   await expect(
-    controls.getByRole("button", { name: "Start analysis", exact: true }),
+    controls.getByRole("button", { name: "Start Analysis", exact: true }),
   ).toBeEnabled();
   await expect(controls.getByRole("button")).toHaveCount(1);
 });
@@ -150,10 +150,10 @@ test("weekly action shows live counts, logs, pause/resume and downloads", async 
     "Optional: verify product details and check references in stored offers.",
   );
   await panel
-    .getByRole("button", { name: "Start analysis", exact: true })
+    .getByRole("button", { name: "Start Analysis", exact: true })
     .click();
   await expect(
-    panel.getByRole("button", { name: "Analysis running…" }),
+    panel.getByRole("button", { name: "Start Analysis" }),
   ).toBeDisabled();
   await expect(
     panel.getByText("12 / 121 processed", { exact: false }),
@@ -170,7 +170,7 @@ test("weekly action shows live counts, logs, pause/resume and downloads", async 
   };
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(
-    panel.getByRole("button", { name: "Resume analysis" }),
+    panel.getByRole("button", { name: "Resume Analysis" }),
   ).toBeEnabled();
   await expect(
     panel.getByRole("button", { name: "Download results & log" }),
@@ -183,11 +183,11 @@ test("weekly action shows live counts, logs, pause/resume and downloads", async 
   );
   await page.reload();
   await expect(
-    panel.getByRole("button", { name: "Resume analysis" }),
+    panel.getByRole("button", { name: "Resume Analysis" }),
   ).toBeEnabled();
-  await panel.getByRole("button", { name: "Resume analysis" }).click();
+  await panel.getByRole("button", { name: "Resume Analysis" }).click();
   await expect(
-    panel.getByRole("button", { name: "Analysis running…" }),
+    panel.getByRole("button", { name: "Start Analysis" }),
   ).toBeDisabled();
   expect(starts).toBe(2);
 });
@@ -223,13 +223,13 @@ test("weekly analysis availability and token errors are actionable without stori
     name: "Analyze weekly flyer offers",
   });
   await expect(
-    panel.getByRole("button", { name: "Start analysis", exact: true }),
+    panel.getByRole("button", { name: "Start Analysis", exact: true }),
   ).toBeDisabled();
   await expect(panel).toContainText("enrichment:setup");
   available = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await panel
-    .getByRole("button", { name: "Start analysis", exact: true })
+    .getByRole("button", { name: "Start Analysis", exact: true })
     .click();
   const token = panel.getByLabel("Analysis token");
   await expect(token).toBeFocused();
@@ -305,7 +305,7 @@ test("cancel keeps the named offer visible, confirms stopping and offers resume 
   };
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(
-    panel.getByRole("button", { name: "Resume analysis" }),
+    panel.getByRole("button", { name: "Resume Analysis" }),
   ).toBeEnabled();
   await expect(
     panel.getByRole("button", { name: "Cancel analysis", exact: true }),
@@ -363,8 +363,8 @@ test("a failed cancellation request leaves the process running and allows retry"
     panel.getByRole("button", { name: "Cancel analysis", exact: true }),
   ).toBeEnabled();
   await expect(
-    panel.getByRole("button", { name: "Start analysis", exact: true }),
-  ).toHaveCount(0);
+    panel.getByRole("button", { name: "Start Analysis", exact: true }),
+  ).toBeDisabled();
 });
 
 test("incomplete analysis offers Resume and one fresh-run action", async ({
@@ -406,27 +406,27 @@ test("incomplete analysis offers Resume and one fresh-run action", async ({
     name: "Analyze weekly flyer offers",
   });
   await expect(
-    panel.getByRole("button", { name: "Start analysis", exact: true }),
-  ).toHaveCount(0);
+    panel.getByRole("button", { name: "Start Analysis", exact: true }),
+  ).toBeEnabled();
   const resume = panel.getByRole("button", {
-    name: "Resume analysis",
+    name: "Resume Analysis",
     exact: true,
   });
-  const restart = panel.getByRole("button", {
-    name: "Restart analysis",
+  const fresh = panel.getByRole("button", {
+    name: "Start Analysis",
     exact: true,
   });
   await expect(resume).toBeEnabled();
-  await expect(restart).toBeEnabled();
+  await expect(fresh).toBeEnabled();
   await expect
     .poll(async () => {
       const resumeColor = await resume.evaluate(
         (node) => getComputedStyle(node).backgroundColor,
       );
-      const restartColor = await restart.evaluate(
+      const freshColor = await fresh.evaluate(
         (node) => getComputedStyle(node).backgroundColor,
       );
-      return resumeColor !== restartColor;
+      return resumeColor !== freshColor;
     })
     .toBe(true);
   const resumeColor = await resume.evaluate(
@@ -436,18 +436,18 @@ test("incomplete analysis offers Resume and one fresh-run action", async ({
     path: "test-results/analysis-controls-paused-390.png",
     fullPage: true,
   });
-  await restart.focus();
-  await restart.press("Enter");
-  await expect.poll(() => actions).toEqual(["restart"]);
+  await fresh.focus();
+  await fresh.press("Enter");
+  await expect.poll(() => actions).toEqual(["start"]);
   await expect(
     panel.getByText("0 / 121 processed", { exact: false }),
   ).toBeVisible();
-  await expect(restart).toHaveCount(0);
+  await expect(resume).toHaveCount(0);
   await expect(
-    panel.getByRole("button", { name: "Analysis running…" }),
+    panel.getByRole("button", { name: "Start Analysis" }),
   ).toBeDisabled();
   await expect(panel).toContainText(
-    "Wait for the running analysis to stop before starting over",
+    "wait for it to stop before starting or resuming",
   );
   const cancel = panel.getByRole("button", {
     name: "Cancel analysis",
@@ -532,7 +532,7 @@ test("offer failures keep progress running and a partial finish offers Resume", 
   };
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(
-    panel.getByRole("button", { name: "Resume analysis", exact: true }),
+    panel.getByRole("button", { name: "Resume Analysis", exact: true }),
   ).toBeEnabled();
   await expect(
     panel.getByRole("button", { name: "Cancel analysis", exact: true }),
