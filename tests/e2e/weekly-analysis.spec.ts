@@ -38,6 +38,86 @@ const base: Job = {
   ],
 };
 
+for (const reportOnly of [false, true]) {
+  test(`completed analysis offers only Restart (${reportOnly ? "saved report" : "job"})`, async ({
+    page,
+  }) => {
+    const job: Job = {
+      ...base,
+      status: "done",
+      stage: "done",
+      analysis: {
+        ...base.analysis!,
+        completed: 121,
+        errors: 0,
+        outcome: "done",
+        current_item: null,
+      },
+    };
+    await page.route("**/api/enrichment", (route) =>
+      route.fulfill({
+        json: {
+          enabled: true,
+          mode: "local",
+          reason: "",
+          job: reportOnly ? null : job,
+          run: reportOnly
+            ? {
+                week: currentFlyerWeek(),
+                status: "done",
+                total: 121,
+                completed: 121,
+                skipped_count: 0,
+              }
+            : null,
+        },
+      }),
+    );
+    await page.goto("/data");
+    const controls = page
+      .getByRole("region", { name: "Analyze weekly flyer offers" })
+      .locator(".analysis-actions");
+    await expect(
+      controls.getByRole("button", { name: "Restart analysis", exact: true }),
+    ).toBeEnabled();
+    await expect(controls.getByRole("button")).toHaveCount(1);
+    await page.reload();
+    await expect(
+      controls.getByRole("button", { name: "Restart analysis", exact: true }),
+    ).toBeEnabled();
+    await expect(controls.getByRole("button")).toHaveCount(1);
+  });
+}
+
+test("a previous week's incomplete analysis does not show Resume or Restart", async ({
+  page,
+}) => {
+  await page.route("**/api/enrichment", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        mode: "local",
+        reason: "",
+        job: {
+          ...base,
+          status: "cancelled",
+          analysis: {
+            ...base.analysis!,
+            week: "2020-01-02",
+            outcome: "cancelled",
+          },
+        },
+      },
+    }),
+  );
+  await page.goto("/data");
+  const controls = page.locator(".analysis-actions");
+  await expect(
+    controls.getByRole("button", { name: "Start analysis", exact: true }),
+  ).toBeEnabled();
+  await expect(controls.getByRole("button")).toHaveCount(1);
+});
+
 test("weekly action shows live counts, logs, pause/resume and downloads", async ({
   page,
 }) => {
@@ -287,7 +367,7 @@ test("a failed cancellation request leaves the process running and allows retry"
   ).toHaveCount(0);
 });
 
-test("restart is a separate fresh-run action and primary actions have distinct colors", async ({
+test("incomplete analysis offers Resume and one fresh-run action", async ({
   page,
 }) => {
   let job: Job = {
@@ -327,7 +407,7 @@ test("restart is a separate fresh-run action and primary actions have distinct c
   });
   await expect(
     panel.getByRole("button", { name: "Start analysis", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   const resume = panel.getByRole("button", {
     name: "Resume analysis",
     exact: true,
@@ -362,9 +442,12 @@ test("restart is a separate fresh-run action and primary actions have distinct c
   await expect(
     panel.getByText("0 / 121 processed", { exact: false }),
   ).toBeVisible();
-  await expect(restart).toBeDisabled();
+  await expect(restart).toHaveCount(0);
+  await expect(
+    panel.getByRole("button", { name: "Analysis running…" }),
+  ).toBeDisabled();
   await expect(panel).toContainText(
-    "Cancel the running analysis before starting over",
+    "Wait for the running analysis to stop before starting over",
   );
   const cancel = panel.getByRole("button", {
     name: "Cancel analysis",

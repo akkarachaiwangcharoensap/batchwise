@@ -59,7 +59,7 @@ for (const width of [390, 1280]) {
         },
       });
     });
-    await page.goto("/data");
+    await page.goto("/data?tab=storage");
     const section = page.getByRole("region", {
       name: "Flyer fetch groups",
       exact: true,

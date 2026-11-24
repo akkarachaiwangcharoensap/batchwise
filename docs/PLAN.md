@@ -2,6 +2,124 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 70. Per-group storage estimates and consistent spacing — November 24, 2026
+
+The user requested quick MB/GB breakdowns within Flyer fetch groups and
+Monthly-average import groups, and even padding consistent with the app.
+Investigation: the existing read-only status response already reports measured
+database/journal bytes, retained record counts per source group and dependent
+regional comparisons. SQLite shares pages, indexes and metadata between groups;
+there is no exact per-group file size or guaranteed deletion savings. Repeatedly
+scanning all raw payloads during status polling would add avoidable I/O and still
+exclude index/page overhead. This is an authorized follow-up to the completed UI
+checkpoint, not a new benchmark implementation phase.
+
+Plan: show measured source-database size beside each source section heading and
+clearly labelled per-group estimates split between source data and dependent
+comparisons. Allocate database bytes by each group's share of retained records,
+using all retained records rather than just the current page. Explain the basis,
+shared overhead and overlapping dependencies; show unavailable estimates when
+required inputs are absent. Preserve APIs, source ownership and deletion flows.
+Replace the data page's 10/14 px compact overrides with shared section/row spacing
+tokens and use the same responsive panel padding on Settings and other utility
+pages. Verify estimate arithmetic, missing/empty/history-only states, pagination,
+mobile/desktop spacing and existing tab/analysis behavior with isolated fixtures.
+
+Delivered: both source sections show measured database size; each group has an
+estimated total and source/comparison breakdown in MB/GB. A shared calculation
+uses retained counts over all records, independent of the visible history page.
+Zero retained rows show zero retained size; unknown or inconsistent inputs stay
+Unavailable. A help control explains proportional allocation of whole-database
+bytes (including indexes, metadata and any archived comparison storage),
+overlapping dependencies and why deletion savings may differ. Backups, downloads
+and analysis files are outside these estimates. No new database reads, API fields,
+source writes or schema changes were needed. Updated the operations guide.
+
+Shared CSS spacing tokens now drive utility panel padding (20 px on phones,
+28 px from 640 px), 16 px row padding and 8/12/16/24 px content spacing. Removed
+the data page's compact 10/14 px padding and duplicate row overrides, and aligned
+section separators, statistic cards, lists and nested disclosures. Settings,
+personal data and custom references use the same responsive panel padding.
+The new desktop spacing regression caught an older `#update` rule fixing that
+panel at 20 px; removing it resolved the inconsistency. Product tile behavior,
+controls, tabs and existing navigation contracts remain unchanged.
+
+Measured verification: **137/137 Node tests**, TypeScript, the production webpack
+build, targeted ESLint/Prettier, repository checks and `git diff --check` pass.
+**39/39 production browser scenarios** pass, including exact group arithmetic,
+empty/unavailable groups, pagination, explanatory help, equal panel padding on
+Data and Settings at 320/390/1280 px, and existing group/file management,
+reclamation, tabs, navigation, icon/accessibility and analysis lifecycle behavior.
+Shared-control checks also cover 768 px. Reviewed phone and desktop group-size
+layouts; tested pages have no horizontal overflow. All processing/deletion
+checks used disposable fixtures. No live refresh, model inference, production
+data deletion, external schedule change or deployment was performed.
+
+## 69. Data page tabs, storage visibility and analysis actions — November 24, 2026
+
+The user authorized reviewing and revising `/data`, choosing tabs or separate
+pages, showing storage sizes by group, and removing duplicate Start/Restart
+controls while showing Resume only for incomplete analysis. This is a UI revision
+to implemented features; the benchmark Phases 1–2 checkpoint is already complete.
+
+Review checkpoint: `/data` stacks updating, analysis, group deletion, file cleanup
+and reference maintenance. Database sizes already exist in the read-only status
+response but are hidden below a disclosure; backup/download sizes are available
+separately. Analysis renders Start, Resume and Restart together, including disabled
+actions that do not apply to the current state. The installed Next.js page,
+client-component and query-parameter guides were consulted before editing.
+
+Plan: retain `/data` and introduce keyboard-accessible Update & analyze, Stored
+data, and Sources & tools tabs. Preserve Browse context, query parameters, legacy
+section links and browser Back. Keep processing state mounted across tab switches.
+Show database sizes, recovery backups and retained downloads above group history,
+with honest scope and missing-data labels. Render one Start/Restart action, Resume
+only for unfinished current-week work, and Cancel only while running. Preserve
+worker actions, source ownership, API contracts and deletion confirmations.
+
+Verification targets: typecheck, existing Node tests, isolated fixture browser
+regressions for analysis, group/file management and tab history/keyboard use, plus
+phone/desktop overflow and screenshot review. Results will be recorded after checks.
+
+Delivered: three URL-backed tabs at `/data` retain existing query parameters,
+Browse return context and legacy `#update`, `#stored-data` and `#sources` links.
+The panels remain mounted so switching tabs preserves progress, form state and
+group selections. Arrow keys, Home and End switch tabs with roving focus;
+browser Back restores previous tabs. The user clarified that storage groups mean
+data categories, not estimates for individual fetch/import records.
+
+Storage by category is visible before group histories, including live databases
+and journals, recovery backups and retained downloads. Each category has a size
+and percentage of the measured total. Missing measurements are labelled and
+excluded; analysis artifacts, personal data, logs and remotely loaded browsing
+images are explicitly outside the total. The existing database-only statistic
+remains separately labelled. Comparison coverage keeps its own disclosure.
+
+Analysis now renders one Start/Restart action, Resume only for unfinished
+current-week work (including partial runs with failed offers), and Cancel only
+while running. Completed jobs and saved reports show Restart alone; previous-week
+incomplete work does not offer Resume. Existing worker actions and downloads are
+unchanged. Updated the current operations, user and analysis guides.
+
+Measured verification:
+
+- TypeScript, **134/134 Node tests**, the production webpack build, targeted
+  ESLint and Prettier checks, repository checks and `git diff --check` pass.
+- **69/69 fixture browser regressions** pass across analysis lifecycle controls,
+  downloads/tokens, data-group and file deletion, automatic storage reclamation,
+  pagination, reference refresh, Browse navigation and the new tabs/storage view.
+- **7/7 production browser checks** pass for the new tabs/storage view, including
+  keyboard navigation, Back, reload, preserved form/query context, legacy section
+  links and exact category totals/shares with unavailable data. Responsive checks
+  cover 320, 390 and 1280 px without horizontal overflow. Reviewed loaded phone
+  and desktop storage screenshots and the desktop Sources & tools view.
+
+The sandbox initially blocked the fixture server's loopback bind; the authorized
+browser checks ran with the required execution permission. No production data
+deletion, live flyer download, model inference, source schema/API change,
+external schedule change or deployment was performed. No benchmark algorithm
+changes or new implementation phase were needed.
+
 ## 60. Shared frontend controls and small font icons — November 23, 2026
 
 The user requested a frontend UI/UX review and revision, free small font icons,

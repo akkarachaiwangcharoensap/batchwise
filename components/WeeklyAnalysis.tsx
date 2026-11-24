@@ -51,16 +51,18 @@ export default function WeeklyAnalysis({
   const job = status?.job;
   const running = !!job && ["queued", "running"].includes(job.status);
   const analysis = job?.analysis;
-  const hasRun =
-    analysis?.week === currentFlyerWeek() ||
-    status?.run?.week === currentFlyerWeek();
+  const week = currentFlyerWeek();
+  const currentRun = status?.run?.week === week ? status.run : null;
+  const currentAnalysis = analysis?.week === week ? analysis : null;
+  const hasRun = !!(currentRun || currentAnalysis);
+  const outcome = currentRun?.status ?? currentAnalysis?.outcome ?? job?.status;
+  const progress = currentRun ?? currentAnalysis;
   const resumable =
-    !!hasRun &&
-    (job?.status === "failed" ||
-      job?.status === "cancelled" ||
-      ["paused", "partial", "cancelled", "failed"].includes(
-        status?.run?.status ?? analysis?.outcome ?? "",
-      ));
+    !running &&
+    hasRun &&
+    outcome !== "done" &&
+    (["paused", "partial", "cancelled", "failed"].includes(outcome ?? "") ||
+      (!!progress && progress.completed < progress.total));
   const lastEvent = job?.events?.at(-1)?.at;
 
   const update = useCallback(async () => {
@@ -216,23 +218,33 @@ export default function WeeklyAnalysis({
       )}
       <div className="actions analysis-actions" aria-label="Analysis controls">
         <Button
-          className="analysis-action--start"
-          disabled={
-            !status?.enabled || busy || running || !!hasRun || datasetRunning
+          className={
+            hasRun ? "analysis-action--restart" : "analysis-action--start"
           }
-          onClick={() => void act("start")}
+          disabled={!status?.enabled || busy || running || datasetRunning}
+          onClick={() => void act(hasRun ? "restart" : "start")}
         >
-          {running ? "Analysis running…" : "Start analysis"}
+          {running
+            ? "Analysis running…"
+            : hasRun
+              ? "Restart analysis"
+              : "Start analysis"}
         </Button>
-        <Button
-          className="analysis-action--resume"
-          disabled={
-            !status?.enabled || busy || running || !resumable || datasetRunning
-          }
-          onClick={() => void act("resume")}
-        >
-          Resume analysis
-        </Button>
+        {resumable && (
+          <Button
+            className="analysis-action--resume"
+            disabled={
+              !status?.enabled ||
+              busy ||
+              running ||
+              !resumable ||
+              datasetRunning
+            }
+            onClick={() => void act("resume")}
+          >
+            Resume analysis
+          </Button>
+        )}
         {running && (
           <Button
             className="analysis-action--cancel"
@@ -242,21 +254,13 @@ export default function WeeklyAnalysis({
             {job?.cancel_requested ? "Cancelling…" : "Cancel analysis"}
           </Button>
         )}
-        <Button
-          className="analysis-action--restart"
-          disabled={
-            !status?.enabled || busy || running || !hasRun || datasetRunning
-          }
-          onClick={() => void act("restart")}
-        >
-          Restart analysis
-        </Button>
       </div>
       <p className="analysis-control-help">
-        Resume keeps completed work. Restart captures and analyzes eligible
-        offers again, preserving previous results. After downloading more
-        offers, restart to create a fresh analysis snapshot.
-        {running ? " Cancel the running analysis before starting over." : ""}
+        {running
+          ? "Cancel keeps completed work. Wait for the running analysis to stop before starting over."
+          : hasRun
+            ? `${resumable ? "Resume keeps completed work and retries unfinished or failed offers. " : "This week’s analysis is complete. "}Restart captures and analyzes eligible offers again, preserving previous results. After downloading more offers, restart to create a fresh analysis snapshot.`
+            : "Start checks eligible offers already stored for this week. You can keep browsing while analysis runs."}
       </p>
       {status?.blocking_href && (
         <a className="link-btn" href={status.blocking_href}>

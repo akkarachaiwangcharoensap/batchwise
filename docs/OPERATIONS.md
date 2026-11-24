@@ -54,8 +54,10 @@ explicitly use this checkout's matcher and the same configured database paths.
 
 ## Stored data and groups
 
-**Flyers & analysis** separates **Update & analyze**, **Stored data**, and
-**Sources & tools**. Use
+**Flyers & analysis** uses **Update & analyze**, **Stored data**, and
+**Sources & tools** tabs. Tabs retain Browse context, support the keyboard's
+arrow/Home/End keys and browser Back, and keep in-progress controls intact.
+Use the **Stored data** tab and
 the visible **Flyer fetch groups** and **Monthly-average import groups** to
 review individual or selected groups, or clear a source directly. A single confirmation covers the
 source records and their dependent comparisons. Each group uses the fetch/import
@@ -65,13 +67,28 @@ comparison counts; the confirmation includes archived copies. **Delete group →
 Delete entire group** removes the group together. Optional sections use explicit
 **Show / Hide** labels, with compact spacing and newest fetches first.
 **Calculated comparisons · advanced**
-keeps independent cache deletion available. Storage and comparison coverage have
-their own disclosure below the source sections. The overview shows saved item
-counts, database storage and recent updates. Storage includes database files and write
-journals, excluding images, raw downloads and logs. Update bars show offers
+keeps independent cache deletion available. **Storage by category** appears above
+the group lists, showing Flyers, Monthly averages, Price comparisons, Recovery
+backups and Retained downloads with sizes and shares of the measured total.
+Database sizes include write journals. Unavailable categories are labelled and
+excluded from the total; analysis artifacts, personal data and logs are outside
+this breakdown. Browsing images load from source servers. Comparison coverage
+has its own disclosure below the group lists. The overview shows saved item
+counts, database storage and recent updates. Update bars show offers
 processed per run, including repeated offers; they are not a price history or a
 storage growth chart. Source details and protected reference refresh actions are
-expandable below the overview.
+in the **Sources & tools** tab.
+
+Flyer fetch and monthly-average import sections also show their measured source
+database size in MB/GB. Each group shows an **Estimated retained size**, split
+between source data and dependent comparisons. Estimates allocate each whole
+database's bytes by the group's fraction of retained records, using all records
+regardless of pagination. Shared indexes, metadata and any archived comparison
+storage are part of those database bytes. Comparison dependencies can overlap
+between source groups, so do not add their estimates across sections. Backups,
+downloads and analysis files are excluded; actual reclaimed space can differ.
+Missing counts or measurements show **Unavailable**. Groups with zero retained
+records show zero estimated retained storage even though their history remains.
 
 In Watchlist, **Group settings** opens a panel beneath the group heading. Rename
 automatically, reorder groups, reset checkmarks or delete a group while

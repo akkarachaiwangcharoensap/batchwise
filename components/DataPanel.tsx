@@ -11,8 +11,10 @@ import DatasetOverview from "./DatasetOverview";
 import { DATASET_REGISTRY } from "@/lib/datasets/registry";
 export default function DataPanel({
   control,
+  view,
 }: {
   control: DatasetRefreshControl;
+  view: "storage" | "sources";
 }) {
   const {
     status,
@@ -28,95 +30,109 @@ export default function DataPanel({
   const [force, setForce] = useState(false);
   return (
     <section
-      id="stored-data"
+      id={view === "storage" ? "stored-data" : "sources"}
       className="data-panel"
-      aria-labelledby="data-title"
+      aria-labelledby={`data-title-${view}`}
     >
-      <h2 id="data-title">Stored data</h2>
+      <h2 id={`data-title-${view}`}>
+        {view === "storage" ? "Stored data" : "Sources & tools"}
+      </h2>
       <p className="muted">
-        Review retained flyer offers, monthly averages and calculated
-        comparisons. Deleting a group requires a preview and confirmation;
-        personal watchlists stay saved.
+        {view === "storage" ? (
+          <>
+            Review retained flyer offers, monthly averages and calculated
+            comparisons. Deleting a group requires a preview and confirmation;
+            personal watchlists stay saved.
+          </>
+        ) : (
+          "Inspect data sources, update monthly averages or rebuild calculated comparisons."
+        )}
       </p>
       <div>
         {status ? (
           <>
-            <DatasetOverview status={status} control={control} />
+            {view === "storage" && (
+              <>
+                <DatasetOverview status={status} control={control} />
 
-            <section
-              className="data-file-section"
-              aria-labelledby="stored-files-title"
-            >
-              <h2 id="stored-files-title">Stored files</h2>
-              <DataFiles
-                kind="backups"
-                entries={status.overview?.files?.backups ?? []}
-                control={control}
-              />
-              <DataFiles
-                kind="downloads"
-                entries={status.overview?.files?.downloads ?? []}
-                control={control}
-              />
-            </section>
-            <section
-              id="sources"
-              className="data-tools-section"
-              aria-labelledby="data-tools-title"
-            >
-              <h2 id="data-tools-title">Sources &amp; tools</h2>
-              <SourceDetails status={status} />
-              <details className="quiet-details">
-                <summary className="disclosure-trigger">
-                  <DisclosureTitle>Update reference data</DisclosureTitle>
-                </summary>
-                {!status.refresh.enabled ? (
-                  <p className="notice">{status.refresh.reason}</p>
-                ) : null}
-                {status.refresh.mode === "token" ? (
-                  <label>
-                    Refresh token{" "}
-                    <input
-                      type="password"
-                      autoComplete="off"
-                      value={token}
-                      onChange={(e) => setToken(e.target.value)}
-                    />
-                  </label>
-                ) : null}
-                <label className="data-force">
-                  <input
-                    type="checkbox"
-                    checked={force}
-                    onChange={(e) => setForce(e.target.checked)}
-                  />{" "}
-                  Re-download even if unchanged
-                </label>
-                <div className="actions">
-                  {DATASET_REGISTRY.filter(
-                    (entry) => entry.id !== "flyers",
-                  ).map(({ id }) => (
-                    <Button
-                      type="button"
-                      key={id}
-                      onClick={() => void refresh(id, force)}
-                      disabled={busy || running || !status.refresh.enabled}
-                    >
-                      {id === "statscan"
-                        ? "Update monthly averages"
-                        : "Rebuild comparisons"}
-                    </Button>
-                  ))}
-                </div>
-                <ul aria-live="polite">
-                  {status.jobs.map((j) => (
-                    <li key={j.id}>
-                      {j.dataset}: {j.stage} · {j.message}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            </section>
+                <section
+                  className="data-file-section"
+                  aria-labelledby="stored-files-title"
+                >
+                  <h2 id="stored-files-title">Stored files</h2>
+                  <DataFiles
+                    kind="backups"
+                    entries={status.overview?.files?.backups ?? []}
+                    control={control}
+                  />
+                  <DataFiles
+                    kind="downloads"
+                    entries={status.overview?.files?.downloads ?? []}
+                    control={control}
+                  />
+                </section>
+              </>
+            )}
+            {view === "sources" && (
+              <>
+                <section
+                  className="data-tools-section"
+                  aria-label="Reference data tools"
+                >
+                  <SourceDetails status={status} />
+                  <details className="quiet-details">
+                    <summary className="disclosure-trigger">
+                      <DisclosureTitle>Update reference data</DisclosureTitle>
+                    </summary>
+                    {!status.refresh.enabled ? (
+                      <p className="notice">{status.refresh.reason}</p>
+                    ) : null}
+                    {status.refresh.mode === "token" ? (
+                      <label>
+                        Refresh token{" "}
+                        <input
+                          type="password"
+                          autoComplete="off"
+                          value={token}
+                          onChange={(e) => setToken(e.target.value)}
+                        />
+                      </label>
+                    ) : null}
+                    <label className="data-force">
+                      <input
+                        type="checkbox"
+                        checked={force}
+                        onChange={(e) => setForce(e.target.checked)}
+                      />{" "}
+                      Re-download even if unchanged
+                    </label>
+                    <div className="actions">
+                      {DATASET_REGISTRY.filter(
+                        (entry) => entry.id !== "flyers",
+                      ).map(({ id }) => (
+                        <Button
+                          type="button"
+                          key={id}
+                          onClick={() => void refresh(id, force)}
+                          disabled={busy || running || !status.refresh.enabled}
+                        >
+                          {id === "statscan"
+                            ? "Update monthly averages"
+                            : "Rebuild comparisons"}
+                        </Button>
+                      ))}
+                    </div>
+                    <ul aria-live="polite">
+                      {status.jobs.map((j) => (
+                        <li key={j.id}>
+                          {j.dataset}: {j.stage} · {j.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </section>
+              </>
+            )}
             {running ? (
               <p role="status">
                 A dataset job is running. Refresh controls are disabled until it

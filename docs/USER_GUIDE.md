@@ -160,6 +160,9 @@ included in those choices. See [backups](RELEASE.md#backups-and-rollback).
 ## Update data and analyze offers
 
 Settings saves a postal code without downloading. **Flyers & analysis** (`/data`)
-owns downloads, optional analysis, source groups and tools. [Operations](OPERATIONS.md)
+owns downloads, optional analysis, source groups and tools. Its three tabs separate
+**Update & analyze**, **Stored data**, and **Sources & tools**. Stored data shows
+sizes by category, including recovery backups and retained source downloads.
+[Operations](OPERATIONS.md)
 explains deletion and backups. [Analysis](ANALYSIS.md) covers optional tools,
 supported categories and evidence limits. Visiting Browse does not download flyers.

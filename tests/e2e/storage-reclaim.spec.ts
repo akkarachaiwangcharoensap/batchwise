@@ -46,14 +46,13 @@ for (const width of [390, 1280]) {
         },
       });
     });
-    await page.goto("/data");
-    await page
-      .getByText("Storage breakdown & comparison coverage", { exact: true })
-      .click();
+    await page.goto("/data?tab=storage");
     await expect(
       page.getByRole("button", { name: /Reclaim space/ }),
     ).toHaveCount(0);
-    await expect(page.locator(".storage-legend strong")).toHaveText("2.0 MB");
+    await expect(page.locator(".storage-legend strong").first()).toHaveText(
+      "2.0 MB",
+    );
     await page
       .getByRole("button", { name: "Delete all flyer data", exact: true })
       .click();
@@ -64,7 +63,9 @@ for (const width of [390, 1280]) {
         exact: true,
       })
       .click();
-    await expect(page.locator(".storage-legend strong")).toHaveText("64.0 KB");
+    await expect(page.locator(".storage-legend strong").first()).toHaveText(
+      "64.0 KB",
+    );
     await expect(page.locator(".data-removal-feedback")).toContainText(
       "reclaimed",
     );

@@ -120,7 +120,7 @@ See the [measured checkpoint](ITEM_ENRICHMENT_PLAN.md#14-authorized-phase-3b-ext
 
 ## Run analysis in the app
 
-Open **Flyers & analysis → Analyze weekly flyer offers**, then select
+Open **Flyers & analysis → Update & analyze → Analyze weekly flyer offers**, then select
 **Start analysis**. Weekly and individual item analysis use the same worker:
 open the original offer, capture its title/text and screenshots, run English/French
 OCR, extract details with a small local model, verify the reference family against
@@ -344,9 +344,12 @@ source browsing. A stopped worker cannot keep an item labelled as working.
 
 ### Start, resume and restart
 
-The analysis controls have distinct labels and colors: **Start analysis** (teal),
-**Resume analysis** (blue), **Cancel analysis** (red), and **Restart analysis**
-(amber). Cancel an active run and wait for confirmation before restarting.
+The page shows one fresh-run action: **Start analysis** (teal) before a run this
+week, or **Restart analysis** (amber) afterward. **Resume analysis** (blue) appears
+only for incomplete current-week work, including paused, cancelled or failed
+offers. Completed analysis shows Restart without Resume. While running, the
+fresh-run action shows a disabled progress label and **Cancel analysis** (red)
+is available. Cancel an active run and wait for confirmation before restarting.
 Resume reuses its saved screenshots/OCR/extraction. Restart creates a fresh run,
 recaptures eligible item pages and repeats OCR/model extraction, preserving prior
 run directories and item history. Resume rejects changed weekly source/policy

@@ -35,14 +35,11 @@ for (const width of [390, 1280]) {
       };
       await route.fulfill({ response, json: body });
     });
-    await page.goto("/data");
+    await page.goto("/data?tab=storage");
     await expect(
       page.getByRole("heading", { name: "Stored data" }),
     ).toBeVisible();
     await expect(page.locator(".data-stats")).toContainText("3.0 MB");
-    await page
-      .getByText("Storage breakdown & comparison coverage", { exact: true })
-      .click();
     await expect(page.locator(".storage-legend")).toContainText("Not loaded");
     await expect(page.locator(".update-bars > li")).toHaveCount(2);
     await expect(page.locator(".update-bars > li").first()).toContainText(
@@ -61,13 +58,14 @@ for (const width of [390, 1280]) {
       .locator(".update-bars > li")
       .first()
       .boundingBox();
-    expect(groupRow!.height).toBeLessThan(140);
+    expect(groupRow!.height).toBeLessThan(260);
     const toggle = page.locator(".data-derived > summary");
     await expect(toggle).toHaveCSS("list-style-type", "none");
     await expect(toggle.locator(".disclosure-show")).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Stored files", exact: true }),
     ).toBeVisible();
+    await page.getByRole("tab", { name: "Sources & tools" }).click();
     await expect(
       page.getByRole("heading", {
         name: "Sources & tools",

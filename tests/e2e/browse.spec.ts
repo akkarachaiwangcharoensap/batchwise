@@ -311,6 +311,7 @@ for (const width of [390, 1280]) {
 test("background matching action reports its result", async ({ page }) => {
   await page.goto("/");
   await navigateViaHeader(page, "Flyers & analysis");
+  await page.getByRole("tab", { name: "Sources & tools" }).click();
   await page.getByText("Update reference data", { exact: true }).click();
   await page
     .getByRole("button", { name: "Rebuild comparisons", exact: true })
@@ -334,6 +335,7 @@ test("external source changes hide cached benchmarks until matching catches up",
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".benchmark-badge")).toHaveCount(0);
   await navigateViaHeader(page, "Flyers & analysis");
+  await page.getByRole("tab", { name: "Sources & tools" }).click();
   await page.getByText("Update reference data", { exact: true }).click();
   const started = page.waitForResponse(
     (response) =>

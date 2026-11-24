@@ -72,20 +72,20 @@ for (const width of [390, 1280]) {
         },
       });
     });
-    await page.goto("/data");
+    await page.goto("/data?tab=storage");
     await expect(
       page.getByRole("heading", { name: "Browsing preferences" }),
     ).toHaveCount(0);
     await expect(
       page.getByText("Clean up flyer data", { exact: true }),
     ).toHaveCount(0);
+    await page.getByRole("tab", { name: "Sources & tools" }).click();
     await page.getByText("About the data", { exact: true }).click();
     await expect(page.locator(".source-cards")).toContainText(
       "Matching links a flyer product",
     );
-    await page
-      .getByText("Storage breakdown & comparison coverage", { exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Stored data" }).click();
+    await page.getByText("Comparison coverage", { exact: true }).click();
     await page
       .getByText("Calculated comparisons · advanced", { exact: true })
       .click();
@@ -209,7 +209,7 @@ for (const width of [390, 1280]) {
         },
       });
     });
-    await page.goto("/data");
+    await page.goto("/data?tab=storage");
     await page
       .getByText("Calculated comparisons · advanced", { exact: true })
       .click();

@@ -81,6 +81,7 @@ for (const width of [390, 1280]) {
     await expect(
       page.getByRole("heading", { name: "Flyers & analysis", exact: true }),
     ).toBeVisible();
+    await page.getByRole("tab", { name: "Stored data" }).click();
     const monthly = page.getByRole("region", {
       name: "Monthly-average import groups",
       exact: true,

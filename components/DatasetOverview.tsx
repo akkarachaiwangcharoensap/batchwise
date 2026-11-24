@@ -8,6 +8,8 @@ import type { DatasetRefreshControl } from "./useDatasetRefresh";
 import type { DatasetStatus } from "@/lib/types";
 import { storageSize, formatDateTime } from "@/lib/format";
 import { referenceMonth } from "@/lib/reference-geography";
+import StorageBreakdown from "./StorageBreakdown";
+import GroupStorage, { GroupStorageHeading } from "./GroupStorage";
 
 const updateLabel = (status: string) =>
   ({
@@ -134,11 +136,17 @@ export default function DatasetOverview({
           </small>
         </div>
       </div>
+      <StorageBreakdown status={status} />
       <section
         className="data-chart data-update-chart"
         aria-labelledby="updates-title"
       >
-        <h3 id="updates-title">Flyer fetch groups</h3>
+        <GroupStorageHeading
+          id="updates-title"
+          title="Flyer fetch groups"
+          dataset="flyers"
+          status={status}
+        />
         <p className="muted">
           Each group contains offers saved by one fetch and their calculated
           comparisons. Newer versions saved by another group stay.
@@ -209,6 +217,12 @@ export default function DatasetOverview({
                     </div>
                     <strong>{run.items_written.toLocaleString()}</strong>
                   </div>
+                  <GroupStorage
+                    status={status}
+                    dataset="flyers"
+                    records={run.remaining_items}
+                    comparisons={run.dependent_comparisons}
+                  />
                   <div className="update-owned-data">
                     <p className="fineprint">
                       {run.remaining_items == null
@@ -267,7 +281,12 @@ export default function DatasetOverview({
         className="data-chart data-update-chart"
         aria-labelledby="monthly-updates-title"
       >
-        <h3 id="monthly-updates-title">Monthly-average import groups</h3>
+        <GroupStorageHeading
+          id="monthly-updates-title"
+          title="Monthly-average import groups"
+          dataset="statscan"
+          status={status}
+        />
         <p className="muted">
           Each group contains monthly observations across regions and their
           dependent comparisons.
@@ -322,6 +341,12 @@ export default function DatasetOverview({
                     />
                     Group #{run.id} · {formatDateTime(run.finished_at)}
                   </label>
+                  <GroupStorage
+                    status={status}
+                    dataset="statscan"
+                    records={run.remaining_records}
+                    comparisons={run.dependent_comparisons}
+                  />
                   <p>
                     {run.remaining_records.toLocaleString()} observations ·{" "}
                     {(run.dependent_comparisons ?? 0).toLocaleString()}{" "}
@@ -495,56 +520,9 @@ export default function DatasetOverview({
       </details>
       <details className="data-storage-details settings-section">
         <summary className="disclosure-trigger">
-          <DisclosureTitle>
-            Storage breakdown &amp; comparison coverage
-          </DisclosureTitle>
+          <DisclosureTitle>Comparison coverage</DisclosureTitle>
         </summary>
-        <div className="data-charts">
-          <section aria-labelledby="storage-title" className="data-chart">
-            <h3 id="storage-title">What takes up space</h3>
-            {measured.length ? (
-              <>
-                <div className="storage-bar" aria-hidden="true">
-                  {storage.map((entry, i) =>
-                    entry.bytes ? (
-                      <span
-                        key={entry.id}
-                        className={`data-color-${i}`}
-                        style={{ width: `${(entry.bytes / total) * 100}%` }}
-                      />
-                    ) : null,
-                  )}
-                </div>
-                <ul className="storage-legend">
-                  {storage.map((entry, i) => (
-                    <li key={entry.id}>
-                      <span>
-                        <i className={`data-color-${i}`} aria-hidden="true" />
-                        {entry.label}
-                      </span>
-                      <div className="storage-controls">
-                        <strong>
-                          {entry.bytes === null
-                            ? "Not loaded"
-                            : storageSize(entry.bytes)}
-                        </strong>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="muted">
-                Storage details will appear when data is available.
-              </p>
-            )}
-            <p className="fineprint">
-              Database files and their write journals. Images are loaded from
-              the flyer source. Downloads, logs and cleanup backups are not
-              included. Space is reclaimed automatically after deletion. Empty
-              databases retain a small amount of schema storage.
-            </p>
-          </section>
+        <div className="data-coverage-details">
           <section aria-labelledby="coverage-title" className="data-chart">
             <h3 id="coverage-title">Price comparisons</h3>
             {matcher ? (

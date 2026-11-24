@@ -7,14 +7,59 @@ import FlyerRefresh from "./FlyerRefresh";
 import WeeklyAnalysis from "./WeeklyAnalysis";
 import { useDatasetRefresh } from "./useDatasetRefresh";
 import { useBrowseContext } from "./useBrowseContext";
+import { useEffect, useState } from "react";
+
+const tabs = [
+  { id: "update", label: "Update & analyze", icon: "refresh" },
+  { id: "storage", label: "Stored data", icon: "database" },
+  { id: "sources", label: "Sources & tools", icon: "settings" },
+] as const;
+type Tab = (typeof tabs)[number]["id"];
+const dataTab = (value?: string | null): Tab =>
+  value === "storage" || value === "sources" ? value : "update";
 
 export default function DataManagement({
   browseFrom,
+  initialTab,
 }: {
   browseFrom?: string;
+  initialTab?: string;
 }) {
   const control = useDatasetRefresh();
   const [browseTo] = useBrowseContext(browseFrom);
+  const [active, setActive] = useState<Tab>(dataTab(initialTab));
+  useEffect(() => {
+    function readLocation() {
+      // Keep existing links to page sections working after introducing tabs.
+      const hash = window.location.hash;
+      setActive(
+        hash === "#stored-data"
+          ? "storage"
+          : hash === "#sources"
+            ? "sources"
+            : hash === "#update"
+              ? "update"
+              : dataTab(new URL(window.location.href).searchParams.get("tab")),
+      );
+    }
+    readLocation();
+    window.addEventListener("popstate", readLocation);
+    window.addEventListener("hashchange", readLocation);
+    return () => {
+      window.removeEventListener("popstate", readLocation);
+      window.removeEventListener("hashchange", readLocation);
+    };
+  }, [initialTab]);
+
+  function select(tab: Tab) {
+    if (active === tab) return;
+    const url = new URL(window.location.href);
+    if (tab === "update") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", tab);
+    url.hash = "";
+    window.history.pushState(null, "", url);
+    setActive(tab);
+  }
   const datasetRunning =
     control.busy ||
     !!control.status?.jobs.some(
@@ -26,36 +71,80 @@ export default function DataManagement({
     <main className="settings-page data-management">
       <PageHeader
         title="Flyers & analysis"
-        description="Update nearby flyers, optionally analyze eligible offers, then review the results or keep shopping."
+        description="Update nearby flyers, analyze offers and manage your stored data."
         icon="database"
       />
       <nav className="section-navigation" aria-label="Flyer workflow">
-        <a href="#update">
-          <Icon name="refresh" />
-          Update &amp; analyze
-        </a>
-        <a href="#stored-data">
-          <Icon name="database" />
-          Stored data
-        </a>
-        <a href="#sources">
-          <Icon name="settings" />
-          Sources &amp; tools
-        </a>
+        <div
+          className="offer-tabs data-tabs"
+          role="tablist"
+          aria-label="Data management"
+        >
+          {tabs.map((tab, index) => (
+            <button
+              key={tab.id}
+              id={`data-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={active === tab.id}
+              aria-controls={`data-panel-${tab.id}`}
+              tabIndex={active === tab.id ? 0 : -1}
+              onClick={() => select(tab.id)}
+              onKeyDown={(event) => {
+                let next: number;
+                if (event.key === "ArrowRight")
+                  next = (index + 1) % tabs.length;
+                else if (event.key === "ArrowLeft")
+                  next = (index + tabs.length - 1) % tabs.length;
+                else if (event.key === "Home") next = 0;
+                else if (event.key === "End") next = tabs.length - 1;
+                else return;
+                event.preventDefault();
+                select(tabs[next].id);
+                document.getElementById(`data-tab-${tabs[next].id}`)?.focus();
+              }}
+            >
+              <Icon name={tab.icon} />
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </nav>
-      <section
-        id="update"
-        className="settings-section"
-        aria-labelledby="update-title"
+      <div
+        id="data-panel-update"
+        role="tabpanel"
+        aria-labelledby="data-tab-update"
+        hidden={active !== "update"}
       >
-        <h2 id="update-title">Update flyers</h2>
-        <FlyerRefresh control={control} browseFrom={browseTo} />
-        <Link className="btn" href={browseTo}>
-          Browse offers
-        </Link>
-      </section>
-      <WeeklyAnalysis datasetRunning={datasetRunning} />
-      <DataPanel control={control} />
+        <section
+          id="update"
+          className="settings-section"
+          aria-labelledby="update-title"
+        >
+          <h2 id="update-title">Update flyers</h2>
+          <FlyerRefresh control={control} browseFrom={browseTo} />
+          <Link className="btn" href={browseTo}>
+            Browse offers
+          </Link>
+        </section>
+        <WeeklyAnalysis datasetRunning={datasetRunning} />
+      </div>
+      <div
+        id="data-panel-storage"
+        role="tabpanel"
+        aria-labelledby="data-tab-storage"
+        hidden={active !== "storage"}
+      >
+        <DataPanel control={control} view="storage" />
+      </div>
+      <div
+        id="data-panel-sources"
+        role="tabpanel"
+        aria-labelledby="data-tab-sources"
+        hidden={active !== "sources"}
+      >
+        <DataPanel control={control} view="sources" />
+      </div>
     </main>
   );
 }

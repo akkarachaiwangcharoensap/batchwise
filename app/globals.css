@@ -26,6 +26,11 @@
     --blue: #087f72;
     --save: #a34b16;
     --nav-h: 64px;
+    --space-xs: 0.5rem;
+    --space-sm: 0.75rem;
+    --space-md: 1rem;
+    --space-lg: 1.5rem;
+    --panel-padding: 1.25rem;
     color-scheme: light;
   }
   html {
@@ -80,6 +85,12 @@
   }
   summary::marker {
     color: var(--color-accent);
+  }
+}
+
+@media (min-width: 640px) {
+  :root {
+    --panel-padding: 1.75rem;
   }
 }
 
@@ -854,13 +865,17 @@
     @apply font-semibold text-teal-800;
   }
   .data-panel {
-    @apply mt-8 rounded-lg border border-line bg-white p-4 text-sm;
+    @apply rounded-2xl border border-line bg-white text-sm;
+    margin-block: var(--space-md);
+    padding: var(--panel-padding);
   }
   .data-panel > summary {
     @apply py-1 text-sm font-medium text-muted;
   }
   .data-panel > div {
-    @apply grid gap-3 pt-4;
+    @apply grid;
+    gap: var(--space-md);
+    padding-top: var(--space-md);
   }
   .data-panel h2 {
     @apply text-lg font-semibold;
@@ -1291,13 +1306,16 @@
     @apply mx-auto max-w-4xl px-4 pb-16 sm:px-6;
   }
   .settings-section {
-    @apply mb-4 grid items-start gap-6 rounded-2xl border border-line bg-white p-5 sm:p-7;
+    @apply grid items-start rounded-2xl border border-line bg-white;
+    margin-bottom: var(--space-md);
+    gap: var(--space-md);
+    padding: var(--panel-padding);
   }
   .settings-section h2 {
     @apply text-lg font-semibold tracking-tight;
   }
   .settings-section p {
-    @apply mt-2 max-w-xl text-sm leading-relaxed text-muted;
+    @apply max-w-xl text-sm leading-relaxed text-muted;
   }
   .settings-section .flyer-refresh {
     @apply w-full;
@@ -2532,6 +2550,55 @@
 .data-color-2 {
   background: #c1a275;
 }
+.data-color-3 {
+  background: #7987a1;
+}
+.data-color-4 {
+  background: #a18191;
+}
+.storage-breakdown {
+  margin: 0;
+}
+.storage-heading,
+.storage-controls {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.storage-heading {
+  flex-wrap: wrap;
+}
+.storage-controls {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.storage-controls small {
+  min-width: 4.5ch;
+  color: var(--ink-2);
+  text-align: right;
+}
+.data-management .data-tabs {
+  margin-top: 0;
+  flex: 1;
+}
+.data-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+}
+@media (max-width: 639px) {
+  .data-tabs button {
+    padding-inline: 4px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .data-tabs button .ui-icon {
+    display: none;
+  }
+}
 .storage-legend {
   list-style: none;
   padding: 0;
@@ -2940,7 +3007,7 @@
   }
 }
 
-/* Manage data uses compact sections; settings elsewhere retain their spacing. */
+/* Data management uses the same panel spacing as the other utility pages. */
 .data-management {
   max-width: 1080px;
   padding-bottom: 32px;
@@ -2956,60 +3023,70 @@
   margin-top: 6px;
 }
 .data-management .settings-section {
+  margin-block: var(--space-md);
+}
+.data-management details.settings-section {
   display: block;
-  padding: 10px 14px;
-  margin-block: 8px;
-  border-radius: 8px;
 }
-.data-management .data-panel {
-  margin-top: 12px;
-  padding: 14px;
-}
-.data-management .data-panel > div {
-  gap: 12px;
-  padding-top: 8px;
+.dataset-overview {
+  display: grid;
+  gap: var(--space-lg);
 }
 .data-management .data-stats {
-  gap: 8px;
-  margin: 8px 0 12px;
+  gap: var(--space-sm);
+  margin: 0;
 }
 .data-management .data-stat {
-  padding: 10px;
+  padding: var(--space-md);
 }
 .data-management .data-stat strong {
   font-size: 23px;
   margin-block: 2px;
 }
 .data-management .data-chart {
-  padding-block: 12px;
+  padding-block: var(--space-lg) 0;
+}
+.data-management .storage-breakdown {
+  padding: 0;
 }
 .data-management .data-chart h3 {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-xs);
 }
 .data-management .data-update-history {
-  margin-block: 8px;
+  margin-block: var(--space-md);
 }
 .data-management .data-selection-bar {
-  padding: 8px;
-  margin-block: 8px;
-  gap: 8px;
+  padding: var(--space-sm) var(--space-md);
+  margin-block: var(--space-md);
+  gap: var(--space-xs);
 }
 .data-management .update-bars,
 .data-management .comparison-updates {
-  margin-block: 8px;
+  margin-block: var(--space-md);
 }
 .data-management .update-bars > li,
 .data-management .comparison-updates > li,
 .data-management .data-file-list > li {
-  padding-block: 10px;
+  padding-block: var(--space-md);
 }
 .data-management .update-bar-row {
   display: none;
 }
 .data-management .data-tools-section,
 .data-management .data-file-section {
-  border-top: 2px solid var(--line);
-  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-lg);
+}
+.data-management .data-tools-section {
+  border-top: 0;
+  padding-top: 0;
+}
+.data-management .data-file-section > .data-chart + .data-chart {
+  margin-top: var(--space-lg);
+}
+.data-management details.settings-section {
+  margin: 0;
+  padding: var(--space-md);
 }
 .data-management .data-panel h2 {
   font-size: 19px;
@@ -3052,7 +3129,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .data-management .data-stat {
-    padding: 8px;
+    padding: var(--space-sm);
   }
   .data-management .data-stat small {
     display: none;
@@ -3066,7 +3143,11 @@
 }
 .data-management .data-panel p,
 .data-management .data-panel .fineprint {
-  margin-block: 4px;
+  margin-block: var(--space-xs);
+}
+.data-management .data-panel .storage-heading > p,
+.data-management .data-panel .data-group-storage > p {
+  margin: 0;
 }
 .data-management .update-bars {
   gap: 0;
@@ -3075,7 +3156,7 @@
   border-bottom: 1px solid var(--line);
 }
 .data-management .update-bar-label {
-  margin-bottom: 2px;
+  margin-bottom: var(--space-xs);
 }
 .data-management .data-removal {
   margin-top: 0;
@@ -3084,10 +3165,55 @@
   min-height: 44px;
 }
 .data-management .data-panel > .muted {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-md);
 }
-.data-management .update-bars > li {
-  padding-block: 8px;
+.data-group-heading,
+.data-group-heading > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.data-group-heading {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: var(--space-xs);
+}
+.data-management .data-group-heading h3 {
+  margin: 0;
+}
+.data-group-database {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.data-group-storage {
+  display: grid;
+  gap: var(--space-xs);
+  margin-block: var(--space-sm);
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.data-group-storage > p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.data-group-storage strong {
+  color: var(--ink);
+}
+.data-group-storage dl,
+.data-group-storage dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.data-group-storage dl {
+  column-gap: var(--space-md);
+}
+.data-group-storage dd {
+  margin: 0;
+  font-weight: 600;
 }
 .data-pagination {
   display: flex;
@@ -3387,12 +3513,6 @@ details[open] > summary > .disclosure-state > .ui-icon {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-}
-.data-management #update {
-  padding: 20px;
-}
-.data-management #update > .btn {
-  margin-top: 16px;
 }
 @media (max-width: 899px) {
   .site-nav__links > .nav-secondary {
