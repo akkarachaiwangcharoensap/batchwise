@@ -10,6 +10,7 @@ import { DATA_CHANGED } from "./useDatasetRefresh";
 import SaveFeedback from "./SaveFeedback";
 import { useItemEditorOpen } from "./ItemEditor";
 import InfoTip from "./InfoTip";
+import CategoryIllustration from "./CategoryIllustration";
 
 type Mode = "local" | "token" | "disabled";
 export default function CategoryEditor({ item }: { item: FlyerItem }) {
@@ -141,29 +142,39 @@ export default function CategoryEditor({ item }: { item: FlyerItem }) {
                   again to check the original flyer.
                 </InfoTip>
               </div>
-              <select
-                id={`category-${item.item_id}`}
-                className="select w-full"
-                aria-label="Category"
-                value={selected}
-                onChange={(event) => {
-                  setSelected(event.target.value);
-                  void save(event.target.value);
-                }}
-                disabled={saving || mode === null || mode === "disabled"}
-              >
-                <option value="auto">
-                  Automatic:{" "}
-                  {categoryLabel(
-                    current.suggested_category ?? current.category,
-                  )}
-                </option>
-                {CATEGORIES.map((category) => (
-                  <option key={category.key} value={category.key}>
-                    {category.label}
+              <div className="category-editor__selection">
+                <CategoryIllustration
+                  category={
+                    selected === "auto"
+                      ? (current.suggested_category ?? current.category)
+                      : selected
+                  }
+                  loading="eager"
+                />
+                <select
+                  id={`category-${item.item_id}`}
+                  className="select w-full"
+                  aria-label="Category"
+                  value={selected}
+                  onChange={(event) => {
+                    setSelected(event.target.value);
+                    void save(event.target.value);
+                  }}
+                  disabled={saving || mode === null || mode === "disabled"}
+                >
+                  <option value="auto">
+                    Automatic:{" "}
+                    {categoryLabel(
+                      current.suggested_category ?? current.category,
+                    )}
                   </option>
-                ))}
-              </select>
+                  {CATEGORIES.map((category) => (
+                    <option key={category.key} value={category.key}>
+                      {category.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             {mode === "disabled" ? (
               <p className="fineprint">

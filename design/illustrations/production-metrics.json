@@ -1,0 +1,116 @@
+{
+  "date": "2026-11-24",
+  "scope": "Static illustration files; offline gzip, not observed HTTP transfer sizes",
+  "files": [
+    {
+      "file": "public/illustrations/categories/all.svg",
+      "bytes": 588,
+      "gzip_bytes": 249
+    },
+    {
+      "file": "public/illustrations/categories/apparel.svg",
+      "bytes": 493,
+      "gzip_bytes": 290
+    },
+    {
+      "file": "public/illustrations/categories/baby.svg",
+      "bytes": 725,
+      "gzip_bytes": 370
+    },
+    {
+      "file": "public/illustrations/categories/bakery.svg",
+      "bytes": 588,
+      "gzip_bytes": 321
+    },
+    {
+      "file": "public/illustrations/categories/beverages.svg",
+      "bytes": 731,
+      "gzip_bytes": 359
+    },
+    {
+      "file": "public/illustrations/categories/canned_jarred.svg",
+      "bytes": 918,
+      "gzip_bytes": 399
+    },
+    {
+      "file": "public/illustrations/categories/dairy_eggs.svg",
+      "bytes": 871,
+      "gzip_bytes": 431
+    },
+    {
+      "file": "public/illustrations/categories/general_merchandise.svg",
+      "bytes": 529,
+      "gzip_bytes": 290
+    },
+    {
+      "file": "public/illustrations/categories/household.svg",
+      "bytes": 834,
+      "gzip_bytes": 414
+    },
+    {
+      "file": "public/illustrations/categories/meat.svg",
+      "bytes": 738,
+      "gzip_bytes": 382
+    },
+    {
+      "file": "public/illustrations/categories/pantry.svg",
+      "bytes": 902,
+      "gzip_bytes": 445
+    },
+    {
+      "file": "public/illustrations/categories/personal_care.svg",
+      "bytes": 770,
+      "gzip_bytes": 393
+    },
+    {
+      "file": "public/illustrations/categories/pet.svg",
+      "bytes": 712,
+      "gzip_bytes": 359
+    },
+    {
+      "file": "public/illustrations/categories/prepared_meals.svg",
+      "bytes": 795,
+      "gzip_bytes": 390
+    },
+    {
+      "file": "public/illustrations/categories/produce.svg",
+      "bytes": 898,
+      "gzip_bytes": 447
+    },
+    {
+      "file": "public/illustrations/categories/seafood.svg",
+      "bytes": 763,
+      "gzip_bytes": 355
+    },
+    {
+      "file": "public/illustrations/categories/snacks_sweets.svg",
+      "bytes": 751,
+      "gzip_bytes": 365
+    },
+    {
+      "file": "public/illustrations/categories/uncategorized.svg",
+      "bytes": 470,
+      "gzip_bytes": 271
+    },
+    {
+      "file": "public/illustrations/scenes/compare.svg",
+      "bytes": 992,
+      "gzip_bytes": 416
+    },
+    {
+      "file": "public/illustrations/scenes/flyers.svg",
+      "bytes": 1065,
+      "gzip_bytes": 451
+    },
+    {
+      "file": "public/illustrations/scenes/search.svg",
+      "bytes": 807,
+      "gzip_bytes": 357
+    },
+    {
+      "file": "public/illustrations/scenes/watchlist.svg",
+      "bytes": 1240,
+      "gzip_bytes": 565
+    }
+  ]
+}

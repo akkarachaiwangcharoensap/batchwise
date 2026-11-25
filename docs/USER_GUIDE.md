@@ -18,6 +18,23 @@ without changing the selected store, category or reference province.
 Categories allow multiple selections. Filters appear beside the grid on desktop
 and in a bottom sheet on phones. Store search narrows the store list.
 
+Category illustrations accompany the names and counts. When a flyer photo is
+missing or cannot load, a generic category drawing appears in its place. Item
+detail labels it **Product image unavailable**; the drawing does not show the
+exact product or package. Real flyer images remain preferred when available.
+Unknown categories use neutral artwork, and inferred category labels keep their
+existing uncertainty indicators.
+
+The same artwork appears on offer category badges, selected category filters,
+saved offers, category-edit previews, source/change details and the categories
+included in weekly analysis. Category names remain visible alongside the art,
+including **manual** and **uncertain** qualifiers where applicable. Free-text
+groceries keep their entered names without an invented category.
+
+The **How it works** guide introduces finding offers, comparing prices and
+planning a watchlist with three illustrated task cards. Expand **More tools &
+features** for flyer history, editing, references, downloads, analysis and backups.
+
 | Control                       | Meaning                                                                                      |
 | ----------------------------- | -------------------------------------------------------------------------------------------- |
 | Not Expired                   | Keeps offers with known end dates that have not passed. Upcoming offers can remain included. |

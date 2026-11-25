@@ -1,4 +1,5 @@
 "use client";
+import Illustration from "./Illustration";
 import Icon from "./ui/Icon";
 import Button from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
@@ -419,10 +420,10 @@ export default function ShoppingPlanner() {
           )}
           {!list.entries.length && (
             <div className="cart-empty">
+              <Illustration name="watchlist" loading="eager" />
               <h2>No groceries in this group yet</h2>
               <p>
-                Save deals from flyers or add groceries above. They stay here
-                from week to week.
+                Save flyer offers or add groceries above to start your list.
               </p>
               <Link className="btn btn--primary" href="/">
                 Browse flyers

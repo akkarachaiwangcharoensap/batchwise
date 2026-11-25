@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-24",
+  "status": "Feasibility study; application unchanged",
+  "artwork": "Original SVG concepts authored as code; not generated raster images",
+  "files": [
+    {
+      "file": "category-study.svg",
+      "raw_bytes": 7250,
+      "offline_gzip_bytes": 2126
+    },
+    {
+      "file": "dairy_eggs.svg",
+      "raw_bytes": 879,
+      "offline_gzip_bytes": 438
+    },
+    {
+      "file": "household.svg",
+      "raw_bytes": 842,
+      "offline_gzip_bytes": 420
+    },
+    {
+      "file": "pantry.svg",
+      "raw_bytes": 910,
+      "offline_gzip_bytes": 451
+    },
+    {
+      "file": "produce.svg",
+      "raw_bytes": 906,
+      "offline_gzip_bytes": 453
+    },
+    {
+      "file": "watchlist-empty.svg",
+      "raw_bytes": 1248,
+      "offline_gzip_bytes": 570
+    }
+  ],
+  "browser_study": {
+    "symbol_count": 5,
+    "use_count": 9,
+    "external_http_resources": 0,
+    "method": "SVG in a self-contained local HTML wrapper"
+  },
+  "verification_limits": [
+    "No complete 17-category set",
+    "No integrated app transfer or layout-shift measurement",
+    "No user recognizability study"
+  ],
+  "proposed_budgets_not_measured": {
+    "per_category_gzip_bytes": 3000,
+    "all_categories_gzip_bytes": 40000,
+    "categories_and_scenes_gzip_bytes": 60000
+  }
+}

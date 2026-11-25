@@ -10,7 +10,20 @@ for (const width of [320, 390, 1280]) {
       "Buy with a plan. Keep more.",
     );
     await expect(page.locator(".welcome-steps > li")).toHaveCount(3);
-    await expect(page.locator(".welcome-features > li")).toHaveCount(10);
+    await expect(page.locator(".welcome-steps .scene-art")).toHaveCount(3);
+    for (const title of [
+      "Find current offers",
+      "Compare prices",
+      "Keep a grocery watchlist",
+    ])
+      await expect(
+        page.getByRole("heading", { name: title, exact: true }),
+      ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Review offers with AI", exact: true }),
+    ).not.toBeVisible();
+    await page.getByText("More tools & features", { exact: true }).click();
+    await expect(page.locator(".welcome-features > li")).toHaveCount(7);
     for (const title of [
       "Find current offers",
       "Revisit past weeks",

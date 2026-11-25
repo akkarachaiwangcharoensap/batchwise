@@ -1,4 +1,5 @@
 import { test, expect, navigateViaHeader } from "./fixtures";
+import { ANALYSIS_CATEGORIES } from "../../lib/analysis-eligibility";
 
 for (const width of [320, 1280]) {
   test(`workflow and personal-data navigation retain Browse context at ${width}px`, async ({
@@ -19,6 +20,18 @@ for (const width of [320, 1280]) {
     await expect(
       page.getByRole("region", { name: "Analyze weekly flyer offers" }),
     ).toContainText("across all stored locations");
+    const included = page.getByRole("list", {
+      name: "Categories included in weekly analysis",
+    });
+    await expect(included.locator("li")).toHaveCount(
+      ANALYSIS_CATEGORIES.length,
+    );
+    for (const category of ANALYSIS_CATEGORIES)
+      await expect(
+        included.locator(
+          `img[src="/illustrations/categories/${category}.svg"]`,
+        ),
+      ).toHaveCount(1);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);

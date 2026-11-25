@@ -13,7 +13,7 @@ import type { FlyerItem, Job, ItemProvenance } from "@/lib/types";
 import { invalidateResults } from "@/lib/cache";
 import { DATA_CHANGED } from "./useDatasetRefresh";
 import LocalDate from "./LocalDate";
-import { categoryLabel } from "@/lib/categories";
+import CategoryLabel from "./CategoryLabel";
 import {
   choiceKey,
   loadChoice,
@@ -690,22 +690,30 @@ export default function ItemExtractionHistory({
             <h3>Model output</h3>
             <dl>
               {[
-                ["Original model title", modelFields?.product],
-                ["Price read by AI", modelFields?.price_text],
-                ["Quantity read by AI", modelFields?.quantity_text],
-                [
-                  "Category suggested by AI",
-                  typeof modelFields?.category === "string"
-                    ? categoryLabel(modelFields.category)
-                    : null,
-                ],
-              ].map(([label, value]) => (
-                <div key={String(label)}>
-                  <dt>{String(label)}</dt>
+                { label: "Original model title", value: modelFields?.product },
+                { label: "Price read by AI", value: modelFields?.price_text },
+                {
+                  label: "Quantity read by AI",
+                  value: modelFields?.quantity_text,
+                },
+                {
+                  label: "Category suggested by AI",
+                  value: modelFields?.category,
+                  category: true,
+                },
+              ].map(({ label, value, category }) => (
+                <div key={label}>
+                  <dt>{label}</dt>
                   <dd>
-                    {typeof value === "string" && value
-                      ? value
-                      : "No value returned"}
+                    {typeof value === "string" && value ? (
+                      category ? (
+                        <CategoryLabel category={value} />
+                      ) : (
+                        value
+                      )
+                    ) : (
+                      "No value returned"
+                    )}
                   </dd>
                 </div>
               ))}

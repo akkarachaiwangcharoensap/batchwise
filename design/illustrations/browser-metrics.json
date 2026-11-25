@@ -1,0 +1,138 @@
+{
+  "date": "2026-11-24",
+  "environment": "Local production webpack build; Chromium; isolated generated fixture data; fresh browser context per page; observed 1 second after load; no network or CPU throttling",
+  "pages": [
+    {
+      "name": "browse",
+      "path": "/?period=current&food=0",
+      "width": 390,
+      "layoutShift": 0,
+      "viewportWidth": 390,
+      "documentWidth": 390,
+      "illustrations": [
+        {
+          "path": "/illustrations/categories/all.svg",
+          "transferBytes": 888,
+          "encodedBodyBytes": 588,
+          "decodedBodyBytes": 588
+        },
+        {
+          "path": "/illustrations/categories/produce.svg",
+          "transferBytes": 1198,
+          "encodedBodyBytes": 898,
+          "decodedBodyBytes": 898
+        }
+      ]
+    },
+    {
+      "name": "welcome",
+      "path": "/welcome",
+      "width": 390,
+      "layoutShift": 0,
+      "viewportWidth": 390,
+      "documentWidth": 390,
+      "illustrations": [
+        {
+          "path": "/illustrations/scenes/flyers.svg",
+          "transferBytes": 751,
+          "encodedBodyBytes": 451,
+          "decodedBodyBytes": 1065
+        },
+        {
+          "path": "/illustrations/scenes/compare.svg",
+          "transferBytes": 1292,
+          "encodedBodyBytes": 992,
+          "decodedBodyBytes": 992
+        },
+        {
+          "path": "/illustrations/scenes/watchlist.svg",
+          "transferBytes": 865,
+          "encodedBodyBytes": 565,
+          "decodedBodyBytes": 1240
+        }
+      ]
+    },
+    {
+      "name": "watchlist",
+      "path": "/plan",
+      "width": 390,
+      "layoutShift": 0,
+      "viewportWidth": 390,
+      "documentWidth": 390,
+      "illustrations": [
+        {
+          "path": "/illustrations/scenes/watchlist.svg",
+          "transferBytes": 865,
+          "encodedBodyBytes": 565,
+          "decodedBodyBytes": 1240
+        }
+      ]
+    },
+    {
+      "name": "browse",
+      "path": "/?period=current&food=0",
+      "width": 1280,
+      "layoutShift": 0.0002057613796657986,
+      "viewportWidth": 1280,
+      "documentWidth": 1280,
+      "illustrations": [
+        {
+          "path": "/illustrations/categories/all.svg",
+          "transferBytes": 888,
+          "encodedBodyBytes": 588,
+          "decodedBodyBytes": 588
+        },
+        {
+          "path": "/illustrations/categories/produce.svg",
+          "transferBytes": 1198,
+          "encodedBodyBytes": 898,
+          "decodedBodyBytes": 898
+        }
+      ]
+    },
+    {
+      "name": "welcome",
+      "path": "/welcome",
+      "width": 1280,
+      "layoutShift": 0,
+      "viewportWidth": 1280,
+      "documentWidth": 1280,
+      "illustrations": [
+        {
+          "path": "/illustrations/scenes/flyers.svg",
+          "transferBytes": 751,
+          "encodedBodyBytes": 451,
+          "decodedBodyBytes": 1065
+        },
+        {
+          "path": "/illustrations/scenes/compare.svg",
+          "transferBytes": 1292,
+          "encodedBodyBytes": 992,
+          "decodedBodyBytes": 992
+        },
+        {
+          "path": "/illustrations/scenes/watchlist.svg",
+          "transferBytes": 865,
+          "encodedBodyBytes": 565,
+          "decodedBodyBytes": 1240
+        }
+      ]
+    },
+    {
+      "name": "watchlist",
+      "path": "/plan",
+      "width": 1280,
+      "layoutShift": 0.00020206875271267362,
+      "viewportWidth": 1280,
+      "documentWidth": 1280,
+      "illustrations": [
+        {
+          "path": "/illustrations/scenes/watchlist.svg",
+          "transferBytes": 865,
+          "encodedBodyBytes": 565,
+          "decodedBodyBytes": 1240
+        }
+      ]
+    }
+  ]
+}

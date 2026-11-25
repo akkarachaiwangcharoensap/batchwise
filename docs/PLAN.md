@@ -2,6 +2,302 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 75. Category artwork across categorized views — November 24, 2026
+
+The user requested reuse of the approved illustrations throughout Browse and
+other categorized views. Browse already has illustrated category controls and
+shared thumbnail fallbacks from section 74. Extend the same local artwork to
+offer category badges, removable category filters, saved-offer labels, the native
+category editor's selected-value preview, product source/change details and the
+weekly analysis category scope. Preserve real photos, visible category names,
+manual/uncertain qualifiers, native select behavior and all existing data, URL,
+saved-state and navigation contracts. Reuse shared presentation components;
+do not infer categories for free-text groceries or unrelated reference products.
+
+Verification plan: targeted browser checks for badges alongside real photos,
+category edits and illustrations updating together, filter removal/Back,
+Watchlist, analysis scope and mobile overflow, plus typecheck, production build,
+existing relevant offline tests and formatting/repository checks. Record measured
+results after implementation. This is an authorized frontend follow-up, with no
+change to ingestion or benchmark calculation.
+
+Delivered: shared `CategoryLabel` and `CategoryTag` presentation now pairs the
+existing art with category names throughout offer badges (including offers with
+real photos), active category filters, saved-offer labels, item source details,
+category change history and AI category output. The native category select has
+a 40px preview that follows its selected automatic/manual value. Weekly analysis
+lists its existing included categories as illustrated labels. Manual/uncertain
+qualifiers and dashed uncertainty outlines remain; unknown values retain neutral
+art. Free-text groceries are not assigned a category. All assets, category keys,
+photo selection, saved state, ingest and API behavior remain unchanged.
+
+Measured checks: typecheck, webpack production build, targeted ESLint, changed-file
+Prettier and repository/whitespace checks passed. Across the selected production
+browser scenarios, **62 passed and two pre-existing comparison-copy assertions
+failed**. The passing checks cover all 17 category badges plus All at
+320/390/768/1280px, artwork alongside a real image, missing/failed/replaced images,
+illustrated filter removal and navigation Back, category edits and automatic
+restoration, shared edits reaching another browser and Watchlist, source/AI/change
+views, editor sizes, weekly scope/start/resume, search, saved lists and keyboard
+navigation. The new Back test was corrected to navigate away and back: existing
+filter edits use `router.replace` and intentionally do not create history entries.
+The editor width assertion now checks that the illustration/select group fills
+its column and the select fills the remaining width beside the 40px art/8px gap.
+All nine illustration checks plus the editor sizing check passed on rerun.
+
+The two outstanding cases in `tests/e2e/item-editing.spec.ts` expect
+`$2.00 per kg less (calculated)`; the existing renderer shows
+`$2.00 less (calculated)`. `components/BenchmarkLookup.tsx` has no working-tree
+change and the relevant renderer is identical to HEAD. The failing comparison
+copy and calculations were not changed as part of this artwork follow-up.
+These are recorded failures, not a claim that the full browser suite passes.
+
+Reviewed and saved generated-fixture previews of the
+[Browse category rail](../design/previews/category-reuse/browse-1280.png),
+[offer badge](../design/previews/category-reuse/offer-390.png),
+[native editor preview](../design/previews/category-reuse/editor-390.png) and
+[weekly scope](../design/previews/category-reuse/analysis-390.png).
+The editor's Bakery selection demonstrates a manual change on the fixture offer;
+it is not a source classification claim. This follow-up reuses the section 74
+SVG assets, with no additional illustration payload or live ingestion.
+
+## 74. Authorized category illustrations and visual shopping guide — November 24, 2026
+
+The user approved the feasibility-study style and authorized finishing the other
+categories and applying the artwork to the app. Proceed with the rollout from
+section 73; this is an authorized UI follow-up to the completed checkpoint.
+Read the installed Next.js image and CSS guides before editing. Preserve the
+existing study and all current category/filter, source-image, saved-state and
+navigation contracts.
+
+Implementation plan: finish all 17 category SVGs plus a separate All symbol;
+serve local static art through typed reusable components and an allowlisted
+mapping. Apply it to category buttons and the shared missing/failed-image
+fallback. Keep real flyer images preferred, reserve dimensions, distinguish a
+generic illustration from a named product photo, and handle unknown keys safely.
+Add Watchlist, empty-results and empty-flyer scenes. Consolidate the welcome guide
+into three illustrated shopping tasks, keeping advanced tools reachable through
+a disclosure and preserving important data/privacy explanations. Keep calculated
+values, dates, comparison evidence, action names and operational warnings clear.
+
+Verification targets: category coverage and static-asset size/safety checks,
+source-image success/failure/change handling, image alternatives and keyboard
+navigation, URL multi-selection and Back, empty states, welcome links, local-only
+asset requests, responsive screenshots, relevant offline regressions, typecheck,
+production build, lint/format/repository checks. Production measurements and
+deviations will be recorded after checks; no backend or ingestion change is planned.
+
+Delivered: all 17 category illustrations and a separate All symbol now use the
+approved teal/blueberry, rounded-line style. `lib/category-art.ts` covers the
+existing vocabulary and maps unrecognized values to neutral artwork without
+interpolating arbitrary asset paths. Reusable decorative image components serve
+22 static local SVGs with reserved dimensions and no new dependencies.
+
+Category buttons retain their labels, counts and selection behavior. The shared
+thumbnail component applies category artwork to missing/failed images in Browse,
+suggestions, Watchlist and item detail, while preferring real source images. A
+changed image URL can recover after an earlier failure. Detail fallbacks have a
+visible **Product image unavailable** caption and an accessible alternative;
+art beside existing labels is decorative. Watchlist, empty search results and
+missing flyer data have distinct scenes and existing recovery actions. The
+welcome guide now has three illustrated shopping tasks, with seven advanced
+features in a disclosure. Important price, source, privacy and uncertainty text
+remains available. No backend, ingestion, source schema, category key, API or
+saved-state contract changed.
+
+Measured verification:
+
+- **140/140 Node tests passed**, including category coverage, unknown-key handling,
+  self-contained SVG checks and the proposed size budgets. Typecheck, targeted
+  ESLint, changed-file Prettier, repository checks and whitespace checks passed.
+  The webpack production build passed and was served for browser verification.
+- **44 existing production browser scenarios passed**, covering responsive
+  branding/keyboard controls, shared category edits, comparison evidence, flyer
+  history and Back, search, navigation, save feedback, Watchlist and welcome.
+  **9/9 new illustration scenarios passed**: all categories at 320/390/768/1280 px,
+  local requests and URL multi-selection, successful/failed/replaced source
+  images, stable media dimensions, detail alternatives, unknown keys and three
+  empty states. The first combined run had two test-teardown races from pending
+  intercepted requests; awaiting their handlers fixed cleanup, and all nine new
+  scenarios then passed. No application change was needed for those failures.
+- The 22 SVGs total **17,180 raw bytes / 8,319 offline gzip bytes**; the largest
+  category is **447 gzip bytes**. These are file measurements, not a claim that
+  every page downloads the entire set. Per-file evidence is in
+  [production-metrics.json](../design/illustrations/production-metrics.json).
+- Separate cold-context local production measurements at 390 and 1280 px used
+  generated fixture data, no throttling and a one-second observation after load.
+  Browse reused two artwork URLs (All and Produce) across repeated cards:
+  **1,486 encoded response-body bytes**. Welcome used three scene URLs:
+  **2,008 encoded bytes**; empty Watchlist used one: **565 encoded bytes**.
+  These counts reflect that fixture and observed loading window, not full
+  category coverage or a field performance guarantee. All six page measurements
+  had zero horizontal overflow; observed whole-page layout shift ranged from
+  **0 to 0.000206**. See
+  [browser-metrics.json](../design/illustrations/browser-metrics.json) for context,
+  encoded/decoded/transfer sizes and individual results. The image-failure test
+  independently confirmed unchanged media bounds through fallback and recovery.
+- Reviewed phone/desktop screenshots and the complete category contact sheet.
+  Saved [category set](../design/previews/illustrations-category-set.png),
+  [all-category Browse example](../design/previews/illustrations-all-categories-1280.png),
+  [welcome desktop](../design/previews/illustrations-welcome-1280.png),
+  [welcome phone](../design/previews/illustrations-welcome-390.png) and
+  [labelled detail fallback](../design/previews/illustrations-detail-390.png).
+  The all-category example uses intercepted fixture items to show the complete
+  rail; ordinary Browse, detail, welcome and Watchlist previews use generated
+  fixture databases. No real flyer download or live refresh was triggered.
+
+The original study artifacts remain historical. This rollout uses native SVGs
+and does not add workflow decoration where operational labels already explain
+the action. The earlier feasibility budgets remain targets; the measurements
+above are local observations, not a full production traffic benchmark.
+
+## 73. Illustration feasibility study — November 24, 2026
+
+The user requested investigation of category illustrations and other illustrations
+to make Batchwise more engaging and reduce text. This entry records findings,
+concept assets and a proposed rollout; no application UI or data behavior changed.
+
+### Repository findings
+
+- `lib/categories.ts` contains **17 category keys**: ten food categories, six
+  non-food categories, and Uncategorized. Uncategorized remains included by the
+  existing Groceries filter; artwork must not change that classification rule.
+- Browse renders category buttons in `components/FlyerBrowser.tsx`. It shows
+  categories with results plus already selected categories, supports multiple
+  selections, and keeps state/counts in the existing URL contract. Every category
+  can have artwork without adding empty categories to the rail or changing keys.
+- `components/Thumb.tsx` currently shows a tinted initial for missing or failed
+  product images. Four callers cover Browse cards, search suggestions, Watchlist
+  rows and item detail. One fallback integration could reach all four. Actual
+  source photos should remain preferred. This is the highest-value reuse point.
+- Thumbnail sizes vary: the current suggestion container is 40 px, Watchlist
+  media is compact, and Browse/detail images are larger. An illustration needs
+  a recognizable silhouette at 24–40 px, not just detail that works at 120 px.
+- The welcome guide has ten feature descriptions and three getting-started steps.
+  Adding art beside every paragraph would increase its length. Grouping the
+  guide around three illustrated tasks could reduce repeated explanation while
+  preserving advanced feature links in a disclosure.
+- The 26-glyph local toolbar font covers actions, not a grocery illustration set.
+  Keep action icons and category illustrations separate. The current static
+  asset setup and installed Next.js image documentation support local SVGs;
+  an image library, database schema change, ingestion step or model is unnecessary.
+
+### Recommended visual system and placements
+
+Use a coherent set of simple, rounded SVG illustrations in teal/blueberry with
+restrained mint, lavender and warm food accents. Keep category artwork compact;
+use a few larger scenes for guidance and empty states. Prefer static art first.
+Do not substitute invented product/package pictures for flyer evidence, or imply
+meal recipes, guaranteed savings or investment functionality.
+
+| Placement | Proposed treatment | Text reduction |
+| --- | --- | --- |
+| Category rail | Small illustration, short visible name and existing count | Faster recognition; retain the category label and multi-select semantics |
+| Missing product images | Category artwork inside the existing fixed media box | Replace the repeated initial; keep product name, price and dates |
+| Empty Watchlist | List + grocery-bag scene, one sentence and Browse action | Replace a paragraph of introductory guidance |
+| No filter results | Search/crate scene with a short explanation and Reset action | Reduce repeated recovery instructions; distinguish this from missing source data |
+| No flyers loaded | Flyer-stack scene and Update flyers action | Explain the next action concisely |
+| Welcome guide | Find offers / Compare quantities / Plan a shop illustrated task groups | Consolidate the ten feature descriptions; retain advanced tools/help links |
+| Update & analyze | Small flyer-download and magnifier scenes alongside the two numbered steps | Shorten repeated scope/setup prose through existing help/disclosure controls |
+| Price analytics and destructive actions | Continue using charts, values and explicit labels | Keep prices, quantity assumptions, confidence, geography, reference month, attribution and deletion consequences visible where decisions are made |
+
+Proposed coverage for every current category (art directions, not existing assets):
+
+| Key | Illustration direction |
+| --- | --- |
+| `produce` | Apple and carrot |
+| `meat` | Poultry/meat cut |
+| `seafood` | Fish |
+| `dairy_eggs` | Carton and egg |
+| `bakery` | Bread loaf |
+| `pantry` | Rice bag and grain bowl |
+| `canned_jarred` | Tin and jar |
+| `prepared_meals` | Prepared-food tray |
+| `snacks_sweets` | Cracker and wrapped sweet |
+| `beverages` | Glass and bottle |
+| `household` | Cleaning spray and cloth |
+| `personal_care` | Soap and personal-care tube |
+| `baby` | Baby bottle |
+| `pet` | Paw and pet bowl |
+| `apparel` | Shirt |
+| `general_merchandise` | Neutral utility box |
+| `uncategorized` | Neutral grouped shapes, without asserting a product type |
+
+The All control can have a collection symbol without creating another data
+category. Category labels remain necessary to distinguish similar silhouettes,
+such as Pantry/Canned goods and Dairy/Baby. Inferred categories must retain their
+existing uncertainty labels. On item detail, generic fallback art must say that
+the product image is unavailable rather than announcing the drawing as a photo
+of the named product. Beside an existing visible label, decorative illustrations
+should not repeat that label to screen readers. Action buttons keep their action
+names, focus behavior and touch targets. See the primary W3C guidance on
+[decorative images](https://www.w3.org/WAI/tutorials/images/decorative/) and
+[functional images](https://www.w3.org/WAI/tutorials/images/functional/).
+
+### Implementation options and proposed rollout
+
+**Recommended:** trusted, locally served SVG files, with a small typed UI mapping
+covering all category keys and a neutral unknown-key fallback. The current shared
+category vocabulary remains unchanged. Explicit dimensions preserve media-box
+layout. Repeated cards can reuse one category URL instead of embedding its paths
+48 times. The future category-art component/mapping is a proposal, not existing
+functionality. Keep the SVGs free of scripts, external resources and embedded text.
+Avoid adding an SVG optimizer pass-through setting for these local illustrations;
+the installed Next.js guide recommends serving SVGs without image optimization.
+
+Inline React SVGs are also possible, particularly for a few theme-sensitive
+scenes, but embedding the entire category set in client code/repeated card markup
+should be measured before adoption. AI-generated raster art is an alternative
+for a larger welcome scene; it would need compression, consistent art direction
+and separate review. It is a weaker first choice for tiny category controls.
+
+1. Validate the sample style and its compact silhouettes, then finish the 17
+   category assets. Add the All symbol separately and map unknown keys safely.
+2. Integrate the category rail and shared missing-image fallback first. Preserve
+   actual flyer photos, image error behavior, names/counts, URLs and selection.
+3. Add the three empty-state scenes and consolidate the welcome copy around
+   the three core tasks. Keep advanced features reachable and meaningful states
+   distinct. Add workflow artwork only where it clarifies a step.
+4. Verify missing/failed photos, all categories and unknown keys, multi-selection,
+   image alternatives, keyboard use, Back and no overflow at 320/390/768/1280 px.
+   Measure asset transfers and layout shift on the real app. Run relevant Node,
+   type/build and fixture browser checks after integration. Compare recognition
+   and task completion with users before claiming a usability improvement.
+
+Proposed budgets, not measured production results: no new runtime dependency;
+at most 3 KB gzip per category SVG and 40 KB gzip for the complete category set;
+at most 60 KB gzip for the proposed SVG category/scene set combined. Render only
+the artwork needed by each surface, reserve dimensions, and cache static assets.
+Do not lazy-load a primary above-the-fold illustration indiscriminately; offscreen
+artwork and repeated placeholders can use native image loading/caching behavior.
+
+### Study artifacts and measured checks
+
+`design/illustrations/study/` contains four original SVG category concepts
+(Produce, Dairy and eggs, Pantry staples, Household), a Watchlist scene and a
+standalone contact sheet with large/32 px examples. `category-study.png` is a
+preview of that contact sheet, not an application screenshot or a proposed
+runtime raster dependency. All 17 finished assets are not delivered by this study.
+
+The four category concepts measure **842–910 bytes each before compression**,
+**420–453 bytes each with offline gzip**, totaling 3,537 raw / 1,762 gzip bytes.
+The Watchlist scene measures 1,248 raw / 570 gzip bytes. The contact-sheet SVG
+measures 7,250 raw / 2,126 gzip bytes. These are file/compression measurements,
+not observed browser transfer sizes, load times, or a full-set performance claim.
+
+Parsed all six SVGs successfully and checked for scripts, foreignObject and
+external image elements. A local HTML render of the contact sheet resolved five
+symbols/nine uses with zero external HTTP resources. Visually reviewed the large
+and 32 px examples. Direct-SVG screenshot capture timed out; the self-contained
+HTML render produced the inspected preview without starting the app. No formal
+recognizability study, live UI performance test or full application test suite
+was run for this design-only investigation. Application files, package inputs,
+APIs, source databases, jobs and schedules remain unchanged.
+
+Repository checks, `git diff --check`, JSON validation and study-metrics formatting
+checks pass. The only tracked application-repository edit is this plan entry;
+the SVG concepts, preview and measurements are separate design artifacts.
+
 ## 72. Weekly preparation workflow and update breakdown — November 24, 2026
 
 The user authorized reviewing/consolidating Update flyers and Analyze weekly

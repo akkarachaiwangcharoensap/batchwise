@@ -30,6 +30,8 @@ import { daysSince, formatDateTime } from "@/lib/format";
 import { clearPrefs, loadPrefs, savePrefs } from "@/lib/prefs";
 import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
+import CategoryIllustration from "./CategoryIllustration";
+import Illustration from "./Illustration";
 import FlyerArchive from "./FlyerArchive";
 
 import ProvinceSelect from "./ProvinceSelect";
@@ -208,7 +210,12 @@ export default function FlyerBrowser() {
   const stale = run ? daysSince(run.finished_at) >= 8 : false;
   const problem = !!run && run.status !== "ok";
 
-  const activeChips: { id: string; label: string; remove: () => void }[] = [
+  const activeChips: {
+    id: string;
+    label: string;
+    category?: string;
+    remove: () => void;
+  }[] = [
     ...(state.average && state.average !== "any"
       ? [
           {
@@ -265,6 +272,7 @@ export default function FlyerBrowser() {
     ...state.categories.map((c) => ({
       id: `c-${c}`,
       label: categoryLabel(c),
+      category: c,
       remove: () => toggleCsv("category", state.categories, c),
     })),
     ...state.storage.map((s) => ({
@@ -533,6 +541,7 @@ export default function FlyerBrowser() {
             aria-pressed={state.categories.length === 0}
             onClick={() => setParams({ category: null })}
           >
+            <CategoryIllustration category="all" loading="eager" />
             All{data ? <span>{allCount.toLocaleString()}</span> : null}
           </button>
           {visibleCategories.map((c) => (
@@ -552,6 +561,7 @@ export default function FlyerBrowser() {
                 )
               }
             >
+              <CategoryIllustration category={c.key} />
               {c.label}
               <span>{(categoryCounts.get(c.key) ?? 0).toLocaleString()}</span>
             </button>
@@ -658,6 +668,9 @@ export default function FlyerBrowser() {
                     onClick={c.remove}
                     aria-label={`Remove filter ${c.label}`}
                   >
+                    {c.category && (
+                      <CategoryIllustration category={c.category} />
+                    )}
                     {c.label}
                     <Icon name="close" />
                   </button>
@@ -689,7 +702,11 @@ export default function FlyerBrowser() {
               (past && (data.meta.selectedWeek ?? "") !== week) ? (
               <SkeletonGrid />
             ) : data.total === 0 ? (
-              <div className="state">
+              <div className="state state--illustrated">
+                <Illustration
+                  name={data.meta.totalPeriodItems === 0 ? "flyers" : "search"}
+                  loading="eager"
+                />
                 <h2>
                   {past && data.meta.totalPeriodItems === 0
                     ? "No previous flyers saved yet"

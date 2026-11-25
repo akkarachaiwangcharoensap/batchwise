@@ -4,7 +4,7 @@ import Button from "./ui/Button";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { FlyerItem, ProductChange, ProductChangeEvent } from "@/lib/types";
-import { categoryLabel } from "@/lib/categories";
+import CategoryLabel from "./CategoryLabel";
 import { choiceKey } from "@/lib/benchmark-display";
 import { money } from "@/lib/format";
 import {
@@ -33,13 +33,15 @@ const labels: Record<string, string> = {
 };
 function ProductChanges({ changes }: { changes: ProductChange[] }) {
   const value = (field: string, detail: string | number | null) =>
-    detail == null || detail === ""
-      ? "None"
-      : field === "price" && typeof detail === "number"
-        ? money(detail)
-        : field === "category"
-          ? categoryLabel(String(detail))
-          : String(detail);
+    detail == null || detail === "" ? (
+      "None"
+    ) : field === "price" && typeof detail === "number" ? (
+      money(detail)
+    ) : field === "category" ? (
+      <CategoryLabel category={String(detail)} />
+    ) : (
+      String(detail)
+    );
   return (
     <ul className="product-changes">
       {changes.map((change) => (

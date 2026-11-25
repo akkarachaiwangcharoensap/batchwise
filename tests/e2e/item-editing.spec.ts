@@ -72,9 +72,15 @@ test("item edit controls fill their columns across screen sizes", async ({
       name: "Category",
       exact: true,
     });
+    const categoryWidth = (await category.boundingBox())!.width;
+    await matchingWidth(
+      category.locator(".category-editor__selection"),
+      categoryWidth,
+    );
+    // The selected illustration occupies 40px, plus its 8px gap to the select.
     await matchingWidth(
       category.getByRole("combobox", { name: "Category", exact: true }),
-      (await category.boundingBox())!.width,
+      categoryWidth - 48,
     );
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),

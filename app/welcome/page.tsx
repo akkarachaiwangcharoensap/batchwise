@@ -2,6 +2,7 @@ import DisclosureTitle from "@/components/DisclosureTitle";
 import type { Metadata } from "next";
 import Link from "next/link";
 import AppLogo from "@/components/AppLogo";
+import Illustration from "@/components/Illustration";
 
 export const metadata: Metadata = {
   title: "How it works",
@@ -11,34 +12,16 @@ export const metadata: Metadata = {
 
 const features = [
   {
-    title: "Find current offers",
-    text: "Search for a product and narrow the results by store, category or freshness. Sort by price or compare prices for the same weight, volume or count.",
-    href: "/?period=current",
-    action: "Browse flyers",
-  },
-  {
     title: "Revisit past weeks",
     text: "Pick a previous flyer week to see offers still stored in the app. Move between weeks with your search and filters in place.",
     href: "/?period=past",
     action: "View flyer history",
   },
   {
-    title: "Compare prices",
-    text: "Open an offer to see similar products at other stores. Where a suitable reference is available, see how its unit price compares with a monthly average.",
-    href: "/?period=current",
-    action: "Find an offer to compare",
-  },
-  {
     title: "Explore monthly price trends",
     text: "Search Statistics Canada prices by product and region. View the monthly chart or table and switch units to compare the same amount.",
     href: "/trends",
     action: "Explore price trends",
-  },
-  {
-    title: "Keep a grocery watchlist",
-    text: "Bookmark offers or type a grocery list. Organize items into groups, set quantities, check loaded flyer prices and tick off purchases. Print or share your list when you are ready to shop.",
-    href: "/plan",
-    action: "Open watchlist",
   },
   {
     title: "Adjust item details",
@@ -79,19 +62,7 @@ export default function WelcomePage() {
         <AppLogo />
         <p className="eyebrow">Grocery planning for Canada</p>
         <h1 id="welcome-title">Buy with a plan. Keep more.</h1>
-        <p>
-          Make your grocery budget go further. Compare flyer prices for the same
-          amount, find offers worth buying and build a list around what you
-          actually need.
-        </p>
-        <ul
-          className="welcome-principles"
-          aria-label="Plan your grocery spending"
-        >
-          <li>Compare unit prices</li>
-          <li>Plan your staples</li>
-          <li>Buy with purpose</li>
-        </ul>
+        <p>Find flyer offers, compare unit prices and plan what you need.</p>
         <div className="actions">
           <Link className="btn btn--primary" href="/?period=current">
             Browse current flyers
@@ -102,35 +73,51 @@ export default function WelcomePage() {
         </div>
       </section>
       <section className="welcome-start" aria-labelledby="steps-title">
-        <h2 id="steps-title">Get started</h2>
+        <h2 id="steps-title">A simple grocery routine</h2>
+        <p className="welcome-setup">
+          New here? <Link href="/settings">Set your postal code</Link> and{" "}
+          <Link href="/data#update">download nearby flyers</Link>.
+        </p>
         <ol className="welcome-steps">
           <li>
-            <h3>Set your location</h3>
+            <Illustration name="flyers" loading="eager" />
+            <h3>Find current offers</h3>
             <p>
-              Enter your postal code in <Link href="/settings">Settings</Link>{" "}
-              and save it. Then <Link href="/data#update">download flyers</Link>{" "}
-              for that area.
+              Search flyers by product, store or category. Save the offers that
+              fit your plan.
             </p>
+            <div className="welcome-task-actions">
+              <Link href="/?period=current">Browse flyers →</Link>
+            </div>
           </li>
           <li>
-            <h3>Find an offer</h3>
+            <Illustration name="compare" />
+            <h3>Compare prices</h3>
             <p>
-              <Link href="/?period=current">Browse flyers</Link>, search for a
-              product and open it for price details.
+              Compare the same amount across stores. Open an offer for its
+              quantity, price reference and history.
             </p>
+            <div className="welcome-task-actions">
+              <Link href="/trends">Explore price trends →</Link>
+            </div>
           </li>
           <li>
-            <h3>Save what you need</h3>
+            <Illustration name="watchlist" />
+            <h3>Keep a grocery watchlist</h3>
             <p>
-              Tap the bookmark on an offer to add it to your{" "}
-              <Link href="/plan">Watchlist</Link>. You can also type items into
-              your list.
+              Save offers or type groceries. Set quantities, group your staples
+              and check off what you buy.
             </p>
+            <div className="welcome-task-actions">
+              <Link href="/plan">Open watchlist →</Link>
+            </div>
           </li>
         </ol>
       </section>
-      <section aria-labelledby="features-title">
-        <h2 id="features-title">What you can do</h2>
+      <details className="welcome-tools quiet-details">
+        <summary className="disclosure-trigger">
+          <DisclosureTitle>More tools &amp; features</DisclosureTitle>
+        </summary>
         <ul className="welcome-features">
           {features.map((feature) => (
             <li key={feature.title}>
@@ -140,7 +127,7 @@ export default function WelcomePage() {
             </li>
           ))}
         </ul>
-      </section>
+      </details>
       <section className="panel welcome-notes" aria-labelledby="notes-title">
         <h2 id="notes-title">Good to know</h2>
         <details className="quiet-details">

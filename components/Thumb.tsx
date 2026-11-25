@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { categoryColor, categoryLabel } from "@/lib/categories";
+import CategoryIllustration from "./CategoryIllustration";
 
 interface Props {
   src: string | null;
@@ -15,21 +15,30 @@ interface Props {
  * Product image with a quiet fallback. Flyer images come straight from the source's CDN, so
  * some will be missing or fail to load; the placeholder keeps the layout steady either way.
  */
-export default function Thumb({ src, category, name, alt = "" }: Props) {
-  const [failed, setFailed] = useState(false);
+export default function Thumb({ src, category, alt = "" }: Props) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  if (!src || failed) {
+  if (!src || failedSrc === src) {
     return (
       <div
-        className="thumb thumb--empty"
-        style={{ "--tint": categoryColor(category) } as React.CSSProperties}
+        className={`thumb thumb--empty${alt ? " thumb--labelled" : ""}`}
         role={alt ? "img" : undefined}
-        aria-label={alt || undefined}
+        aria-label={
+          alt
+            ? `Product image unavailable for ${alt}. Category illustration.`
+            : undefined
+        }
         aria-hidden={alt ? undefined : true}
       >
-        <span>
-          {(name || categoryLabel(category)).trim().charAt(0).toUpperCase()}
-        </span>
+        <CategoryIllustration
+          category={category}
+          className="thumb__illustration"
+        />
+        {alt && (
+          <span className="thumb__missing-label" aria-hidden="true">
+            Product image unavailable
+          </span>
+        )}
       </div>
     );
   }
@@ -42,7 +51,7 @@ export default function Thumb({ src, category, name, alt = "" }: Props) {
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   );
 }

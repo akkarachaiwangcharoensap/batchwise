@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 740" role="img" aria-labelledby="title desc">
+<title id="title">Batchwise illustration feasibility study</title><desc id="desc">Four original vector category concepts shown large and at 32 pixels, with a sample watchlist empty-state scene. Design exploration only; not applied to the app.</desc>
+<defs><symbol id="produce" viewBox="0 0 96 96"><ellipse cx="48" cy="82" rx="35" ry="6" fill="#DDEEE8"/>
+<path d="M56 30c10-10 20-5 20 2 0 8-9 17-22 26L42 43c5-6 9-10 14-13Z" fill="#EEB992" stroke="#293A73" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="m69 27 4-12m-1 12 12-8m-14 9-3-10" fill="none" stroke="#087F72" stroke-width="5" stroke-linecap="round"/>
+<path d="m56 40 5 4m-13 4 4 4" stroke="#293A73" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M19 53c-7 4-8 15-1 23 4 5 10 3 14 3s10 2 14-3c7-8 6-19-1-23-6-4-9 0-13 0s-7-4-13 0Z" fill="#9CCABA" stroke="#293A73" stroke-width="2.5"/>
+<path d="M32 53v-8m0 2c9 0 12-5 10-8-7-1-11 3-10 8Z" fill="#087F72" stroke="#293A73" stroke-width="2.5" stroke-linejoin="round"/></symbol>
+<symbol id="dairy_eggs" viewBox="0 0 96 96"><ellipse cx="48" cy="82" rx="35" ry="6" fill="#E5E9F6"/>
+<path d="m19 29 9-15h23l9 15v47H19Z" fill="#DDEEE8" stroke="#293A73" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M19 29h30l11-1M49 29v47M28 14v8h23" fill="none" stroke="#293A73" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M20 48h28v17H20" fill="#087F72"/>
+<path d="M27 55h13" stroke="#F7F7F2" stroke-width="3" stroke-linecap="round"/>
+<path d="M78 47c-3-5-7-8-10-8s-7 3-10 8c-5 7-9 15-6 23 3 9 12 12 21 9 12-4 13-17 5-32Z" fill="#F5DDC6" stroke="#293A73" stroke-width="2.5"/>
+<path d="M60 61c-2 5-1 8 2 10" fill="none" stroke="#FFF" stroke-width="3.5" stroke-linecap="round"/></symbol>
+<symbol id="pantry" viewBox="0 0 96 96"><ellipse cx="48" cy="82" rx="35" ry="6" fill="#DDEEE8"/>
+<path d="m23 17 8 4 8-4 8 4 8-4 4 58H19Z" fill="#E5E9F6" stroke="#293A73" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M22 31h34" stroke="#384B8F" stroke-width="6"/>
+<rect x="26" y="42" width="24" height="19" rx="7" fill="#F7F7F2"/>
+<path d="m32 49 3 4m6-7 2 5m-5 5 3 2" stroke="#DFA24B" stroke-width="3" stroke-linecap="round"/>
+<path d="M48 56h34c-1 16-8 23-17 23s-16-7-17-23Z" fill="#087F72" stroke="#293A73" stroke-width="2.5"/>
+<path d="M52 55c0-6 7-10 13-10s13 4 13 10" fill="#F5DDC6" stroke="#293A73" stroke-width="2.5"/>
+<path d="m59 51 3 2m5-3 3 2" stroke="#DFA24B" stroke-width="2.5" stroke-linecap="round"/></symbol>
+<symbol id="household" viewBox="0 0 96 96"><ellipse cx="48" cy="82" rx="35" ry="6" fill="#E5E9F6"/>
+<path d="M29 22h23l10 8-7 7-10-7H29Z" fill="#384B8F" stroke="#293A73" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M30 31h17v12c9 5 13 11 13 19v14H18V62c0-9 4-15 12-19Z" fill="#9CCABA" stroke="#293A73" stroke-width="2.5"/>
+<path d="M26 58h26v12H26" fill="#087F72"/>
+<path d="M51 54h24l7 22H58Z" fill="#F5DDC6" stroke="#293A73" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="m58 60 6 12m2-12 6 12" stroke="#DFA24B" stroke-width="2.5" stroke-linecap="round"/>
+<path d="m68 24 9-3m-8 10 11 2" stroke="#9CCABA" stroke-width="3" stroke-linecap="round"/></symbol><symbol id="watchlist" viewBox="0 0 240 180"><ellipse cx="120" cy="161" rx="103" ry="10" fill="#DDEEE8"/>
+<g transform="rotate(-9 80 83)"><rect x="35" y="23" width="91" height="128" rx="13" fill="#E5E9F6" stroke="#293A73" stroke-width="3"/>
+<rect x="57" y="14" width="45" height="18" rx="6" fill="#384B8F"/>
+<path d="m50 55 5 5 10-12m-15 33 5 5 10-12m-15 33 5 5 10-12" fill="none" stroke="#087F72" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M76 55h30M76 81h23M76 107h27" stroke="#8C9AC5" stroke-width="5" stroke-linecap="round"/></g>
+<path d="M135 79c-6-22 0-37 14-35s18 21 18 35" fill="none" stroke="#293A73" stroke-width="4"/>
+<path d="m127 77 62-5 14 83-83 1Z" fill="#F5DDC6" stroke="#293A73" stroke-width="3" stroke-linejoin="round"/>
+<path d="M147 78c3-18 13-27 25-24 11 2 15 9 15 18" fill="#9CCABA" stroke="#293A73" stroke-width="3"/>
+<path d="m166 70 5-10m1 9 8-3" stroke="#087F72" stroke-width="3" stroke-linecap="round"/>
+<path d="M139 103h44m-40 13h29" stroke="#DFA24B" stroke-width="4" stroke-linecap="round"/>
+<path d="m204 36 3 7 8 3-8 3-3 7-3-7-8-3 8-3Z" fill="#DFA24B"/></symbol></defs>
+<rect width="1000" height="740" fill="#F7F7F2"/>
+<g font-family="Inter, Arial, sans-serif" fill="#293A73">
+<text x="28" y="45" font-size="28" font-weight="700">A lighter, more visual Batchwise</text>
+<text x="28" y="76" font-size="14" fill="#596475">Illustration study &#183; four sample categories and one empty state &#183; concept only</text>
+<g><rect x="28" y="112" width="218" height="246" rx="16" fill="white" stroke="#DEE3E9"/>
+<use href="#produce" x="77" y="132" width="120" height="120"/>
+<text x="137" y="278" text-anchor="middle" font-size="16" font-weight="600">Produce</text>
+<text x="56" y="325" font-size="12" fill="#596475">At 32 px</text><use href="#produce" x="163" y="300" width="32" height="32"/></g>
+<g><rect x="270" y="112" width="218" height="246" rx="16" fill="white" stroke="#DEE3E9"/>
+<use href="#dairy_eggs" x="319" y="132" width="120" height="120"/>
+<text x="379" y="278" text-anchor="middle" font-size="16" font-weight="600">Dairy and eggs</text>
+<text x="298" y="325" font-size="12" fill="#596475">At 32 px</text><use href="#dairy_eggs" x="405" y="300" width="32" height="32"/></g>
+<g><rect x="512" y="112" width="218" height="246" rx="16" fill="white" stroke="#DEE3E9"/>
+<use href="#pantry" x="561" y="132" width="120" height="120"/>
+<text x="621" y="278" text-anchor="middle" font-size="16" font-weight="600">Pantry staples</text>
+<text x="540" y="325" font-size="12" fill="#596475">At 32 px</text><use href="#pantry" x="647" y="300" width="32" height="32"/></g>
+<g><rect x="754" y="112" width="218" height="246" rx="16" fill="white" stroke="#DEE3E9"/>
+<use href="#household" x="803" y="132" width="120" height="120"/>
+<text x="863" y="278" text-anchor="middle" font-size="16" font-weight="600">Household</text>
+<text x="782" y="325" font-size="12" fill="#596475">At 32 px</text><use href="#household" x="889" y="300" width="32" height="32"/></g>
+<text x="28" y="413" font-size="20" font-weight="600">More character. Less repeated explanation.</text>
+<rect x="28" y="440" width="944" height="240" rx="16" fill="white" stroke="#DEE3E9"/>
+<use href="#watchlist" x="46" y="464" width="256" height="192"/>
+<text x="332" y="486" font-size="23" font-weight="700">Plan your next shop</text>
+<text x="332" y="516" font-size="15" fill="#596475">Save flyer offers or add groceries to your list.</text>
+<rect x="332" y="536" width="148" height="44" rx="8" fill="#087F72"/>
+<text x="406" y="564" font-size="14" font-weight="600" text-anchor="middle" fill="white">Browse offers</text>
+<text x="332" y="609" font-size="13" fill="#596475">Keep short category names and real product photos.</text>
+<text x="332" y="634" font-size="13" fill="#596475">Keep prices, units and comparison evidence as text.</text>
+<text x="28" y="715" font-size="13" fill="#596475">Flat SVG shapes &#183; teal + blueberry with warm accents &#183; no animation or new runtime package needed</text>
+</g></svg>

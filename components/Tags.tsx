@@ -1,7 +1,22 @@
-import { categoryLabel } from "@/lib/categories";
 import { storageLabel } from "@/lib/format";
 import type { FlyerItem } from "@/lib/types";
 import InfoTip from "./InfoTip";
+import CategoryLabel from "./CategoryLabel";
+
+export function CategoryTag({ item }: { item: FlyerItem }) {
+  const manual = item.category_basis === "manual";
+  const uncertain = !manual && item.category_confidence === "low";
+  return (
+    <span
+      className={`tag tag--category${manual ? " tag--manual" : ""}${uncertain ? " tag--guess" : ""}`}
+      title={uncertain ? "We're not sure about this category" : undefined}
+    >
+      <CategoryLabel category={item.category}>
+        {manual ? " (manual)" : uncertain ? " (uncertain)" : ""}
+      </CategoryLabel>
+    </span>
+  );
+}
 
 /** Category and freshness labels. A dashed outline always means "our best guess, not the flyer's words". */
 export default function Tags({
@@ -12,17 +27,9 @@ export default function Tags({
   showInfo?: boolean;
 }) {
   const storage = storageLabel(item);
-  const manual = item.category_basis === "manual";
-  const uncertain = !manual && item.category_confidence === "low";
   return (
     <div className="tags">
-      <span
-        className={`tag${manual ? " tag--manual" : ""}${uncertain ? " tag--guess" : ""}`}
-        title={uncertain ? "We're not sure about this category" : undefined}
-      >
-        {categoryLabel(item.category)}
-        {manual ? " (manual)" : uncertain ? " (uncertain)" : ""}
-      </span>
+      <CategoryTag item={item} />
       <span
         className={`tag tag--${item.storage}${storage.certain ? "" : " tag--guess"}`}
       >

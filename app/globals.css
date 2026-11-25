@@ -548,6 +548,57 @@
   .chip {
     @apply inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md border border-line bg-white px-3 py-2 text-sm font-medium hover:border-teal-600;
   }
+  .category-art {
+    display: block;
+    flex: none;
+    object-fit: contain;
+  }
+  .rail .category-art {
+    width: 32px;
+    height: 32px;
+    padding: 2px;
+    border-radius: 6px;
+    background: var(--color-canvas);
+  }
+  .category-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+  .category-label > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .category-label .category-art,
+  .active__chip .category-art {
+    width: 24px;
+    height: 24px;
+  }
+  .category-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+  .category-list > li {
+    padding: 4px 8px;
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
+    background: white;
+    font-size: 13px;
+  }
+  .scene-art {
+    display: block;
+    flex: none;
+    width: 176px;
+    height: 132px;
+    max-width: 100%;
+    object-fit: contain;
+  }
   .chip span {
     @apply text-xs text-muted tabular-nums;
   }
@@ -716,14 +767,25 @@
   .thumb--empty {
     @apply grid place-items-center p-0;
     mix-blend-mode: normal;
-    background: color-mix(in srgb, var(--tint, #64748b) 9%, white);
+    background: var(--color-canvas);
   }
-  .thumb--empty span {
-    @apply text-5xl font-semibold;
-    color: color-mix(in srgb, var(--tint, #64748b) 80%, #242b28);
+  .thumb__illustration {
+    width: 80%;
+    height: 80%;
+    max-width: 180px;
+    max-height: 180px;
+  }
+  .thumb--labelled {
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding: 8px;
+  }
+  .thumb__missing-label {
+    color: var(--color-muted);
+    font-size: 12px;
+    text-align: center;
   }
   .tags {
-    @apply mt-2 flex flex-wrap gap-1;
+    @apply mt-2 flex flex-wrap items-center gap-1;
   }
   .tag {
     @apply rounded-sm border border-transparent bg-slate-100 px-1.5 py-0.5 text-[10px] leading-normal text-slate-600 sm:text-[11px];
@@ -739,6 +801,11 @@
   }
   .tag--guess {
     @apply border-dashed border-slate-400;
+  }
+  .tag--category {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
   }
   .benchmark-badge {
     @apply mt-3 grid gap-1 border-l-2 border-teal-500 bg-teal-50/70 px-2 py-2 text-sm text-teal-900;
@@ -814,6 +881,15 @@
   .state p {
     @apply text-muted;
   }
+  .state--illustrated {
+    max-width: none;
+    min-height: 320px;
+    justify-items: center;
+    text-align: center;
+  }
+  .state--illustrated p {
+    max-width: 42ch;
+  }
   .foot {
     @apply mt-6 max-w-3xl border-t border-line pt-4 text-xs text-muted;
   }
@@ -834,8 +910,9 @@
   .detail__media .thumb {
     @apply max-h-40 sm:max-h-64;
   }
-  .detail__media .thumb--empty span {
-    @apply text-7xl;
+  .detail__media .thumb__illustration {
+    max-width: 240px;
+    max-height: 240px;
   }
   .detail__info {
     @apply grid min-w-0 content-start gap-2;
@@ -1234,9 +1311,6 @@
   .cart-thumb {
     @apply block aspect-square overflow-hidden rounded bg-slate-50;
   }
-  .cart-thumb .thumb--empty span {
-    @apply text-3xl;
-  }
   .cart-store {
     @apply text-xs font-medium text-muted;
   }
@@ -1326,7 +1400,7 @@
     @apply mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-teal-200 bg-teal-50 px-4 py-2 text-sm text-teal-900;
   }
   .cart-empty {
-    @apply grid justify-items-center gap-3 rounded-lg border border-line bg-white px-5 py-14 text-center;
+    @apply grid justify-items-center gap-3 rounded-lg border border-line bg-white px-5 py-8 text-center;
   }
   .cart-empty > svg {
     @apply mb-1 size-9 text-teal-700;
@@ -1494,6 +1568,23 @@
 .category-editor__form label {
   display: grid;
   gap: 0.375rem;
+}
+.category-editor__selection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.category-editor__selection > .category-art {
+  width: 40px;
+  height: 40px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--color-canvas);
+}
+.category-editor__selection > select {
+  flex: 1;
+  min-width: 0;
 }
 
 /* Grocery planning: flat surfaces, quiet hierarchy and generous touch targets. */
@@ -2122,8 +2213,9 @@
   border-radius: 5px;
   overflow: hidden;
 }
-.flyer-suggestions__thumb .thumb--empty span {
-  font-size: 22px;
+.flyer-suggestions__thumb .thumb__illustration {
+  width: 100%;
+  height: 100%;
 }
 .flyer-suggestions__item {
   flex: 1;
@@ -2405,31 +2497,27 @@
   .welcome-intro > .eyebrow {
     @apply mt-6 text-xs font-semibold tracking-wider text-blueberry;
   }
-  .welcome-principles {
-    @apply mt-6 flex list-none flex-wrap gap-x-6 gap-y-2 p-0 text-sm font-medium text-blueberry;
-  }
-  .welcome-principles li::before {
-    content: "";
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin: 0 8px 2px 0;
-    border-radius: 2px;
-    background: var(--color-accent);
-  }
   .welcome-page h2 {
     @apply text-xl font-semibold tracking-tight sm:text-2xl;
   }
   .welcome-start {
-    @apply mb-10 border-y border-line py-6;
+    @apply mb-8 border-t border-line pt-6;
+  }
+  .welcome-setup {
+    @apply mt-3 text-base text-muted;
   }
   .welcome-steps {
     @apply mt-4 grid list-none gap-5 p-0 sm:grid-cols-3;
     counter-reset: steps;
   }
   .welcome-steps > li {
-    @apply m-0;
+    @apply m-0 flex flex-col rounded-xl border border-line bg-white p-5;
     counter-increment: steps;
+  }
+  .welcome-steps .scene-art {
+    width: 144px;
+    height: 108px;
+    margin: 0 auto 16px;
   }
   .welcome-steps h3,
   .welcome-features h3 {
@@ -2441,6 +2529,15 @@
   }
   .welcome-steps p {
     @apply mt-2 text-base leading-relaxed text-muted;
+  }
+  .welcome-task-actions {
+    @apply mt-auto flex flex-wrap gap-3 pt-3;
+  }
+  .welcome-task-actions a {
+    @apply inline-flex min-h-11 items-center text-sm font-semibold;
+  }
+  .welcome-tools {
+    @apply rounded-xl border border-line bg-white px-5 py-2;
   }
   .welcome-features {
     @apply mt-5 grid list-none gap-x-8 p-0 sm:grid-cols-2;

@@ -32,7 +32,13 @@ test("shared category changes persist, filter correctly and reach an independent
     ).toContainText("Uncategorized");
     const form = page.locator(".category-editor__form");
     await expect(form.getByLabel("Category", { exact: true })).toBeEnabled();
+    await expect(
+      form.locator(".category-editor__selection .category-art"),
+    ).toHaveAttribute("src", "/illustrations/categories/uncategorized.svg");
     await form.getByLabel("Category", { exact: true }).selectOption("bakery");
+    await expect(
+      form.locator(".category-editor__selection .category-art"),
+    ).toHaveAttribute("src", "/illustrations/categories/bakery.svg");
     await form.screenshot({
       path: "test-results/category-editor-form-mobile.png",
     });
@@ -72,6 +78,9 @@ test("shared category changes persist, filter correctly and reach an independent
     await expect(other.locator(".watch-row .tag")).toContainText(
       "Bakery (manual)",
     );
+    await expect(
+      other.locator(".watch-row .tag--category .category-art"),
+    ).toHaveAttribute("src", "/illustrations/categories/bakery.svg");
     await page.reload();
     await openItemEditor(page, "Category");
     await expect(
@@ -85,6 +94,9 @@ test("shared category changes persist, filter correctly and reach an independent
         exact: true,
       }),
     ).toBeVisible();
+    await expect(
+      form.locator(".category-editor__selection .category-art"),
+    ).toHaveAttribute("src", "/illustrations/categories/uncategorized.svg");
     await expect(
       page.locator(".detail__info .tags:not(.extraction-badges)"),
     ).toContainText("Uncategorized");

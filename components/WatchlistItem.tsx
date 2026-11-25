@@ -20,7 +20,7 @@ import {
 import { sameProduct } from "@/lib/watchlist";
 import { watchPricing } from "@/lib/watchlist-pricing";
 import { money, thumbSrc, formatShortDay } from "@/lib/format";
-import { categoryLabel } from "@/lib/categories";
+import { CategoryTag } from "./Tags";
 import { FROM_LIST_FLAG } from "./BackLink";
 import Thumb from "./Thumb";
 import PriceTag from "./PriceTag";
@@ -149,11 +149,7 @@ export default function WatchlistItem({
                 </small>
               </span>
             )}
-            {item.category_basis === "manual" && (
-              <span className="tag">
-                {categoryLabel(item.category)} (manual)
-              </span>
-            )}
+            <CategoryTag item={item} />
           </div>
         )}
         {difference != null && difference !== 0 && (

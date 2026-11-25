@@ -18,7 +18,7 @@ import ProductHistory from "@/components/ProductHistory";
 import Thumb from "@/components/Thumb";
 import PlannerActions from "@/components/PlannerActions";
 import { storedQuantityProblem } from "@/lib/benchmark-display";
-import { categoryLabel } from "@/lib/categories";
+import CategoryLabel from "@/components/CategoryLabel";
 import { DbUnavailable } from "@/lib/db";
 import { refreshMode } from "@/lib/datasets/security";
 import {
@@ -293,16 +293,18 @@ export default async function ItemPage({ params, searchParams }: Params) {
                   <dd>
                     {item.category_basis === "manual" ? (
                       <>
-                        Shared override: {categoryLabel(item.category)}.
-                        Automatic suggestion:{" "}
-                        {categoryLabel(
-                          item.suggested_category ?? "uncategorized",
-                        )}
+                        Shared override:{" "}
+                        <CategoryLabel category={item.category} />. Automatic
+                        suggestion:{" "}
+                        <CategoryLabel
+                          category={item.suggested_category ?? "uncategorized"}
+                        />
                         . Original inference evidence:{" "}
                       </>
                     ) : (
                       <>
-                        {categoryLabel(item.category)}, {categoryBasis}
+                        <CategoryLabel category={item.category} />,{" "}
+                        {categoryBasis}
                       </>
                     )}
                     {item.category_rule &&

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Job } from "@/lib/types";
 import { currentFlyerWeek } from "@/lib/flyer-history";
 import InfoTip from "./InfoTip";
+import CategoryLabel from "./CategoryLabel";
 
 interface AnalysisStatus {
   enabled: boolean;
@@ -214,11 +215,20 @@ export default function WeeklyAnalysis({
         Optional: verify product details and check references in stored offers.
         You can analyze offers already loaded without downloading flyers again.
       </p>
+      <p>Covers active offers across all stored locations in:</p>
+      <ul
+        className="category-list"
+        aria-label="Categories included in weekly analysis"
+      >
+        {ANALYSIS_CATEGORIES.map((category) => (
+          <li key={category}>
+            <CategoryLabel category={category} />
+          </li>
+        ))}
+      </ul>
       <p>
-        Covers active offers across all stored locations in{" "}
-        {ANALYSIS_CATEGORIES.map(categoryLabel).join(", ")}. Both the offer and
-        its flyer must be active; ended, upcoming and undated offers are
-        excluded.
+        Both the offer and its flyer must be active; ended, upcoming and undated
+        offers are excluded.
       </p>
       {datasetRunning && (
         <p role="status">
