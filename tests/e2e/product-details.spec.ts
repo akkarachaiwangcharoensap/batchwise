@@ -489,15 +489,24 @@ test("AI shows its evidence and the change log shows applied fields", async ({
       name: "AI results & activity",
     });
     await expect(
-      analysis.getByRole("heading", { name: "Run steps" }),
+      analysis.getByRole("heading", { name: "Analysis stages" }),
     ).toBeVisible();
-    await expect(analysis.getByText("Read the flyer text")).toBeVisible();
-    await expect(analysis.getByText("Check the evidence")).toBeVisible();
+    await expect(
+      analysis.getByText("Read text", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      analysis.getByText("Check evidence", { exact: true }),
+    ).toBeVisible();
     await expect(analysis.locator(".product-changes")).toHaveCount(0);
     const suggestion = analysis.getByText("Suggested details", { exact: true });
     await expect(suggestion.locator("..")).not.toHaveAttribute("open", "");
     await suggestion.click();
     await expect(suggestion.locator("..")).toHaveAttribute("open", "");
+    await analysis.getByText("Flyer evidence & OCR", { exact: true }).click();
+    await analysis.getByText("Original AI output", { exact: true }).click();
+    await analysis
+      .getByText("Purchase conditions (0)", { exact: true })
+      .click();
     await expect(analysis).toContainText("Verified source title");
     await expect(analysis).toContainText("Original model title");
     await expect(analysis).toContainText("1286624");

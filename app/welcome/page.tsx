@@ -37,7 +37,7 @@ const features = [
   },
   {
     title: "Download new flyers",
-    text: "Save your postal code in Settings, then update flyers for that area. Flyers & analysis shows download progress and lets you check stored flyers and monthly price data.",
+    text: "Save your postal code in Settings, then check available stores and flyers. Choose which flyers to download before fetching products; your choices are remembered by area. Flyers & analysis shows progress, stored flyers and monthly price data.",
     href: "/data#update",
     action: "Open flyers & analysis",
   },
@@ -189,8 +189,10 @@ export default function WelcomePage() {
           </summary>
           <p>
             Open <Link href="/data#update">Flyers &amp; analysis</Link> and
-            choose Update flyers. The Check prices action in Watchlist searches
-            offers already loaded in the app. It does not download new flyers.
+            choose Fetch Flyers. Enter your postal code, select stores and
+            flyers, then review and fetch your selection. The Check prices
+            action in Watchlist searches offers already loaded in the app. It
+            does not download new flyers.
           </p>
         </details>
       </section>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorize, rateLimit, RequestError } from "@/lib/datasets/security";
 import { enqueue } from "@/lib/datasets/server";
+import { validFlyerIds } from "@/lib/flyer-selection";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function POST(
@@ -18,7 +19,7 @@ export async function POST(
         const part = await reader.read();
         if (part.done) break;
         size += part.value.byteLength;
-        if (size > 1024) {
+        if (size > 300000) {
           await reader.cancel();
           throw new RequestError(400, "Request body is too large.");
         }
@@ -36,19 +37,25 @@ export async function POST(
       !body ||
       typeof body !== "object" ||
       Array.isArray(body) ||
-      Object.keys(body).some((key) => key !== "force" && key !== "postal") ||
+      Object.keys(body).some(
+        (key) => !["force", "postal", "flyerIds"].includes(key),
+      ) ||
       ("force" in body && typeof body.force !== "boolean") ||
-      ("postal" in body && typeof body.postal !== "string")
+      ("postal" in body && typeof body.postal !== "string") ||
+      ("flyerIds" in body && !validFlyerIds(body.flyerIds))
     )
       throw new RequestError(
         400,
-        "Only force and a flyer postal code are accepted.",
+        "Expected force, an optional flyer postal code, and a nonempty flyerIds list (maximum 2000).",
       );
     const { dataset } = await context.params;
     const job = await enqueue(
       dataset,
       "force" in body && body.force === true,
       "postal" in body ? (body.postal as string) : undefined,
+      "auto",
+      undefined,
+      "flyerIds" in body ? (body.flyerIds as string[]) : undefined,
     );
     return NextResponse.json(job, {
       status: 202,

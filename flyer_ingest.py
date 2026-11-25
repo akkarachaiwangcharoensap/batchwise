@@ -688,6 +688,7 @@ def run(args, conn: sqlite3.Connection, session, progress: Callable[[dict], None
     notes: list[str] = []
     done_this_run: dict[str, int] = {}
     stores = {s.strip().lower() for s in args.stores.split(",")} if args.stores else None
+    selected_flyers = set(args.flyer_id) if getattr(args, "flyer_id", None) is not None else None
     want_cat = (args.category or "").strip().lower()
 
     def report(stage: str, message: str, merchant: str | None = None) -> None:
@@ -720,6 +721,8 @@ def run(args, conn: sqlite3.Connection, session, progress: Callable[[dict], None
         for fl in data["flyers"]:
             if not isinstance(fl, dict):
                 continue
+            if selected_flyers is not None and str(fl.get("id")) not in selected_flyers:
+                continue
             if stores and (fl.get("merchant") or "").lower() not in stores:
                 continue
             if want_cat and want_cat not in {c.lower() for c in flyer_categories(fl)}:
@@ -728,7 +731,10 @@ def run(args, conn: sqlite3.Connection, session, progress: Callable[[dict], None
             if f is None:
                 continue
             stats["listed"] += 1
-            if not args.include_expired and not flyer_is_current(f["valid_from"], f["valid_to"]):
+            if not args.include_expired and (
+                (f["valid_to"] and f["valid_to"] < now_str()) if selected_flyers is not None
+                else not flyer_is_current(f["valid_from"], f["valid_to"])
+            ):
                 log.info("  skip expired/future flyer %s %s", f["merchant"], f["source_flyer_id"])
                 continue
             sid = f["source_flyer_id"]
@@ -1200,6 +1206,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--location", action="append", default=None,
                    help="POSTAL[:region-slug], repeatable, e.g. K1N6E2:ottawa-on (env FLYER_LOCATIONS, comma-separated)")
     p.add_argument("--stores", help="only these merchants, comma-separated (default: all)")
+    p.add_argument("--flyer-id", action="append", default=None,
+                   help="only this source flyer ID; repeatable (default: all eligible flyers)")
     p.add_argument("--category", default="Groceries", help='flyer category to keep (default Groceries; "" = all)')
     p.add_argument("--include-expired", action="store_true", help="also fetch flyers outside their valid dates")
     p.add_argument("--delay", type=float, default=1.0, help="seconds between item requests (default 1.0)")

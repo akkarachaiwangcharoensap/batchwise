@@ -190,7 +190,7 @@ for (const scenario of ["kiwi", "garlic"] as const)
             "50% below Custom estimate",
           );
           await expect(tile.locator(".benchmark-badge")).toContainText(
-            "Automatic reference",
+            "Reference: Kiwi",
           );
         }
         await tile.locator("a.tile__link").click();
@@ -310,6 +310,9 @@ for (const scenario of ["kiwi", "garlic"] as const)
             referenceName,
           );
           await section.getByText("Suggested details", { exact: true }).click();
+          await section
+            .getByText("Flyer evidence & OCR", { exact: true })
+            .click();
           await expect(
             section.getByRole("list", { name: "Evidence corrections" }),
           ).toContainText("verified flyer title and OCR");

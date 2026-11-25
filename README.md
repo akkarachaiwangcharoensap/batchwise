@@ -12,7 +12,7 @@ uses Next.js, React, TypeScript and SQLite, with a separate Python data pipeline
 - Save offers or grocery needs in watchlist groups, check off purchases, and print or share lists.
 - Correct product details, price, package size and category, or choose a reference for a listing.
 - Keep a private library of custom reference prices and export or restore personal data.
-- Download nearby flyers and optionally run local OCR and AI analysis on eligible offers.
+- Choose nearby stores and flyers before downloading products, remember choices by area, and optionally run local OCR and AI analysis on eligible offers.
 
 The in-app guide is at `/welcome`, under **More → How it works**. The logo returns
 to Browse. Successful saves show a check icon beside the logo without shifting

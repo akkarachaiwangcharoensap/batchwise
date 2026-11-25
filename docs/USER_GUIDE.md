@@ -16,7 +16,12 @@ Press `/` to focus search. **Filter flyer products** on Browse narrows the grid
 without changing the selected store, category or reference province.
 
 Categories allow multiple selections. Filters appear beside the grid on desktop
-and in a bottom sheet on phones. Store search narrows the store list.
+and in a bottom sheet on phones. Store search narrows the store list; selected
+stores remain visible. Source logos identify stores, with initials when artwork
+is unavailable. Freshness illustrations accompany text labels and offer counts.
+Selections apply immediately and remain in the URL and saved browsing preferences.
+Hover or focus an information icon for a short explanation, or tap to keep it
+open. Escape dismisses help first, then closes the phone filter sheet.
 
 Category illustrations accompany the names and counts. When a flyer photo is
 missing or cannot load, a generic category drawing appears in its place. Item
@@ -40,7 +45,7 @@ features** for flyer history, editing, references, downloads, analysis and backu
 | Not Expired                   | Keeps offers with known end dates that have not passed. Upcoming offers can remain included. |
 | Groceries                     | Hides recognized non-food items; uncertain items remain visible.                             |
 | Confident categories          | Hides low-confidence category guesses.                                                       |
-| Freshness stated in the flyer | Hides freshness labels that were only assumed.                                               |
+| Freshness stated in the flyer | Keeps only freshness labels explicitly stated in the flyer.                                  |
 | Price vs average              | Any, Below average or Above average, using a valid comparison for the same quantity.         |
 | Reference province            | Changes the monthly-average area without filtering flyer stores.                             |
 

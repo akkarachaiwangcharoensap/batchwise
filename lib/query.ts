@@ -520,9 +520,20 @@ function queryInTransaction(
   const categories = (JSON.parse(result.categories) as Facet[]).sort(
     (a, b) => categoryOrder(a.value) - categoryOrder(b.value),
   );
-  const merchants = (JSON.parse(result.merchants) as Facet[]).sort(
-    (a, b) => b.count - a.count || a.value.localeCompare(b.value),
+  const storeLogos = new Map(
+    (
+      db.prepare("SELECT name, logo_url FROM merchants ORDER BY id").all() as {
+        name: string;
+        logo_url: string | null;
+      }[]
+    ).map((store) => [store.name, store.logo_url]),
   );
+  const merchants = (JSON.parse(result.merchants) as Facet[])
+    .map((store) => ({
+      ...store,
+      logoUrl: storeLogos.get(store.value) ?? null,
+    }))
+    .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
   const storage = JSON.parse(result.storage) as Facet[];
   const comparison = JSON.parse(result.comparison) as Facet[];
   const totalCurrentItems =

@@ -1,6 +1,10 @@
 "use client";
 import Button from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
+import InfoTip from "./InfoTip";
+import StoreLogo from "./StoreLogo";
+import StorageIllustration from "./StorageIllustration";
+import Icon from "./ui/Icon";
 
 import { forwardRef, useState } from "react";
 import { STORAGE_OPTIONS, COMPARISON_LABELS } from "@/lib/categories";
@@ -49,18 +53,18 @@ function FilterCheckbox({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="switch-row">
-      <span className="switch-row__text">
-        <span>{label}</span>
-        {hint ? <small>{hint}</small> : null}
-      </span>
-      <input
-        type="checkbox"
-        className="switch"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-    </label>
+    <div className="filter-switch">
+      <label className="switch-row">
+        <span className="switch-row__text">{label}</span>
+        <input
+          type="checkbox"
+          className="switch"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+      </label>
+      {hint && <InfoTip label={`About ${label.toLowerCase()}`}>{hint}</InfoTip>}
+    </div>
   );
 }
 
@@ -103,7 +107,9 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
       tabIndex={-1}
     >
       <div className="side__head">
-        <h2>Filters</h2>
+        <h2>
+          <Icon name="filter" /> Filters
+        </h2>
         <button
           type="button"
           className="link-btn"
@@ -112,30 +118,25 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
         >
           Reset filters
         </button>
+        <button
+          type="button"
+          className="icon-button side__close"
+          aria-label="Close filters"
+          onClick={onClose}
+        >
+          <Icon name="close" />
+        </button>
       </div>
 
       <section className="group">
-        <h3>Freshness</h3>
-        <div className="pills">
-          {STORAGE_OPTIONS.map((o) => (
-            <button
-              key={o.key}
-              type="button"
-              className="pill"
-              aria-pressed={state.storage.includes(o.key)}
-              onClick={() => onToggle("storage", state.storage, o.key)}
-            >
-              {o.label}
-              {data ? (
-                <span>{(storageCounts.get(o.key) ?? 0).toLocaleString()}</span>
-              ) : null}
-            </button>
-          ))}
+        <div className="filter-section-heading">
+          <h3>Stores</h3>
+          {state.merchants.length > 0 && (
+            <span className="filter-selection-count">
+              {state.merchants.length} selected
+            </span>
+          )}
         </div>
-      </section>
-
-      <section className="group">
-        <h3>Stores</h3>
         <label className="store-search">
           <span className="sr-only">Find a store</span>
           <input
@@ -163,8 +164,16 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
               aria-pressed={state.merchants.includes(m.value)}
               onClick={() => onToggle("merchant", state.merchants, m.value)}
             >
-              {m.value}
-              <span>{m.count.toLocaleString()}</span>
+              <StoreLogo name={m.value} src={m.logoUrl} />
+              <span className="filter-option-name">{m.value}</span>
+              <span className="filter-option-count">
+                {m.count.toLocaleString()}
+              </span>
+              <span className="filter-option-check" aria-hidden="true">
+                {state.merchants.includes(m.value) && (
+                  <Icon name="check" size="sm" />
+                )}
+              </span>
             </button>
           ))}
           {extraMerchants.map((m) => (
@@ -175,13 +184,46 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
               aria-pressed
               onClick={() => onToggle("merchant", state.merchants, m)}
             >
-              {m}
-              <span>0</span>
+              <StoreLogo name={m} />
+              <span className="filter-option-name">{m}</span>
+              <span className="filter-option-count">0</span>
+              <span className="filter-option-check" aria-hidden="true">
+                <Icon name="check" size="sm" />
+              </span>
             </button>
           ))}
           {data && !visibleMerchants.length && !extraMerchants.length ? (
             <p className="fineprint">No stores match. Try another name.</p>
           ) : null}
+        </div>
+      </section>
+
+      <section className="group">
+        <div className="filter-section-heading">
+          <h3>Freshness</h3>
+          <InfoTip label="About freshness filters">
+            Labels use flyer text or an estimate. Choose “Freshness stated in
+            the flyer” below to hide estimates.
+          </InfoTip>
+        </div>
+        <div className="pills freshness-options">
+          {STORAGE_OPTIONS.map((o) => (
+            <button
+              key={o.key}
+              type="button"
+              className="pill"
+              aria-pressed={state.storage.includes(o.key)}
+              onClick={() => onToggle("storage", state.storage, o.key)}
+            >
+              <StorageIllustration storage={o.key} />
+              <span className="filter-option-name">{o.label}</span>
+              {data ? (
+                <span className="filter-option-count">
+                  {(storageCounts.get(o.key) ?? 0).toLocaleString()}
+                </span>
+              ) : null}
+            </button>
+          ))}
         </div>
       </section>
 
@@ -205,9 +247,18 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
       ) : null}
 
       <section className="group">
-        <label className="average-filter">
-          Price vs average
+        <div className="filter-section-heading">
+          <label htmlFor="browse-average-filter">
+            <Icon name="trends" /> Price vs average
+          </label>
+          <InfoTip label="About price vs average">
+            Compares with the active Statistics Canada or custom reference.
+            “Any” also includes offers with no comparable price.
+          </InfoTip>
+        </div>
+        <div className="average-filter">
           <select
+            id="browse-average-filter"
             className="select"
             aria-label="Price vs average"
             value={state.average ?? "any"}
@@ -224,11 +275,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
             <option value="below">Below average</option>
             <option value="above">Above average</option>
           </select>
-        </label>
-        <p className="fineprint">
-          Uses the active StatCan or custom reference. Offers without a
-          comparable price appear under Any.
-        </p>
+        </div>
       </section>
       <details
         className="group quiet-details"
@@ -278,6 +325,19 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
                 })
               }
             >
+              <span
+                className="comparison-filter-cue"
+                data-comparison={key}
+                aria-hidden="true"
+              >
+                {key === "below_benchmark"
+                  ? "↘"
+                  : key === "above_benchmark"
+                    ? "↗"
+                    : key === "near_benchmark"
+                      ? "≈"
+                      : "—"}
+              </span>
               {label}
               <span>
                 {data?.facets.comparison
@@ -289,7 +349,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
         </div>
         <FilterCheckbox
           label="Reliable comparisons only"
-          hint="For comparison filters and sorting. Excludes uncertain matches and conditional or older prices."
+          hint="For comparison filters and sorting: hides uncertain matches, prices with conditions, and older references."
           checked={state.benchmarkHigh}
           onChange={(v) => onSet({ benchmark_confidence: v ? null : "all" })}
         />
@@ -299,13 +359,13 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
         <h3>Show only</h3>
         <FilterCheckbox
           label="Not Expired"
-          hint="Offers whose stated end date has not passed. Includes upcoming offers; hides unknown end dates."
+          hint="The stated end date has not passed. Includes upcoming offers; hides unknown end dates."
           checked={state.notExpired}
           onChange={(v) => onSet({ not_expired: v ? "1" : null })}
         />
         <FilterCheckbox
           label="Groceries"
-          hint="Hides recognized non-food items. Unclassified offers are included."
+          hint="Hides recognized non-food items. Keeps unclassified offers."
           checked={state.foodOnly}
           onChange={(v) => onSet({ food: v ? null : "0" })}
         />
@@ -321,7 +381,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
           />
           <FilterCheckbox
             label="Freshness stated in the flyer"
-            hint="Hides items where we only assumed it’s fresh"
+            hint="Keeps only freshness labels explicitly stated in the flyer."
             checked={state.strict}
             onChange={(v) => onSet({ strict: v ? "1" : null })}
           />
@@ -329,8 +389,10 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
       </section>
 
       <p className="legend">
-        Labels with a dashed outline are our best guess, not something the flyer
-        says.
+        <span className="filter-guess-sample" aria-hidden="true">
+          Aa
+        </span>{" "}
+        Dashed labels are estimates.
       </p>
 
       <div className="side__foot">

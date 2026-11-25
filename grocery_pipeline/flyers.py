@@ -33,11 +33,19 @@ def public_progress(value: object) -> dict | None:
     }
 
 
-def ingest(config: Config, report: Callable[[dict], None] = lambda _: None) -> int:
+def ingest(
+    config: Config, report: Callable[[dict], None] = lambda _: None, flyer_ids: list[str] | None = None
+) -> int:
     # Keep the original CLI, writer lock, network retries, transactions and classification.
     # Matching is owned by the parent job so it runs once and has visible progress.
+    args = [sys.executable, "-u", "flyer_ingest.py", "--db", str(config.flyer), "--progress-json"]
+    if flyer_ids is not None:
+        from grocery_pipeline.flyer_catalog import validate_flyer_ids
+
+        for identifier in validate_flyer_ids(flyer_ids):
+            args.extend(["--flyer-id", identifier])
     with subprocess.Popen(
-        [sys.executable, "-u", "flyer_ingest.py", "--db", str(config.flyer), "--progress-json"],
+        args,
         stdout=subprocess.PIPE,
         stderr=None,
         env={**os.environ, "BENCHMARK_AFTER_INGEST": "0"},

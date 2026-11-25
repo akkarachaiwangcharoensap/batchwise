@@ -161,10 +161,9 @@ export default function ShoppingPlanner() {
             {loading ? "Checking prices…" : "Check prices"}
           </Button>
           <InfoTip label="What Check prices does">
-            Checks the flyer data already available in this app for current
-            prices and matching new offers. Includes your saved item edits. To
-            download new flyers, use Flyers &amp; analysis → Update flyers. Your
-            list and checkmarks stay saved.
+            Checks flyer data already available, including your edits, for
+            current prices and matching offers. Download new flyers in Flyers
+            &amp; analysis → Fetch Flyers. Your list and checkmarks stay saved.
           </InfoTip>
         </div>
       </header>
@@ -198,9 +197,8 @@ export default function ShoppingPlanner() {
           <h2>
             Groups{" "}
             <InfoTip label="About watchlist groups">
-              Groups organize your saved groceries. Choose a destination when
-              saving from Browse, or use the group selector on any item to move
-              it. Deleting a group keeps its items in the first remaining group.
+              Organize groceries into groups when saving or moving an item.
+              Deleting a group moves its items to the first remaining group.
             </InfoTip>
           </h2>
           {state.lists.map((l) => (

@@ -509,7 +509,7 @@ def test_compact_activity_has_no_repeated_snapshot_counters_or_capture_keys(
     result = weekly.run_weekly(config)
     directory = config.state / "enrichment" / result["snapshot"]
     events = [json.loads(line) for line in (directory / "events.jsonl").read_text().splitlines()]
-    assert all(set(event) <= {"at", "stage", "message", "item_id"} for event in events)
+    assert all(set(event) <= {"at", "stage", "message", "item_id", "name", "merchant"} for event in events)
     assert any("Apples 1 kg" in event["message"] and "Fixture Store" in event["message"] for event in events)
     assert '"key"' not in capsys.readouterr().out
     assert all(not (p / "events.jsonl").exists() for p in (directory / "captures").iterdir())

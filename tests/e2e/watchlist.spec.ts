@@ -1,5 +1,6 @@
 import { savedPlan, editSavedPlan } from "./personal-data";
 import { openItemEditor } from "./item-editor";
+import { mockFlyerCatalog } from "./flyer-catalog";
 import { test, expect, navigateViaHeader } from "./fixtures";
 for (const width of [390, 1280]) {
   test(`watchlist groups, checklist, persistence and recovery at ${width}px`, async ({
@@ -65,6 +66,7 @@ for (const width of [390, 1280]) {
 test("location save is independent of refresh and retains filters", async ({
   page,
 }) => {
+  await mockFlyerCatalog(page);
   const status = {
     registry: [],
     datasets: { generation: "x", statscan: null, matcher: null },
@@ -80,6 +82,7 @@ test("location save is independent of refresh and retains filters", async ({
     expect(r.request().postDataJSON()).toEqual({
       force: false,
       postal: "K1A0B1",
+      flyerIds: ["1"],
     });
     return r.fulfill({
       status: 202,
@@ -107,7 +110,14 @@ test("location save is independent of refresh and retains filters", async ({
     .getByRole("link", { name: "Update flyers for this location" })
     .click();
   await page
-    .getByRole("button", { name: "Update flyers", exact: true })
+    .getByRole("button", { name: "Find stores & flyers", exact: true })
+    .click();
+  expect(calls).toBe(0);
+  await page.getByRole("button", { name: "Select all", exact: true }).click();
+  await page.getByRole("button", { name: "Continue to flyers" }).click();
+  await page.getByRole("button", { name: "Review 1 flyer" }).click();
+  await page
+    .getByRole("button", { name: "Fetch selected flyers (1)", exact: true })
     .click();
   expect(calls).toBe(1);
   await page.getByRole("link", { name: "Browse", exact: true }).first().click();
@@ -231,7 +241,7 @@ test("watchlist uses current edited flyer facts and saved price details, includi
   await expect(row.locator(".watch-price-line")).toContainText("$1.00 per kg");
   await expect(row.locator(".watch-cost")).toContainText("$4.00");
   await page.getByLabel("What Check prices does", { exact: true }).click();
-  await expect(page.getByRole("note")).toContainText(
+  await expect(page.getByRole("tooltip")).toContainText(
     "flyer data already available",
   );
   // A locally revised source row should take precedence over the saved snapshot.

@@ -8,6 +8,11 @@ import type { DatasetStatus, Job } from "../types";
 import { RequestError, refreshMode } from "./security";
 import { DATASET_REGISTRY } from "./registry";
 import { pipelinePython } from "../pipeline-python";
+import {
+  parseAnalysisSelection,
+  type AnalysisSelection,
+} from "../analysis-selection";
+import { validFlyerIds } from "../flyer-selection";
 
 function pythonExecutable(): string {
   return pipelinePython();
@@ -28,6 +33,10 @@ function read<T>(file: string): T | null {
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ENRICHMENT_FAILURES = new Map([
+  [
+    "analysis_selection_unavailable",
+    "Some selected flyers are no longer active. Reload the overview and choose again.",
+  ],
   [
     "resume_item_changed",
     "This offer or its analysis settings changed. Reload the item and analyze it again.",
@@ -111,10 +120,21 @@ export function getJob(id: string): Job | null {
       job.message = "Worker stopped unexpectedly. Retry this dataset.";
     }
   }
+  let selection;
+  try {
+    selection = job.analysis_selection
+      ? parseAnalysisSelection(job.analysis_selection)
+      : undefined;
+  } catch {
+    /* Withhold invalid optional metadata. */
+  }
   // Do not disclose paths, worker PIDs, tracebacks or result internals through status routes.
   return {
     id: job.id,
     dataset: job.dataset,
+    ...(job.dataset === "enrichment" && selection
+      ? { analysis_selection: selection }
+      : {}),
     ...(job.analysis_item_id !== undefined
       ? { analysis_item_id: job.analysis_item_id }
       : {}),
@@ -180,7 +200,14 @@ export function getJob(id: string): Job | null {
             : undefined,
           events: job.events
             ?.slice(-30)
-            .map(({ at, stage, message }) => ({ at, stage, message })),
+            .map(({ at, stage, message, item_id, name, merchant }) => ({
+              at,
+              stage,
+              message,
+              item_id,
+              name,
+              merchant,
+            })),
         }
       : {}),
     ...(job.dataset === "flyers"
@@ -524,7 +551,26 @@ export function enqueue(
   postal?: string,
   analysisAction: "auto" | "start" | "resume" | "restart" = "auto",
   analysisItem?: { id: number; key: string },
+  flyerIds?: string[],
+  analysisSelection?: AnalysisSelection,
 ): Promise<Job> {
+  if (analysisSelection !== undefined) {
+    if (dataset !== "enrichment" || analysisItem)
+      throw new RequestError(400, "Selection applies only to weekly analysis.");
+    try {
+      analysisSelection = parseAnalysisSelection(analysisSelection);
+    } catch (error) {
+      throw new RequestError(400, (error as Error).message);
+    }
+  }
+  if (
+    flyerIds !== undefined &&
+    (dataset !== "flyers" || !validFlyerIds(flyerIds))
+  )
+    throw new RequestError(
+      400,
+      "Select at least one valid flyer. Flyer selection only applies to flyers.",
+    );
   if (
     postal !== undefined &&
     (dataset !== "flyers" ||
@@ -557,8 +603,14 @@ export function enqueue(
       "--dataset",
       dataset,
       ...(force ? ["--force"] : []),
+      ...(flyerIds
+        ? [...new Set(flyerIds)].sort().flatMap((id) => ["--flyer-id", id])
+        : []),
       ...(dataset === "enrichment"
         ? ["--analysis-action", analysisAction]
+        : []),
+      ...(analysisSelection
+        ? ["--analysis-selection", JSON.stringify(analysisSelection)]
         : []),
       ...(analysisItem
         ? [

@@ -33,6 +33,7 @@ export interface CaptureItem {
   merchant: string;
   price: number | null;
   allow_price_change?: boolean;
+  analysis_categories?: string[];
   analysis_offer?: Parameters<typeof analysisIneligibility>[0];
   item_url: string | null;
   source_dates: { valid_from: string; valid_to: string };
@@ -495,7 +496,12 @@ export async function captureOffer(
 ) {
   const started = performance.now();
   const ineligible =
-    item.analysis_offer && analysisIneligibility(item.analysis_offer);
+    item.analysis_offer &&
+    analysisIneligibility(
+      item.analysis_offer,
+      Date.now(),
+      item.analysis_categories,
+    );
   if (ineligible)
     return {
       status: "failed",
@@ -555,7 +561,14 @@ export async function captureOffer(
     await page.routeWebSocket("**/*", (socket) => socket.close());
     const result = await Promise.race([
       (async () => {
-        if (item.analysis_offer && analysisIneligibility(item.analysis_offer))
+        if (
+          item.analysis_offer &&
+          analysisIneligibility(
+            item.analysis_offer,
+            Date.now(),
+            item.analysis_categories,
+          )
+        )
           throw new CaptureError(
             "analysis_ineligible",
             "This offer is no longer eligible for analysis.",

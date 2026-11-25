@@ -1,4 +1,5 @@
 import { editSavedPlan } from "./personal-data";
+import { mockFlyerCatalog } from "./flyer-catalog";
 import { test, expect, navigateViaHeader } from "./fixtures";
 import type { DatasetStatus, Job } from "../../lib/types";
 
@@ -41,7 +42,7 @@ for (const width of [320, 390, 768, 1280]) {
     await page.keyboard.press("Escape");
     await expect(page.locator(".nav-menu > summary")).toBeFocused();
     await expect(
-      page.getByRole("button", { name: "Update flyers", exact: true }),
+      page.getByRole("button", { name: "Find stores & flyers", exact: true }),
     ).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -62,7 +63,7 @@ test("refresh asks for a transient token, preserves start errors, and recovers f
           json: { ...status, refresh: { ...status.refresh, mode: "token" } },
         }),
   );
-  await page.route("**/api/datasets/flyers/refresh", (route) => {
+  await page.route("**/api/datasets/flyers/catalog?*", (route) => {
     starts++;
     expect(route.request().headers().authorization).toBe(
       "Bearer fixture-token",
@@ -79,13 +80,15 @@ test("refresh asks for a transient token, preserves start errors, and recovers f
     0,
   );
   await hero
-    .getByRole("button", { name: "Update flyers", exact: true })
+    .getByRole("button", { name: "Find stores & flyers", exact: true })
     .click();
   const token = hero.getByLabel("Refresh token", { exact: true });
   await expect(token).toBeFocused();
   expect(starts).toBe(0);
   await token.fill("fixture-token");
-  await hero.getByRole("button", { name: "Start update" }).click();
+  await hero
+    .getByRole("button", { name: "Check available flyers", exact: true })
+    .click();
   await expect(hero.getByRole("alert")).toContainText(
     "Refresh token was rejected.",
   );
@@ -147,7 +150,7 @@ test("another active dataset explains disabled refresh instead of showing an old
   await page.goto("/data");
   const hero = page.locator(".flyer-refresh");
   await expect(
-    hero.getByRole("button", { name: "Update flyers", exact: true }),
+    hero.getByRole("button", { name: "Find stores & flyers", exact: true }),
   ).toBeDisabled();
   await expect(hero.getByRole("status")).toContainText(
     "Another data update is running",
@@ -255,6 +258,7 @@ for (const width of [390, 1280]) {
 test("postal refresh needs no server default and reports completion honestly", async ({
   page,
 }) => {
+  await mockFlyerCatalog(page);
   const current: DatasetStatus = {
     ...status,
     refresh: { ...status.refresh, flyers: false, flyersPostal: true },
@@ -289,7 +293,7 @@ test("postal refresh needs no server default and reports completion honestly", a
     page.getByRole("link", { name: /Browse this location/ }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Update flyers", exact: true }),
+    page.getByRole("button", { name: "Find stores & flyers", exact: true }),
   ).toHaveCount(0);
   await page.getByLabel("Flyer postal code").fill("invalid");
   await page
@@ -312,9 +316,17 @@ test("postal refresh needs no server default and reports completion honestly", a
   await page
     .getByRole("link", { name: "Update flyers for this location" })
     .click();
-  await expect(page.locator(".flyer-area")).toContainText("K1A0B1");
+  await expect(page.getByLabel("Postal code", { exact: true })).toHaveValue(
+    "K1A0B1",
+  );
   await page
-    .getByRole("button", { name: "Update flyers", exact: true })
+    .getByRole("button", { name: "Find stores & flyers", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Select all", exact: true }).click();
+  await page.getByRole("button", { name: "Continue to flyers" }).click();
+  await page.getByRole("button", { name: "Review 1 flyer" }).click();
+  await page
+    .getByRole("button", { name: "Fetch selected flyers (1)", exact: true })
     .click();
   await expect(page.locator(".update-badge")).toHaveText("Updating flyers");
   await expect(page.getByText("Update applied", { exact: true })).toHaveCount(
@@ -328,7 +340,7 @@ test("postal refresh needs no server default and reports completion honestly", a
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".update-badge")).toHaveText("Update applied");
   await expect(
-    page.getByRole("button", { name: "Update flyers", exact: true }),
+    page.getByRole("button", { name: "Find stores & flyers", exact: true }),
   ).toBeEnabled();
   expect(starts).toBe(1);
   await page.getByRole("link", { name: "Browse", exact: true }).first().click();
@@ -361,7 +373,7 @@ test("disabled server explains why postal input cannot enable downloads", async 
     .getByRole("link", { name: "Update flyers for this location" })
     .click();
   await expect(
-    page.getByRole("button", { name: "Update flyers", exact: true }),
+    page.getByRole("button", { name: "Find stores & flyers", exact: true }),
   ).toBeDisabled();
   await expect(
     page.getByRole("status").filter({ hasText: "Start the local launcher" }),

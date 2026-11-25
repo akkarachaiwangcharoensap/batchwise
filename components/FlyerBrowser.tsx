@@ -32,6 +32,7 @@ import FiltersPanel, { type FilterState } from "./FiltersPanel";
 import ItemTile from "./ItemTile";
 import CategoryIllustration from "./CategoryIllustration";
 import Illustration from "./Illustration";
+import StoreLogo from "./StoreLogo";
 import FlyerArchive from "./FlyerArchive";
 
 import ProvinceSelect from "./ProvinceSelect";
@@ -214,6 +215,7 @@ export default function FlyerBrowser() {
     id: string;
     label: string;
     category?: string;
+    merchant?: string;
     remove: () => void;
   }[] = [
     ...(state.average && state.average !== "any"
@@ -283,6 +285,7 @@ export default function FlyerBrowser() {
     ...state.merchants.map((m) => ({
       id: `m-${m}`,
       label: m,
+      merchant: m,
       remove: () => toggleCsv("merchant", state.merchants, m),
     })),
     ...(q
@@ -670,6 +673,16 @@ export default function FlyerBrowser() {
                   >
                     {c.category && (
                       <CategoryIllustration category={c.category} />
+                    )}
+                    {c.merchant && (
+                      <StoreLogo
+                        name={c.merchant}
+                        src={
+                          data?.facets.merchants.find(
+                            (store) => store.value === c.merchant,
+                          )?.logoUrl
+                        }
+                      />
                     )}
                     {c.label}
                     <Icon name="close" />

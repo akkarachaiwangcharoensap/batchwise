@@ -80,10 +80,10 @@ for (const width of [320, 390, 1280]) {
     await flyers
       .getByRole("button", { name: "About flyer group sizes", exact: true })
       .click();
-    await expect(page.getByRole("note")).toContainText(
+    await expect(page.getByRole("tooltip")).toContainText(
       "proportional to its retained record count",
     );
-    await expect(page.getByRole("note")).toContainText("can overlap");
+    await expect(page.getByRole("tooltip")).toContainText("can overlap");
     await page.keyboard.press("Escape");
     const panelPadding = await page
       .locator("#stored-data")
@@ -120,7 +120,7 @@ for (const width of [320, 390, 1280]) {
       "1.50 MB",
       "6.00 MB",
     ]);
-    await page.getByRole("tab", { name: "Update & analyze" }).click();
+    await page.getByRole("tab", { name: "Fetch Flyers" }).click();
     for (const section of await page
       .locator("#data-panel-update > section")
       .all()) {

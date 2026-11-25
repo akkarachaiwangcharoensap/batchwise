@@ -73,7 +73,7 @@ for (const reportOnly of [false, true]) {
         },
       }),
     );
-    await page.goto("/data");
+    await page.goto("/data?tab=analysis");
     const controls = page
       .getByRole("region", { name: "Analyze weekly flyer offers" })
       .locator(".analysis-actions");
@@ -110,7 +110,7 @@ test("a previous week's incomplete analysis does not show Resume", async ({
       },
     }),
   );
-  await page.goto("/data");
+  await page.goto("/data?tab=analysis");
   const controls = page.locator(".analysis-actions");
   await expect(
     controls.getByRole("button", { name: "Start Analysis", exact: true }),
@@ -126,9 +126,9 @@ test("weekly action shows live counts, logs, pause/resume and downloads", async 
   await page.route("**/api/enrichment", async (route) => {
     if (route.request().method() === "POST") {
       starts++;
-      expect(JSON.parse(route.request().postData()!)).toEqual({
-        action: starts === 1 ? "start" : "resume",
-      });
+      expect(JSON.parse(route.request().postData()!).action).toBe(
+        starts === 1 ? "start" : "resume",
+      );
       job = base;
       return route.fulfill({ status: 202, json: job });
     }
@@ -142,12 +142,12 @@ test("weekly action shows live counts, logs, pause/resume and downloads", async 
       body: JSON.stringify({ total: 121, automatic_population_allowed: false }),
     }),
   );
-  await page.goto("/data");
+  await page.goto("/data?tab=analysis");
   const panel = page.getByRole("region", {
     name: "Analyze weekly flyer offers",
   });
   await expect(panel).toContainText(
-    "Optional: verify product details and check references in stored offers.",
+    "Uses offers already downloaded. No need to fetch flyers again.",
   );
   await panel
     .getByRole("button", { name: "Start Analysis", exact: true })
@@ -156,10 +156,10 @@ test("weekly action shows live counts, logs, pause/resume and downloads", async 
     panel.getByRole("button", { name: "Start Analysis" }),
   ).toBeDisabled();
   await expect(
-    panel.getByText("12 / 121 processed", { exact: false }),
+    panel.getByText("12 of 121 offers processed", { exact: false }),
   ).toBeVisible();
   await expect(panel.getByRole("log")).toContainText(
-    "Reading English/French OCR",
+    "Reading the offer’s text and prices.",
   );
   await expect(panel.getByRole("progressbar")).toHaveAttribute("value", "12");
   job = {
@@ -173,11 +173,12 @@ test("weekly action shows live counts, logs, pause/resume and downloads", async 
     panel.getByRole("button", { name: "Resume Analysis" }),
   ).toBeEnabled();
   await expect(
-    panel.getByRole("button", { name: "Download results & log" }),
-  ).not.toBeVisible();
-  await panel.getByText("Results & downloads", { exact: true }).click();
+    panel.getByRole("button", { name: "Download Results & Activity" }),
+  ).toBeVisible();
   const download = page.waitForEvent("download");
-  await panel.getByRole("button", { name: "Download results & log" }).click();
+  await panel
+    .getByRole("button", { name: "Download Results & Activity" })
+    .click();
   expect((await download).suggestedFilename()).toBe(
     "weekly-flyer-analysis.json",
   );
@@ -218,7 +219,7 @@ test("weekly analysis availability and token errors are actionable without stori
     });
   });
   await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto("/data");
+  await page.goto("/data?tab=analysis");
   const panel = page.getByRole("region", {
     name: "Analyze weekly flyer offers",
   });
@@ -270,7 +271,7 @@ test("cancel keeps the named offer visible, confirms stopping and offers resume 
     return route.fulfill({ status: 202, json: job });
   });
   await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto("/data");
+  await page.goto("/data?tab=analysis");
   const panel = page.getByRole("region", {
     name: "Analyze weekly flyer offers",
   });
@@ -278,9 +279,7 @@ test("cancel keeps the named offer visible, confirms stopping and offers resume 
     panel.getByRole("link", { name: "Fresh gala apples 1 kg", exact: false }),
   ).toBeVisible();
   await expect(panel).toContainText("Fixture Grocery");
-  await expect(
-    panel.getByRole("button", { name: "About weekly analysis", exact: true }),
-  ).toBeVisible();
+  await expect(panel.locator(".workflow-note").first()).toBeVisible();
   await page.screenshot({
     path: "test-results/weekly-analysis-waiting-390.png",
     fullPage: true,
@@ -310,24 +309,14 @@ test("cancel keeps the named offer visible, confirms stopping and offers resume 
   await expect(
     panel.getByRole("button", { name: "Cancel analysis", exact: true }),
   ).toHaveCount(0);
-  await expect(panel).toContainText("12 / 121 processed");
+  await expect(panel).toContainText("12 of 121 offers processed");
+  await expect(panel).toContainText("Resume Analysis keeps completed work");
   await panel
-    .getByRole("button", { name: "About weekly analysis", exact: true })
+    .getByText("Supported categories & excluded offers", { exact: true })
     .click();
-  await expect(page.getByRole("note")).toContainText(
-    "Cancel keeps completed work",
-  );
-  await expect(page.getByRole("note")).not.toContainText("15 minutes");
-  await expect(page.getByRole("note")).toContainText("Runs locally on CPU");
-  await expect(page.getByRole("note")).toContainText(
-    "retries unfinished or failed offers",
-  );
-  await expect(page.getByRole("note")).toContainText(
-    "Meat and poultry, Seafood, Dairy and eggs, Canned and jarred",
-  );
-  await expect(page.getByRole("note")).toContainText(
-    "Weekly runs preserve manual edits and references.",
-  );
+  await expect(
+    panel.getByLabel("Categories included in weekly analysis"),
+  ).toContainText("Meat and poultry");
   expect(cancels).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
@@ -351,7 +340,7 @@ test("a failed cancellation request leaves the process running and allows retry"
       },
     }),
   );
-  await page.goto("/data");
+  await page.goto("/data?tab=analysis");
   const panel = page.getByRole("region", {
     name: "Analyze weekly flyer offers",
   });
@@ -401,7 +390,7 @@ test("incomplete analysis offers Resume and one fresh-run action", async ({
     });
   });
   await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto("/data");
+  await page.goto("/data?tab=analysis");
   const panel = page.getByRole("region", {
     name: "Analyze weekly flyer offers",
   });
@@ -440,7 +429,7 @@ test("incomplete analysis offers Resume and one fresh-run action", async ({
   await fresh.press("Enter");
   await expect.poll(() => actions).toEqual(["start"]);
   await expect(
-    panel.getByText("0 / 121 processed", { exact: false }),
+    panel.getByText("0 of 121 offers processed", { exact: false }),
   ).toBeVisible();
   await expect(resume).toHaveCount(0);
   await expect(
@@ -500,21 +489,26 @@ test("offer failures keep progress running and a partial finish offers Resume", 
       json: { enabled: true, mode: "local", reason: "", job },
     }),
   );
-  await page.goto("/data");
+  await page.goto("/data?tab=analysis");
   const panel = page.getByRole("region", {
     name: "Analyze weekly flyer offers",
   });
   await expect(
     panel.getByRole("button", { name: "Cancel analysis", exact: true }),
   ).toBeEnabled();
-  await expect(panel.getByRole("log")).toContainText("KIWIS | KIWIS · Metro");
   await expect(panel.getByRole("log")).toContainText(
-    "continuing with remaining offers",
+    "Couldn’t finish this step. Saved work is kept.",
+  );
+  await panel.getByText("Detailed technical logs", { exact: true }).click();
+  await expect(panel.locator(".technical-activity")).toContainText(
+    "KIWIS | KIWIS · Metro",
   );
   await expect(
     panel.getByRole("link", { name: "Peaches", exact: false }),
   ).toBeVisible();
-  await expect(panel).toContainText("4 failed");
+  await expect(
+    panel.locator('.analysis-metrics [data-status="failed"] dd'),
+  ).toHaveText("4");
   await expect(panel).not.toContainText("Weekly analysis stopped");
   job = {
     ...job,

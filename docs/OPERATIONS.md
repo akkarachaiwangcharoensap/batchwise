@@ -35,8 +35,30 @@ or matcher availability. Set `BENCHMARK_AFTER_INGEST=0` to disable its matcher h
 The protected app controls are in **Flyers & analysis**. Workers run separately
 from web requests, expose progress and reuse matching active jobs. Settings saves
 a location without starting a download. A flyer refresh can use the saved postal
-code or server-configured `FLYER_LOCATIONS`; a different location cannot silently
-attach to an already running job.
+code or server-configured `FLYER_LOCATIONS`. **Fetch Flyers** guides you through
+**Postal code → Stores → Flyers → Review & fetch**. Enter the area directly on
+this page, choose stores by name/logo, then choose individual flyers with validity
+dates and a starting-date filter. **Find stores & flyers** retrieves metadata
+only, including upcoming weeks. Confirm with **Fetch selected flyers**. A new area
+starts with nothing selected;
+empty selections cannot download products. Choices are saved privately by postal
+area and included in personal-data exports. The download postal code is remembered
+separately from Browse filters. Returning flyer IDs retain individual
+choices; new weekly flyers follow the saved store choices. Newly seen stores stay
+unselected. Review the current list before each download, or use **Check available
+flyers again** to reload it. Browse's store filter is independent of download
+choices. Deselection keeps previously stored offers and watchlists.
+
+The worker applies selected flyer IDs before product requests and processing;
+the displayed count is selected flyers, not an estimate of product counts or API
+costs. Metadata is checked again during ingestion, so expired or removed flyers
+may no longer download. A different location or flyer selection cannot silently
+attach to an active job. Token mode protects discovery as well as downloads, and
+the transient token is never saved with choices. Existing external jobs retain
+their behavior: saved browser choices do not reconfigure CLI jobs or schedules.
+For a selective CLI run, repeat `--flyer-id SOURCE_ID`; the legacy `--stores`
+filter is also available. Explicitly selected upcoming flyers may be downloaded;
+expired flyers are still excluded. Omitting these filters retains the original current-flyer behavior.
 
 ## Optional scheduling
 
@@ -54,7 +76,7 @@ explicitly use this checkout's matcher and the same configured database paths.
 
 ## Stored data and groups
 
-**Flyers & analysis** uses **Update & analyze**, **Stored data**, and
+**Flyers & analysis** uses **Fetch Flyers**, **Offer Analysis**, **Stored data**, and
 **Sources & tools** tabs. Tabs retain Browse context, support the keyboard's
 arrow/Home/End keys and browser Back, and keep in-progress controls intact.
 Use the **Stored data** tab and

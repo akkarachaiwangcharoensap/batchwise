@@ -22,6 +22,8 @@ def main() -> int:
     parser.add_argument("--analysis-action", choices=["auto", "start", "resume", "restart"], default="auto")
     parser.add_argument("--analysis-item-id", type=int)
     parser.add_argument("--analysis-item-key")
+    parser.add_argument("--flyer-id", action="append", default=None)
+    parser.add_argument("--analysis-selection", type=json.loads)
     args = parser.parse_args()
     config = Config.env()
     try:
@@ -49,6 +51,12 @@ def main() -> int:
                 args.dataset or "statscan",
                 args.force,
                 args.analysis_action,
+                **(
+                    {"analysis_selection": args.analysis_selection}
+                    if args.analysis_selection is not None
+                    else {}
+                ),
+                **({"flyer_ids": args.flyer_id} if args.flyer_id is not None else {}),
                 **(
                     {"item_id": args.analysis_item_id, "item_key": args.analysis_item_key}
                     if args.analysis_item_id is not None

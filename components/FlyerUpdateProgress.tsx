@@ -74,12 +74,10 @@ export default function FlyerUpdateProgress({ job }: { job: Job }) {
           <p className="fineprint flyer-update-count-help">
             Reported totals for this download run.
             <InfoTip label="About flyer update counts">
-              Saved offers include inserts and updates, not just new or unique
-              groceries. Removed listings are no longer returned for refreshed
-              flyers; this is not a measure of storage freed. Download errors do
-              not include comparison or AI analysis failures. No total number of
-              flyers is reported, so a completion percentage cannot be
-              calculated.
+              Saved offers count inserts and updates, including repeats. Removed
+              listings are not a measure of storage freed. Download errors
+              exclude comparison and AI failures. There is no total-flyer count
+              to calculate a completion percentage.
             </InfoTip>
           </p>
         </>

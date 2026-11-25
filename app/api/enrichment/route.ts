@@ -1,3 +1,4 @@
+import { parseAnalysisSelection } from "@/lib/analysis-selection";
 import { NextResponse } from "next/server";
 import { enrichmentDownload, enrichmentStatus } from "@/lib/enrichment";
 import { enqueue } from "@/lib/datasets/server";
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
   try {
     authorize(req);
     rateLimit("enrichment");
-    // The browser may select only a lifecycle action, never URLs, paths or model settings.
+    // Accept bounded source IDs/categories, never URLs, paths or model settings.
     const reader = req.body?.getReader();
     let size = 0;
     const chunks: Uint8Array[] = [];
@@ -53,9 +54,9 @@ export async function POST(req: Request) {
         const part = await reader.read();
         if (part.done) break;
         size += part.value.byteLength;
-        if (size > 32) {
+        if (size > 65536) {
           await reader.cancel();
-          throw new RequestError(400, "No analysis parameters are accepted.");
+          throw new RequestError(400, "The analysis selection is too large.");
         }
         chunks.push(part.value);
       }
@@ -70,7 +71,7 @@ export async function POST(req: Request) {
       !body ||
       Array.isArray(body) ||
       typeof body !== "object" ||
-      Object.keys(body).some((key) => key !== "action") ||
+      Object.keys(body).some((key) => !["action", "selection"].includes(key)) ||
       (body.action !== undefined &&
         !["start", "resume", "restart"].includes(body.action))
     )
@@ -78,6 +79,19 @@ export async function POST(req: Request) {
         400,
         "Only start, resume or restart actions are accepted.",
       );
+    let selection;
+    if (body.selection !== undefined) {
+      if (!["start", "restart"].includes(body.action))
+        throw new RequestError(
+          400,
+          "Resume uses the original saved selection. Start Analysis to change it.",
+        );
+      try {
+        selection = parseAnalysisSelection(body.selection);
+      } catch (error) {
+        throw new RequestError(400, (error as Error).message);
+      }
+    }
     const status = enrichmentStatus();
     if (!status.enabled) throw new RequestError(503, status.reason);
     if (
@@ -90,7 +104,15 @@ export async function POST(req: Request) {
         "Cancel the running analysis and wait for it to stop before starting over.",
       );
     return NextResponse.json(
-      await enqueue("enrichment", false, undefined, body.action ?? "auto"),
+      await enqueue(
+        "enrichment",
+        false,
+        undefined,
+        body.action ?? "auto",
+        undefined,
+        undefined,
+        selection,
+      ),
       {
         status: 202,
         headers,

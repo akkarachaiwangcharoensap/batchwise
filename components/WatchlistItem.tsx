@@ -235,10 +235,9 @@ export default function WatchlistItem({
               </strong>
             </div>
             <InfoTip label={`About the estimate for ${name}`}>
-              Uses your quantity and the displayed flyer price, including saved
-              price-detail corrections. Package quantities round up to whole
-              offers. Taxes and deposits are excluded. An expired or unverified
-              price is only a saved-price estimate.
+              Uses your quantity and the displayed price, including edits.
+              Packages round up to whole offers. Excludes taxes and deposits.
+              Expired or unverified prices give a saved-price estimate.
             </InfoTip>
           </div>
         )}

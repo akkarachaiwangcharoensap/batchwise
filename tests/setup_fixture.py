@@ -63,6 +63,7 @@ def build(directory: Path) -> None:
         for i in range(350)
     ]
     flyer_ingest.sync_items(conn, fid, items, 1)
+    conn.execute("UPDATE fetch_runs SET flyers_fetched=1,items_written=? WHERE id=1", (len(items),))
     conn.commit()
     conn.close()
     rows = list(csv.DictReader(Path("tests/fixtures/source.csv").open()))

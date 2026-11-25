@@ -17,6 +17,7 @@ import {
 } from "../lib/user-data/server";
 import { EMPTY_PLAN } from "../lib/planner";
 import { PLAN_KEY, FILTERS_KEY, PROVINCE_KEY } from "../lib/user-data/contract";
+import { selectionKey } from "../lib/flyer-selection";
 
 const directory = fs.mkdtempSync(
   path.join(os.tmpdir(), "flyer-personal-test-"),
@@ -69,6 +70,34 @@ test("profiles are isolated, durable across connections and contain only hashed 
   );
   assert.equal(db.pragma("journal_mode", { simple: true }), "wal");
   assert.deepEqual(db.pragma("integrity_check"), [{ integrity_check: "ok" }]);
+  db.close();
+});
+
+test("flyer selections persist privately across connections and personal-data snapshots", () => {
+  let db = openUserDb();
+  const profile = profileHash(newProfile(db));
+  const other = profileHash(newProfile(db));
+  const key = selectionKey(["K1A0B1"]);
+  const value = JSON.stringify({
+    stores: ["market"],
+    flyers: [{ id: "1", selected: true }],
+  });
+  writeUserData(db, profile, [{ key, value, version: 0 }]);
+  assert.deepEqual(readUserData(db, other).records, []);
+  db.close();
+  db = openUserDb();
+  const snapshot = readUserData(db, profile);
+  assert.equal(snapshot.records.find((row) => row.key === key)?.value, value);
+  const restored = profileHash(newProfile(db));
+  writeUserData(
+    db,
+    restored,
+    snapshot.records.map((row) => ({ ...row, version: 0 })),
+  );
+  assert.equal(
+    readUserData(db, restored).records.find((row) => row.key === key)?.value,
+    value,
+  );
   db.close();
 });
 

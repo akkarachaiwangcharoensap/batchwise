@@ -90,8 +90,8 @@ for (const width of [320, 390, 768, 1280]) {
     expect(target.width).toBeGreaterThanOrEqual(44);
     expect(target.height).toBeGreaterThanOrEqual(44);
     await help.tap();
-    await expect(page.getByRole("note")).toBeVisible();
+    await expect(page.getByRole("tooltip")).toBeVisible();
     await help.press("Escape");
-    await expect(page.getByRole("note")).toHaveCount(0);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
   });
 }

@@ -1,5 +1,11 @@
 import { parsePlan } from "../planner";
 import {
+  FLYER_SELECTION_PREFIX,
+  FLYER_POSTAL_KEY,
+  parseFlyerSelection,
+  POSTAL_PATTERN,
+} from "../flyer-selection";
+import {
   CUSTOM_REFERENCES_KEY,
   parseCustomReferences,
 } from "../custom-references";
@@ -14,7 +20,20 @@ export function validateUserValue(
   if (value === null) return;
   if (typeof value !== "string" || value.length > 3_000_000)
     throw new Error("Invalid personal data value.");
-  if (key === CUSTOM_REFERENCES_KEY) {
+  if (key === FLYER_POSTAL_KEY) {
+    if (value !== "" && !POSTAL_PATTERN.test(value))
+      throw new Error("Enter a valid Canadian postal code.");
+  } else if (key.startsWith(FLYER_SELECTION_PREFIX)) {
+    const locations = key.slice(FLYER_SELECTION_PREFIX.length).split(",");
+    if (
+      locations.length > 50 ||
+      !locations.every((postal) => POSTAL_PATTERN.test(postal))
+    )
+      throw new Error("Invalid flyer selection area.");
+    if (value.length > 500000)
+      throw new Error("Saved flyer selection is too large.");
+    parseFlyerSelection(value);
+  } else if (key === CUSTOM_REFERENCES_KEY) {
     if (value.length > 200000)
       throw new Error("Custom references are too large.");
     parseCustomReferences(value);

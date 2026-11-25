@@ -15,8 +15,9 @@ export function analysisIneligibility(
     | "flyer_valid_to"
   >,
   now = Date.now(),
+  categories: readonly string[] = ANALYSIS_CATEGORIES,
 ): string | null {
-  if (!ANALYSIS_CATEGORIES.includes(item.category))
+  if (!categories.includes(item.category))
     return "This category isn’t included in AI analysis.";
   const timestamp = (value: string | null | undefined) => {
     if (!value) return NaN;

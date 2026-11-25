@@ -2,6 +2,329 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 80. Browse filters and concise information help — November 25, 2026
+
+Investigation/design checkpoint: Browse uses a persistent desktop sidebar and a
+mobile filter sheet. Store facets currently expose names/counts but omit source
+logos already stored in the read-only merchants table. Freshness choices lack
+visual cues; secondary switches display substantial explanatory text. Shared
+information buttons inherit surrounding control styles, and pointer leave closes
+the portalled help before users can move onto it.
+
+User-authorized UI revision: add source logo URLs to merchant facets without
+changing existing fields, counts or filter semantics. Lead filters with searchable
+store/logo rows, add decorative freshness illustrations and comparison cues, and
+keep short help beside its label. Fix shared information-control sizing, bounded
+portal positioning, keyboard focus, Escape/outside dismissal and hover persistence.
+Keep explanations concise and preserve meaningful source/estimate limitations.
+Retain all URL state, saved preferences, mobile focus trapping, item navigation
+and reference calculations. No source schema, ingest or worker changes. Verify
+real-page appearance and offline fixture filtering, logos/fallbacks, hover/focus/
+touch help, layout stability, scrolling and mobile bounds; record results below.
+
+Delivered: stores lead the panel with source logos, readable names/counts and
+checked selection indicators. Missing or failed artwork uses store initials;
+selected stores remain visible while searching and also carry logos in active
+filter chips. Freshness uses existing category artwork plus small local SVG cues;
+comparison choices use direction symbols alongside their labels. Longer switch
+instructions are available through adjacent help buttons. Mobile has an explicit
+close control; desktop and phone lists remain bounded and scrollable.
+
+Shared information help now has explicit trigger dimensions and padding, renders
+outside layout flow, stays open while the pointer moves onto its text, and opens
+on keyboard focus or tap. It uses tooltip semantics with a description association,
+fits the visible viewport, follows scroll/resize, and dismisses on outside click
+or Escape. Escape closes help before the surrounding mobile filter sheet. Shared
+storage, download-count and watchlist explanations were shortened while retaining
+estimate, exclusion and price-condition limitations. Existing filter parameters,
+counts, source ownership and calculations were preserved; merchant `logoUrl` is
+the only additive Browse response field.
+
+Measured checks: **54/54 targeted Node tests** and **28/28 selected production
+browser scenarios** passed, as did TypeScript in the webpack production build,
+targeted ESLint, changed-file Prettier, repository and whitespace checks. Browser
+coverage includes 320/390/1280px filtering/logo/fallback tests, actual source-logo
+projection from the disposable database, saved selections and back navigation,
+hover persistence, keyboard descriptions, unchanged adjacent checkboxes, nested
+Escape dismissal, and touch controls at 320/390/768/1280px. Existing average,
+watchlist, storage-group and flyer-preparation scenarios passed. The first new
+browser run exposed a pending intercepted request at teardown; waiting for route
+cleanup resolved it. A nullable test-attribute typing error was also corrected
+before the final build. No unresolved failures remain in this selected set;
+this is not a full-suite or benchmark-accuracy claim.
+
+Read-only live screenshots at 1280/390px were visually reviewed after source logos
+loaded. The page and filter panel both had matching client/content widths, with
+no horizontal overflow. No live source data, ingestion, models or external
+jobs/schedules were changed for this work.
+
+## 79. Item AI analysis: visual result summary — November 25, 2026
+
+Investigation/design checkpoint: reviewed the live read-only item 130166 response
+and the item analysis component. The current tab repeats status prose, five
+paragraph-heavy steps, source evidence, model output and validation notes. This
+Salmon offer has price/quantity/condition issues, a confirmed model reference
+family, but `application.reference_status=review`; a family candidate must not be
+presented as an approved/applied reference. The existing component also infers
+completed stages from any completed proposal even when source evidence is absent.
+
+User-authorized UI follow-up: lead with offer context, outcome, separate evidence/
+category/reference status cards and grouped plain-language review labels. Replace
+run prose with five discrete visual stages based on recorded evidence/events,
+without invented accuracy percentages. Keep suggested values separate from stored
+values; preserve ambiguous OCR text. Put original evidence/OCR, original model
+output, condition decisions and raw review notes behind labelled disclosures.
+Paginate and bound activity. Preserve analyze/resume/cancel, token handling,
+reference restoration/replacement, clear-activity confirmation, tab URLs, source
+ownership and navigation. No worker, schema, source-data or calculation changes.
+Verify the real page read-only, representative fixture states, reference candidate
+versus approval, missing evidence, keyboard/mobile disclosures, live lifecycle,
+activity pagination/clearing and existing reference/editing regressions. Record
+measured results and any deviations after implementation.
+
+Delivered: a compact offer header, outcome banner, three independent result
+cards and grouped review labels replace the repeated explanatory paragraphs.
+The five-stage diagram uses recorded evidence/events, labels missing evidence
+honestly, and does not inherit a previous result’s stages after a newer failed
+or cancelled attempt. A confirmed reference family with unresolved application
+stays **Candidate only / Needs review**. Original price/quantity text, model
+output, OCR, condition decisions and all review notes remain available in nested
+disclosures. Activity defaults closed, shows five events per page and bounds
+long messages. Clear confirmation explicitly includes other activity pages.
+Existing analyze/resume/cancel, reference restoration, manual edits and URL
+behavior remain in place. No ingestion, worker, schema or pricing logic changed.
+
+Measured checks: **20/20 targeted Node tests**, TypeScript, webpack production
+build, targeted ESLint, changed-file Prettier, repository and whitespace checks
+passed. **22 selected browser scenarios** were verified: 20 passed together;
+two Kiwi reference scenarios passed on isolated rerun after correcting an old
+assertion that expected “Automatic reference” instead of the unchanged badge’s
+existing “Reference: Kiwi” text. No badge or reference calculation was changed.
+Coverage includes 320/390/1280px layouts, keyboard disclosures, preserved raw
+ambiguous text, candidate versus applied reference, missing evidence, activity
+pagination/clearing, cancellation/resume, category/manual editing and item-tab
+navigation. Final activity confirmation was rechecked at 390/1280px after its
+wording changed. These are selected regressions, not a full-suite pass.
+
+Visually reviewed the actual item 130166 at desktop and mobile sizes using
+read-only browser navigation. Fixed inherited thumbnail padding and doubled
+vertical spacing found in the first visual pass. Source OCR `1b` remains
+unchanged and flagged rather than silently interpreted as pounds. No live
+fetching, model inference, source writes or external job/schedule changes were
+performed for this UI work. No accuracy or speed improvement is claimed.
+
+## 78. Selective offer analysis and compact results — November 25, 2026
+
+Investigation/design checkpoint: weekly analysis currently selects all eligible
+stored locations and enforces five categories in both Python and the browser
+capture check. Existing persisted source metadata identifies the latest fetch
+that actually saved flyers. Results paginate at 20 entries, which is still tall.
+This user-authorized follow-up adds store/flyer and category scope throughout the
+protected API, durable job and worker, with the original five categories as the
+legacy/default scope. Latest successfully fetched active flyers start checked;
+other stored active flyers remain available. Resume uses the original saved scope
+and continues to reject changed source/settings. Broader categories are opt-in;
+all source, date, evidence and conservative reference checks remain in place.
+
+UI plan: bounded/paginated store/flyer choices with names, logos, validity dates,
+recent-fetch badges and counts for the selected categories. Explain attempted
+Statistics Canada product-reference assignment, limited coverage and uncertain
+results. Keep the five requested categories checked by default, with additional
+categories under a disclosure. Results default to five rows with a page-size
+control; bound other long lists. No schemas, external schedules or default ingest
+invocations change. Verify exact worker scope, expanded-category capture, resume
+isolation, latest-fetch defaults, empty/invalid scope, pagination/filter reset,
+keyboard/mobile UX and existing lifecycle regressions using offline fixtures.
+Delivered: the overview adds active stored flyers with merchant/logo, name, validity
+range, recent-fetch flags and offer counts by category. Defaults use the latest
+source fetch with `flyers_fetched > 0`, including partial runs that saved data;
+failed/empty later fetches do not erase that basis. Missing history leaves choices
+unchecked. Explicit unchecks survive routine overview refreshes; a new fetch resets
+flyer defaults. Five default categories remain checked; other known categories are
+opt-in and labelled experimental because classification/reference coverage is
+limited. Source identity, exact active dates, evidence and quantity/reference
+checks are retained for every category. The original individual-item scope stays
+unchanged. No suitable reference is guaranteed, and no accuracy metric is invented.
+
+The protected weekly API accepts only bounded source-ID/category selections for
+explicit start/restart, canonicalizes them into the durable job and report, and
+passes them through the CLI to the worker and browser capture eligibility check.
+Resume reads the saved selection rather than the current UI choices, reuses
+completed work, and still rejects changed source/settings. Omitted selection keeps
+legacy defaults/all-active-flyer behavior. Public job/run scope is allowlisted;
+raw evidence and diagnostics remain protected. No source schema or external
+invocation/schedule changes were needed.
+
+Compactness: results default to **5 rows**, with 5/10/20 page sizes and filters
+resetting pagination. Store search/pagination shows five stores at a time; store,
+flyer, category, activity, evidence-log and result lists have bounded heights.
+Selections fold after starting/resuming and remain available to inspect. Longer
+instructions are under **How analysis works**; empty results omit unused filters.
+New mobile/desktop fixture screenshots were visually reviewed. The synthetic
+browser fixture now records the one fetch and 350 items it actually seeds, so
+recent-fetch defaults exercise real source metadata instead of zero counters.
+
+Measured checks: **110/110 targeted Python tests**, **30/30 targeted Node tests**,
+TypeScript, webpack production build, targeted ESLint, changed-file Prettier,
+Python Ruff lint/format, repository and whitespace checks passed. Tests include a
+real Node-to-Python enqueue bridge with the worker stubbed, canonical queue scope,
+exact selected-flyer captures/inference, opt-in Pantry processing, saved-scope
+resume with all three completed fixture offers reused without new inference,
+stale/unknown flyers and malicious/empty selections, unchanged default eligibility,
+read-only inventory and recent-fetch provenance. **34 selected browser scenarios**
+were verified: 33 passed together; one refresh test raced its own prior request and
+passed on isolated rerun after waiting for that response. Earlier test corrections
+covered ordering of equivalent ID sets, native fieldset-vs-input disabled semantics
+and waiting for the overview before enabling Start. No outstanding failures remain
+in this selected set; this is not a full-suite pass. Coverage includes 320/1280px
+scope selection, default five categories, mixed store checkboxes, flyer dates,
+experimental-category copy, exact submitted scope, paused-run scope inspection,
+resume with current choices cleared, result filters/page sizes/page reset, bounded
+list heights, new-fetch defaults, existing lifecycle/download/tab/history behavior
+and 320/390/1280px preparation regressions. No live upstream fetching, model
+inference, source deletion or external schedule changes were performed.
+
+## 77. Guided flyer fetching and dedicated offer analysis — November 25, 2026
+
+Investigation/design checkpoint: the existing protected metadata catalog and explicit
+flyer allowlist already separate discovery from product downloads. Preferences are
+private USER_DB records scoped by area. Weekly analysis already supports independent
+start/resume/cancel, atomic per-offer results, saved progress and two protected
+downloads, but shares the download tab and exposes technical activity. This is a
+user-authorized workflow follow-up to the completed benchmark Phases 1–2.
+
+Implementation: four accessible steps (postal code, stores, flyers, review/fetch),
+source merchant logos with honest fallback, date/week labels and remembered area
+choices. Add a separate postal preference without changing Browse filters. Discover
+non-expired upcoming flyers too; only explicitly selected future flyers may bypass
+the legacy current-flyer window. Keep unfiltered ingestion unchanged. Separate Offer
+Analysis tab with legacy links preserved, authoritative read-only inventory from
+the worker eligibility functions, distinct evidence/category/reference explanations,
+measured progress cards, human activity and paginated/filterable saved results.
+Detailed evidence remains protected and out of the routine polling response.
+
+Verification targets: offline selective ingest and inventory tests, API privacy,
+resume/cancel/download browser fixtures, keyboard step/tab navigation and narrow
+layouts, TypeScript, lint/format and production build. No live flyer fetch, model
+inference, database deletion or external schedule changes are authorized or needed.
+Measured outcomes: **97/97 targeted Python tests**, **24/24 targeted Node
+tests** and the **22-case ingest self-test** passed. Coverage includes authoritative
+inventory eligibility, source-file read-only checks, result metadata privacy,
+missing data, selective worker requests/writes, upcoming selection without changing
+legacy ingest, saved postal validation, profile isolation and protected lifecycle
+operations/downloads. TypeScript, the webpack production build, targeted ESLint,
+changed-file Prettier, full Python Ruff lint/format, repository and whitespace
+checks passed. No dependency or source-schema changes were needed.
+
+Production browser verification covered **67 selected scenarios**. The combined
+run passed 66/67; the remaining case mocked the old `/data` analysis link while
+expecting the new tab URL. Updating that fixture and rerunning it passed. Earlier
+iterations also corrected selectors for hidden tab content, renamed controls and
+the Next.js route announcer; no unresolved failures remain in this selected set.
+Checks cover four-step keyboard/focus behavior, 320/390/768/1280px layouts, exact
+reviewed requests, per-area isolation and new-week defaults, empty/error discovery,
+transient token correction, immediate cross-tab update/analysis exclusion, start/
+resume/cancel and reload, queued runs withholding stale completion, real read-only
+summary responses, progress counts, human versus technical activity, result filters,
+both downloads, legacy hashes, tab/history/Browse context, saved watchlists, item
+analysis links, storage and the guide. Fixture screenshots were visually reviewed.
+These are targeted offline/fixture results, not a full-suite pass or a live upstream,
+model-quality, monetary-savings or inference-performance measurement.
+
+Delivered details: the Offer Analysis overview uses the existing worker's date,
+category-correction and product-entry rules. Exclusion groups are mutually
+exclusive (invalid/inactive dates first, then unsupported category/product entry).
+Public overview output allowlists result metadata and progress; raw evidence stays
+in protected downloads. New activity adds optional product/store metadata; older
+entries are not assigned guessed products. Saved results open item evidence in a
+separate tab to keep the analysis workspace intact. Source logos fall back to
+initials, not fabricated artwork. Future flyers are downloadable only through
+explicit selection, and analysis still excludes upcoming offers. No live fetch,
+database deletion, external-job change or schedule change was performed.
+
+## 76. Select stores and flyers before product downloads — November 24, 2026
+
+Investigation checkpoint: `fetch_flyers` retrieves metadata separately from
+`fetch_items`, but the web refresh currently launches both for every eligible
+flyer. The existing CLI has a merchant filter but no individual flyer filter.
+The web app already has protected refresh endpoints, a separate durable worker,
+and private, exportable preferences in USER_DB. No source schema change is needed.
+This user-authorized workflow revision is separate from the completed benchmark
+Phases 1–2 checkpoint.
+
+Implementation plan: introduce protected metadata-only discovery using the same
+grocery/current-date rules as ingest; show grouped store/flyer checkboxes before
+product downloads; persist choices per postal area in the existing user profile.
+Start with no selections for a new area. Remember store defaults for new weekly
+flyers and individual choices for returned flyer IDs; require review before each
+download. Pass a nonempty explicit flyer allowlist through enqueue and the saved
+job to the ingest CLI, filtering before item requests/classification. Keep omitted
+allowlists backward compatible for existing CLI/API consumers and external jobs.
+Keep prior products, watchlists, Browse filters, URLs and navigation intact.
+
+Verification targets: offline metadata discovery with zero product requests or
+database writes; exact selected-flyer requests/writes; empty/invalid selection
+rejection; job-scope isolation; selection persistence and weekly rollover;
+protected endpoint validation; responsive keyboard/browser flow and existing
+refresh regressions; Python/TypeScript tests, typecheck, lint, build and repository
+checks. Savings are an expected consequence of fewer item requests, not a measured
+API-cost claim. Measured results and limitations follow.
+
+Delivered: **Update flyers** now loads a protected, uncached metadata catalog
+without opening source databases or requesting items. The chooser supports
+individual flyers, whole stores, mixed checkboxes, select/deselect all, reload,
+empty/error states and keyboard focus on the newly loaded choices. No products
+download until **Download selected flyers** is explicitly submitted with at least
+one selection. Choices use private USER_DB records scoped to the returned postal
+area (including export/restore), with store defaults for weekly rollover and
+bounded individual flyer overrides. New stores remain off. Token rejection can
+be corrected without losing choices; credentials remain transient.
+
+The selected IDs are validated, canonicalized, saved in the queued job and passed
+through the worker to repeatable `--flyer-id` CLI flags. Ingest filters IDs before
+item requests or classification. Matching active jobs require the same location
+and selection. Legacy omitted filters still fetch all eligible flyers; existing
+external jobs/schedules are not reconfigured. No source schema change or deletion
+was needed. The operations/API guides, feature list and in-app guide describe the
+new flow. Prior products and Browse preferences remain independent of download
+choices.
+
+Measured offline checks: all **18 flyer refresh tests**, **4 selection/API tests**
+(including the real Node-to-Python metadata bridge), **10 personal-data tests**
+and the **22-case ingest self-test** passed. Tests observe one metadata request
+with zero item requests/database writes, then a selective worker run with exactly
+one selected item endpoint and one processed offer; the previously stored other
+store remains. These are synthetic-fixture measurements, not live upstream or
+monetary-cost measurements. Typecheck and the final webpack production build
+passed, as did Ruff lint/format, source ESLint, Prettier, repository checks and
+whitespace checks.
+
+Broader-run limits: the concurrent full Node run passed 142/144 tests; the two
+failures were product-detail/activity subprocess timeouts. All eight tests in
+that file passed on isolated rerun. The optional full Python sweep was stopped
+for resource contention after 73 passing tests; it is not a completed full-suite
+pass. Plain `npm run lint` scanned the pre-existing ignored `.next-brand-review`
+generated output and failed there, plus one new test's `prefer-const` issue that
+was corrected. ESLint passed with `--ignore-pattern '.next-brand-review/**'`;
+the unrelated generated directory and repository lint configuration were left
+intact. Initial development browser checks hit loading/route-compilation timeouts
+and one ambiguous token test locator, now scoped to the flyer form. Production
+browser verification uses disposable fixture databases, a 120-second scenario
+timeout and 20-second assertions.
+
+Final production browser result: **34/34 passed** across flyer preparation,
+selection, quiet preference saving, refresh UX, watchlists and the in-app guide
+(1.7 minutes for that run). This includes store/individual selection, mixed-state
+checkboxes, keyboard focus, explicit empty selections, reload persistence,
+per-area isolation, new-week IDs inheriting store choices, unchanged Browse
+filters, discovery errors/empty lists with no product POST, token rejection and
+correction without lost choices or persisted credentials, update/analysis
+exclusion, progress, navigation and saved lists. Selection screenshots at
+320/1280px and the existing 320/390/768/1280px navigation checks passed without
+horizontal overflow. The production pass covers the earlier development loading
+timeouts and corrected token locator. Live upstream behavior and monetary savings
+were not measured; no live flyer fetch or external schedule change was performed.
+
 ## 75. Category artwork across categorized views — November 24, 2026
 
 The user requested reuse of the approved illustrations throughout Browse and

@@ -89,15 +89,14 @@ for (const width of [320, 390, 1280]) {
     const browse = "/?q=milk&postal=K1A0B1&province=ON";
     await page.goto("/data?from=" + encodeURIComponent(browse) + "#update");
     const workflow = page.getByRole("region", {
-      name: "Prepare your weekly flyers",
+      name: "Fetch flyers",
       exact: true,
     });
-    const download = workflow.getByRole("region", {
-      name: "Update flyers",
-      exact: true,
-    });
-    const controls = workflow.locator(".analysis-actions");
-    await expect(workflow.locator(".workflow-step")).toHaveCount(2);
+    const download = workflow;
+    const controls = page.locator(".analysis-actions");
+    await expect(
+      page.getByRole("tab", { name: "Offer Analysis" }),
+    ).toBeVisible();
     await expect(download).toContainText("Current store: Fixture Market");
     const counts = download.locator(".flyer-update-counts > div");
     for (const [label, value] of [
@@ -111,16 +110,26 @@ for (const width of [320, 390, 1280]) {
       );
     await expect(download.getByRole("progressbar")).toHaveCount(0);
     await expect(
-      controls.getByRole("button", { name: "Start Analysis", exact: true }),
+      controls.getByRole("button", {
+        name: "Start Analysis",
+        exact: true,
+        includeHidden: true,
+      }),
     ).toBeDisabled();
     await expect(
-      controls.getByRole("button", { name: "Resume Analysis", exact: true }),
+      controls.getByRole("button", {
+        name: "Resume Analysis",
+        exact: true,
+        includeHidden: true,
+      }),
     ).toBeDisabled();
     await download
       .getByRole("button", { name: "About flyer update counts" })
       .click();
-    await expect(page.getByRole("note")).toContainText("inserts and updates");
-    await expect(page.getByRole("note")).toContainText(
+    await expect(page.getByRole("tooltip")).toContainText(
+      "inserts and updates",
+    );
+    await expect(page.getByRole("tooltip")).toContainText(
       "not a measure of storage freed",
     );
     await page.keyboard.press("Escape");
@@ -147,7 +156,11 @@ for (const width of [320, 390, 1280]) {
       "saved flyers are retained",
     );
     await expect(
-      controls.getByRole("button", { name: "Resume Analysis", exact: true }),
+      controls.getByRole("button", {
+        name: "Resume Analysis",
+        exact: true,
+        includeHidden: true,
+      }),
     ).toBeEnabled();
     const tools = new URL(
       (await download
@@ -157,12 +170,18 @@ for (const width of [320, 390, 1280]) {
     );
     expect(tools.searchParams.get("from")).toBe(browse);
     expect(tools.searchParams.get("tab")).toBe("sources");
+    await page.getByRole("tab", { name: "Offer Analysis" }).click();
     await expect(
-      controls.getByRole("button", { name: "Start Analysis", exact: true }),
+      controls.getByRole("button", {
+        name: "Start Analysis",
+        exact: true,
+        includeHidden: true,
+      }),
     ).toBeEnabled();
+    await page.getByRole("tab", { name: "Fetch Flyers" }).click();
     await page.mouse.move(0, 0);
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("note")).toHaveCount(0);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await page.screenshot({
       path: `test-results/preparation-outcomes-${width}.png`,
@@ -173,19 +192,29 @@ for (const width of [320, 390, 1280]) {
     source = null;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     const update = download.getByRole("button", {
-      name: "Update flyers",
+      name: "Find stores & flyers",
       exact: true,
     });
     await expect(update).toBeEnabled();
+    await page.getByRole("tab", { name: "Offer Analysis" }).click();
     await controls
-      .getByRole("button", { name: "Resume Analysis", exact: true })
+      .getByRole("button", {
+        name: "Resume Analysis",
+        exact: true,
+        includeHidden: true,
+      })
       .click();
+    await page.getByRole("tab", { name: "Fetch Flyers" }).click();
     expect(actions).toEqual(["resume"]);
     // The dataset poller still reports no jobs: analysis must block updates immediately.
     await expect(update).toBeDisabled();
     await expect(download).toContainText("Analysis is starting or running");
     await expect(
-      controls.getByRole("button", { name: "Start Analysis", exact: true }),
+      controls.getByRole("button", {
+        name: "Start Analysis",
+        exact: true,
+        includeHidden: true,
+      }),
     ).toBeDisabled();
     analysis = {
       ...analysis!,
@@ -194,15 +223,24 @@ for (const width of [320, 390, 1280]) {
     };
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(
-      controls.getByRole("button", { name: "Resume Analysis", exact: true }),
+      controls.getByRole("button", {
+        name: "Resume Analysis",
+        exact: true,
+        includeHidden: true,
+      }),
     ).toBeEnabled();
     await expect(update).toBeEnabled();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
     await page.reload();
+    await page.getByRole("tab", { name: "Offer Analysis" }).click();
     await expect(
-      controls.getByRole("button", { name: "Resume Analysis", exact: true }),
+      controls.getByRole("button", {
+        name: "Resume Analysis",
+        exact: true,
+        includeHidden: true,
+      }),
     ).toBeEnabled();
   });
 }
@@ -231,7 +269,7 @@ test("unrecorded download counts stay unavailable and genuine zero counts remain
   );
   await page.goto("/data");
   const download = page.getByRole("region", {
-    name: "Update flyers",
+    name: "Fetch flyers",
     exact: true,
   });
   await expect(download).toContainText("Waiting for download counts");
@@ -357,11 +395,19 @@ test("an unfinished current job takes precedence over an older completed saved r
       },
     }),
   );
-  await page.goto("/data");
+  await page.goto("/data?tab=analysis");
   await expect(
-    page.getByRole("button", { name: "Resume Analysis", exact: true }),
+    page.getByRole("button", {
+      name: "Resume Analysis",
+      exact: true,
+      includeHidden: true,
+    }),
   ).toBeEnabled();
   await expect(
-    page.getByRole("button", { name: "Start Analysis", exact: true }),
+    page.getByRole("button", {
+      name: "Start Analysis",
+      exact: true,
+      includeHidden: true,
+    }),
   ).toBeEnabled();
 });

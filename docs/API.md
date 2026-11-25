@@ -11,6 +11,10 @@ Source APIs do not accept filesystem paths or upstream URLs from clients.
 caching. Each item can include a nullable benchmark, source/correction fields,
 offer status and analysis provenance.
 
+Merchant facets keep their existing `value` and `count` fields and add nullable
+`logoUrl` from stored source artwork. Missing or failed logos use initials in the
+UI. Counts, ordering and filter parameters are unchanged.
+
 | Parameter                         | Values or behavior                                                                                        |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `q`                               | Search name/brand words; bounded input.                                                                   |
@@ -109,8 +113,21 @@ applicable overlays. Source SQLite rows are not rewritten by these routes.
 
 - `GET /api/datasets`: source status, freshness, capabilities, storage/history and
   recent jobs. Operational paths and tokens are withheld.
+- `POST /api/datasets/flyers/catalog?postal=K1A0B1`: protected, rate-limited
+  metadata discovery. With no postal code, uses server-configured locations.
+  Returns `{locations, flyers}`; each flyer has `id` (source ID), `store`
+  (merchant key), `merchant`, `name`, optional `logoUrl`, `validFrom` and `validTo`.
+  The list includes non-expired current and upcoming grocery flyers and deduplicates
+  IDs across locations.
+  It fetches no products and opens no source databases. Responses are private
+  and uncached; discovery failures never fall back to downloading all flyers.
 - `POST /api/datasets/{flyers|statscan|matcher}/refresh`: protected enqueue;
-  accepts `{"force":false}` and an optional `postal` for flyer refresh. Returns
+  accepts `{"force":false}`, an optional `postal` for flyer refresh, and optional
+  `flyerIds` containing 1–2000 source flyer ID strings. IDs restrict product
+  requests to selected non-expired flyers (including explicitly selected upcoming
+  weeks); explicit empty/invalid lists are rejected.
+  Omitting `flyerIds` preserves the legacy all-eligible-flyers behavior.
+  Other datasets reject flyer IDs. Returns
   202 with the job. Duplicate compatible active jobs are reused.
 - `GET /api/jobs/:id`: progress/result of a known job.
 - `POST /api/datasets/cleanup`: protected, validated preview/confirmation actions
@@ -130,10 +147,32 @@ fields and routes are unchanged.
 
 ## Optional analysis
 
-`GET /api/enrichment` reads status. Protected `GET` with `download=results|evidence`
-downloads saved results. Protected `POST` accepts `{action:"start"|"resume"|"restart"}`;
-an empty body preserves the older automatic lifecycle behavior. Starting over
-while another analysis is active returns 409. `/api/enrichment/cancel` stops an
+`GET /api/enrichment/overview` returns a read-only inventory summary using the
+worker’s eligibility rules: active week, eligible/stored totals, stores with source
+logos, flyers, categories and mutually exclusive exclusion counts. It also returns
+allowlisted saved result metadata and progress for the latest weekly report.
+Additive `selectableFlyers` entries provide source `id`, `merchant`, `name`, source
+`logoUrl`, validity dates, `recent` and `offersByCategory` for active product offers
+across all known categories. `latestFetch` identifies the latest source fetch with
+`flyers_fetched > 0`; its retained active flyers are the UI defaults. A missing
+fetch history leaves choices unchecked. The overview never captures offers, performs inference, or exposes raw OCR, runtime paths,
+snapshot identifiers or diagnostic settings. Like Browse, this metadata is public;
+responses are uncached. Concurrent inventory reads share one subprocess.
+
+`GET /api/enrichment` reads status. New activity events optionally include
+`item_id`, `name` and `merchant` for the human-readable timeline. Protected `GET`
+with `download=results|evidence`
+downloads saved results. Protected `POST` accepts `{action:"start"|"resume"|"restart"}`.
+For explicit `start` or `restart`, optional `selection: {flyerIds: string[],
+categories: string[]}` restricts weekly work to those stored flyers and known
+category keys. Both lists must be nonempty; IDs are limited to 2000 and request
+bodies to 64 KiB. Unknown fields, URLs, paths and unknown category keys are rejected.
+The job and report save canonical selections. Resume uses the report's original
+selection; sending `selection` with resume is rejected. Status adds optional
+`job.analysis_selection` and `run.selection`; compact downloads include selection.
+Omitted selection and an empty body preserve the older default category scope
+and all-active-flyer behavior. Individual analysis keeps its prior contract.
+Starting over while another analysis is active returns 409. `/api/enrichment/cancel` stops an
 owned job through the protected cancellation contract.
 
 `/api/items/:id/analysis` exposes individual-item status, lifecycle and activity

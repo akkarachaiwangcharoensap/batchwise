@@ -23,8 +23,9 @@ export default function PersonalData() {
     <section className="settings-section">
       <h2>Your saved data</h2>
       <p>
-        Watchlists, shopping lists, filters and comparison choices are stored on
-        this server. This browser’s profile cookie connects you to them.
+        Watchlists, shopping lists, filters, flyer download selections and
+        comparison choices are stored on this server. This browser’s profile
+        cookie connects you to them.
       </p>
       <p role="status">
         {personal.error
@@ -40,10 +41,11 @@ export default function PersonalData() {
         devices. Legacy browser data is kept as an import backup.
       </p>
       <p>
-        Exports include your watchlists, shopping lists, filters, custom
-        reference library and saved comparison choices. Flyer datasets and AI
-        evidence are managed separately in Flyers &amp; analysis. Your reference
-        library is private; references selected for product listings are shared.
+        Exports include your watchlists, shopping lists, filters, flyer download
+        selections, custom reference library and saved comparison choices. Flyer
+        datasets and AI evidence are managed separately in Flyers &amp;
+        analysis. Your reference library is private; references selected for
+        product listings are shared.
       </p>
       <Button
         icon="download"

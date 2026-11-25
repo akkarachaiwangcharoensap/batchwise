@@ -152,7 +152,7 @@ export interface ItemsResponse {
   total: number;
   facets: {
     categories: Facet[];
-    merchants: Facet[];
+    merchants: (Facet & { logoUrl?: string | null })[];
     storage: Facet[];
     comparison?: Facet[];
   };
@@ -327,6 +327,7 @@ export interface DatasetStatus {
   lastCheck: { checked_at: string } | null;
 }
 export interface Job {
+  analysis_selection?: { flyerIds: string[]; categories: string[] };
   analysis_item_id?: number;
   id: string;
   dataset: string;
@@ -350,7 +351,14 @@ export interface Job {
     errors: number;
     updated_at: string;
   };
-  events?: { at: string; stage: string; message: string }[];
+  events?: {
+    at: string;
+    stage: string;
+    message: string;
+    item_id?: number;
+    name?: string;
+    merchant?: string;
+  }[];
   analysis?: {
     week: string;
     total: number;

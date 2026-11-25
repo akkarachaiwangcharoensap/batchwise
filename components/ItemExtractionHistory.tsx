@@ -12,8 +12,10 @@ import { useRouter } from "next/navigation";
 import type { FlyerItem, Job, ItemProvenance } from "@/lib/types";
 import { invalidateResults } from "@/lib/cache";
 import { DATA_CHANGED } from "./useDatasetRefresh";
-import LocalDate from "./LocalDate";
-import CategoryLabel from "./CategoryLabel";
+import ItemAnalysisSummary, { ItemAnalysisStages } from "./ItemAnalysisSummary";
+import ItemAnalysisEvidence from "./ItemAnalysisEvidence";
+import Thumb from "./Thumb";
+import Icon from "./ui/Icon";
 import {
   choiceKey,
   loadChoice,
@@ -29,7 +31,8 @@ import {
 } from "@/lib/user-data/client";
 import { referenceArea } from "@/lib/reference-geography";
 import { analysisIneligibility } from "@/lib/analysis-eligibility";
-import { money } from "@/lib/format";
+import { hasNewerAttempt } from "@/lib/item-analysis-presentation";
+import { thumbSrc } from "@/lib/format";
 
 type Status = {
   enabled: boolean;
@@ -84,7 +87,7 @@ export default function ItemExtractionHistory({
   const [current, setCurrent] = useState(item);
   const ineligibleReason = analysisIneligibility(current);
   const [status, setStatus] = useState<Status | null>(null);
-  const [limit, setLimit] = useState(15);
+  const [activityPage, setActivityPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -202,68 +205,11 @@ export default function ItemExtractionHistory({
   );
   const automatic = provenance?.automatic;
   const proposal = provenance?.proposal;
-  const evidence = proposal?.evidence;
-  const modelFields = evidence?.model_fields ?? proposal?.fields;
-  const originalConditions = Array.isArray(evidence?.model_fields?.conditions)
-    ? evidence.model_fields.conditions.filter(
-        (term): term is string => typeof term === "string",
-      )
-    : [];
-  const retainedConditions = Array.isArray(proposal?.fields.conditions)
-    ? proposal.fields.conditions
-    : [];
-  const reportedConditions = [...new Set(originalConditions)];
   const job = status?.job;
   const replacement = status?.referenceReplacement;
   const running = !!job && ["queued", "running"].includes(job.status);
-  const completed = !running && !!proposal && !!resultKey(provenance);
-  const trace = history.filter(
-    (event) =>
-      !job?.started_at || Date.parse(event.at) >= Date.parse(job.started_at),
-  );
-  const steps = [
-    {
-      stage: "capture",
-      title: "Open the original flyer",
-      detail: evidence?.verified_title
-        ? `Verified the source title “${evidence.verified_title}” against this offer.`
-        : "The saved result has no verified source title.",
-    },
-    {
-      stage: "ocr",
-      title: "Read the flyer text",
-      detail: evidence?.ocr_excerpt
-        ? "Read text from the captured flyer. The OCR excerpt is in Suggested details."
-        : "The saved result has no OCR excerpt.",
-    },
-    {
-      stage: "llm",
-      title: "Extract product details",
-      detail:
-        "The model returned a title, price, quantity, category, and any purchase conditions it found.",
-    },
-    {
-      stage: "reference",
-      title: "Check the price reference",
-      detail:
-        proposal?.reference?.status === "confirmed"
-          ? `The model identified ${proposal.reference.family}. The catalog check supported ${proposal.reference.series}.`
-          : proposal?.reference?.status === "review"
-            ? `The model suggested ${proposal.reference.family}. The catalog check needs review.`
-            : proposal?.reference?.status === "abstained"
-              ? "The model found no supported product family."
-              : proposal?.reference?.status === "no_candidates"
-                ? "The catalog had no eligible reference family for the captured title."
-                : "The reference classification was unavailable.",
-    },
-    {
-      stage: "validation",
-      title: "Check the evidence",
-      detail: proposal?.issues.length
-        ? `${proposal.issues.length} ${proposal.issues.length === 1 ? "detail needs" : "details need"} review. See Suggested details for each check.`
-        : "The extracted details passed the flyer evidence checks.",
-    },
-  ];
+  const lastActivityPage = Math.max(0, Math.ceil(history.length / 5) - 1);
+  const currentActivityPage = Math.min(activityPage, lastActivityPage);
   const resumable =
     !running &&
     ["failed", "cancelled", "partial", "paused"].includes(
@@ -329,6 +275,7 @@ export default function ItemExtractionHistory({
       if (action === "clear") {
         if (body.item) setCurrent(body.item);
         setConfirmClear(false);
+        setActivityPage(0);
         setNote("Activity cleared. Your price and AI results were kept.");
         changed();
       } else {
@@ -379,17 +326,27 @@ export default function ItemExtractionHistory({
   return (
     <section
       id="extraction-history"
-      className="extraction-history"
+      className="extraction-history item-ai-workspace"
       aria-labelledby="extraction-history-title"
     >
-      <h2 id="extraction-history-title">AI results &amp; activity</h2>
-      <p>
-        {current.name} · {current.merchant}
-      </p>
-      <p className="fineprint">
-        Analysis reads the original flyer. Review uncertain details before using
-        them.
-      </p>
+      <header className="item-ai-header">
+        <div className="item-ai-context">
+          <Thumb
+            src={thumbSrc(current)}
+            category={current.category}
+            name={current.name}
+          />
+          <div>
+            <h2 id="extraction-history-title">AI results &amp; activity</h2>
+            <strong>{current.name}</strong>
+            <span>
+              {current.merchant}
+              {current.flyer_name ? ` · ${current.flyer_name}` : ""}
+            </span>
+          </div>
+        </div>
+      </header>
+      <ItemAnalysisSummary item={current} job={job} replacement={replacement} />
       {manualReference && !running && (
         <p className="fineprint">
           Analyze again replaces your saved reference when it verifies a
@@ -451,6 +408,18 @@ export default function ItemExtractionHistory({
             {job?.cancel_requested ? "Cancelling…" : "Cancel analysis"}
           </Button>
         )}
+        {current.item_url && (
+          <a
+            className="btn"
+            href={current.item_url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Icon name="external" />
+            Open original flyer offer
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        )}
       </div>
       {status?.mode === "token" && (
         <label>
@@ -467,9 +436,17 @@ export default function ItemExtractionHistory({
         </label>
       )}
       {ineligibleReason && <p className="fineprint">{ineligibleReason}</p>}
-      {status && !status.enabled && (
-        <p className="fineprint">{status.reason}</p>
-      )}
+      {status &&
+        !status.enabled &&
+        status.reason &&
+        (status.reason.includes("enrichment:setup") ? (
+          <details className="quiet-details">
+            <summary>Analysis setup needed</summary>
+            <p className="fineprint">{status.reason}</p>
+          </details>
+        ) : (
+          <p className="fineprint">{status.reason}</p>
+        ))}
       {status?.blocking_href && (
         <a className="link-btn" href={status.blocking_href}>
           View running analysis
@@ -498,11 +475,7 @@ export default function ItemExtractionHistory({
               <p>
                 <strong>{stages[job.stage] ?? "Analyzing this offer"}</strong>
               </p>
-              <progress
-                aria-label="Item analysis progress"
-                max={1}
-                value={job.analysis?.completed ?? 0}
-              />
+              <progress aria-label="Item analysis progress" max={1} />
             </>
           )}
           <p>
@@ -512,296 +485,35 @@ export default function ItemExtractionHistory({
           </p>
         </div>
       )}
-      {automatic ? (
-        <p>
-          {automatic.status === "extracted"
-            ? "AI suggestions are ready."
-            : automatic.status === "needs_review"
-              ? "AI suggestions are ready. Check the notes below."
-              : automatic.status === "failed"
-                ? "The last attempt couldn't finish. You can try again."
-                : automatic.status === "cancelled"
-                  ? "Analysis was cancelled. Saved work is kept."
-                  : automatic.status === "skipped"
-                    ? "This offer couldn't be analyzed. Check the original flyer."
-                    : automatic.status === "running"
-                      ? "Analysis is in progress."
-                      : "The latest attempt has no completed result."}
-          {automatic.updated_at && (
-            <>
-              {" "}
-              Updated{" "}
-              <LocalDate
-                iso={automatic.updated_at}
-                year
-                timeZone="America/Toronto"
-              />
-              .
-            </>
-          )}
-        </p>
-      ) : (
-        !running && <p>No AI results yet.</p>
-      )}
       {automatic?.status === "failed" && automatic.reason && (
-        <p className="fineprint">{automatic.reason}</p>
+        <details className="quiet-details">
+          <summary>Why the attempt stopped</summary>
+          <p className="fineprint">{automatic.reason}</p>
+        </details>
       )}
       {(running || automatic || job) && (
-        <div className="analysis-result-summary">
-          <h3>Run steps</h3>
-          <ol className="analysis-steps">
-            {steps.map((step) => {
-              const event = trace.find((entry) => entry.stage === step.stage);
-              const hasOutput =
-                completed &&
-                (step.stage !== "reference" || !!proposal.reference);
-              const state =
-                running && job.stage === step.stage
-                  ? "In progress"
-                  : hasOutput
-                    ? step.stage === "validation" && !!proposal.issues.length
-                      ? "Needs review"
-                      : step.stage === "reference" &&
-                          proposal.reference?.status === "unavailable"
-                        ? "Stopped"
-                        : "Complete"
-                    : event?.outcome === "succeeded"
-                      ? "Complete"
-                      : event?.outcome === "failed"
-                        ? "Stopped"
-                        : running
-                          ? "Waiting"
-                          : "No result";
-              return (
-                <li key={step.stage}>
-                  <div>
-                    <strong>{step.title}</strong>
-                    <span>{state}</span>
-                  </div>
-                  {hasOutput ? (
-                    <p>{step.detail}</p>
-                  ) : (
-                    event?.message && <p>{event.message}</p>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-          {replacement?.status === "pending" && (
-            <p role="status">
-              Checking whether the saved reference can use this result.
-            </p>
-          )}
-          {!running && replacement?.status === "kept" && (
-            <p>{replacement.reason}</p>
-          )}
-        </div>
+        <ItemAnalysisStages
+          item={current}
+          job={job}
+          replacement={replacement}
+        />
       )}
-      {proposal && !running && (
+      {replacement?.status === "pending" && (
+        <p role="status" className="fineprint">
+          Checking whether the saved reference can use this result.
+        </p>
+      )}
+      {!running && replacement?.status === "kept" && replacement.reason && (
         <details className="quiet-details">
-          <summary>Suggested details</summary>
-          {proposal.extracted_at && (
-            <p>
-              Extracted{" "}
-              <LocalDate
-                iso={proposal.extracted_at}
-                year
-                timeZone="America/Toronto"
-              />
-              .
-            </p>
-          )}
-          <div className="analysis-evidence">
-            <h3>Flyer evidence</h3>
-            <dl>
-              <div>
-                <dt>
-                  {evidence?.verified_title
-                    ? "Verified source title"
-                    : "Stored flyer title"}
-                </dt>
-                <dd>{evidence?.verified_title || current.name}</dd>
-              </div>
-              {evidence?.verified_description && (
-                <div>
-                  <dt>Verified flyer description</dt>
-                  <dd className="whitespace-pre-wrap">
-                    {evidence.verified_description}
-                  </dd>
-                </div>
-              )}
-              <div>
-                <dt>
-                  {evidence?.verified_price
-                    ? "Verified offer price"
-                    : "Stored flyer price"}
-                </dt>
-                <dd>
-                  {evidence?.verified_price
-                    ? `$${evidence.verified_price.replace(/^\$/, "")}`
-                    : current.source_price != null
-                      ? money(current.source_price)
-                      : "Unavailable"}
-                </dd>
-              </div>
-              <div>
-                <dt>Flyer quantity</dt>
-                <dd>
-                  {current.calc_basis
-                    ?.replace(/^package size '(.+)'$/, "$1 package")
-                    .replace(/^priced per (.+)$/, "Price per $1") ||
-                    "No recorded size"}
-                </dd>
-              </div>
-            </dl>
-            {!!proposal.field_origins && (
-              <ul
-                className="fineprint list-inside list-disc"
-                aria-label="Evidence corrections"
-              >
-                {Object.entries(proposal.field_origins)
-                  .filter(
-                    ([field]) =>
-                      field !== "conditions" || !reportedConditions.length,
-                  )
-                  .map(([field, reason]) => (
-                    <li key={field}>{reason}</li>
-                  ))}
-              </ul>
-            )}
-            {evidence?.ocr_excerpt && (
-              <details>
-                <summary>Show OCR excerpt</summary>
-                <p className="fineprint whitespace-pre-wrap wrap-anywhere">
-                  {evidence.ocr_excerpt}
-                </p>
-              </details>
-            )}
-            {current.item_url && (
-              <a
-                className="link-btn"
-                href={current.item_url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open original flyer offer
-              </a>
-            )}
-            <h3>Model output</h3>
-            <dl>
-              {[
-                { label: "Original model title", value: modelFields?.product },
-                { label: "Price read by AI", value: modelFields?.price_text },
-                {
-                  label: "Quantity read by AI",
-                  value: modelFields?.quantity_text,
-                },
-                {
-                  label: "Category suggested by AI",
-                  value: modelFields?.category,
-                  category: true,
-                },
-              ].map(({ label, value, category }) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>
-                    {typeof value === "string" && value ? (
-                      category ? (
-                        <CategoryLabel category={value} />
-                      ) : (
-                        value
-                      )
-                    ) : (
-                      "No value returned"
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <h3>Purchase conditions</h3>
-            <p>
-              {retainedConditions.length
-                ? `${retainedConditions.length} purchase ${retainedConditions.length === 1 ? "condition" : "conditions"} found:`
-                : "No purchase conditions found in the captured text."}
-            </p>
-            {retainedConditions.length > 0 && !reportedConditions.length && (
-              <ul>
-                {retainedConditions.map((term, index) => (
-                  <li key={index}>{String(term)}</li>
-                ))}
-              </ul>
-            )}
-            {reportedConditions.length > 0 && (
-              <ul className="list-inside list-disc">
-                {reportedConditions.map((term) => {
-                  const count = originalConditions.filter(
-                    (entry) => entry === term,
-                  ).length;
-                  const kept = retainedConditions.includes(term);
-                  return (
-                    <li key={term}>
-                      “{term}” ·{" "}
-                      {count === 1
-                        ? "reported once"
-                        : `reported ${count} times`}
-                      {" · "}
-                      {kept
-                        ? "retained once"
-                        : /^(?:valid(?:e)?|valable|en vigueur)\b/i.test(term)
-                          ? "excluded as a validity date"
-                          : "excluded during validation"}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <p className="fineprint">
-              {evidence?.conditions_complete
-                ? "Purchase-condition coverage was recorded for this capture."
-                : "Check the original flyer for any other conditions."}
-            </p>
-          </div>
-          {!!proposal.application?.confirmed?.length && (
-            <p>
-              Matched the recorded flyer details for{" "}
-              {proposal.application.confirmed.join(", ")}.
-            </p>
-          )}
-          {proposal.application?.reference_status === "review" && (
-            <p>
-              The final flyer and catalog checks could not verify a reference
-              series.
-            </p>
-          )}
-          {!!proposal.application?.review.length && (
-            <div>
-              <h3>Validation decisions</h3>
-              <ul>
-                {proposal.application.review.map((reason) => (
-                  <li key={reason}>{reason}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {!!proposal.issues.length && (
-            <>
-              <p>Things to check</p>
-              <ul>
-                {proposal.issues.map((issue, index) => (
-                  <li key={index}>
-                    {issue ===
-                    "Product does not exactly agree with the verified source title."
-                      ? "The model’s product name differs from the flyer title."
-                      : issue ===
-                          "Quantity lacks a supported explicit unit or contains ambiguous terms."
-                        ? "The quantity read by AI is missing a clear unit."
-                        : issue}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+          <summary>Why the saved reference was kept</summary>
+          <p className="fineprint">{replacement.reason}</p>
         </details>
+      )}
+      {proposal && !running && automatic?.status !== "running" && (
+        <ItemAnalysisEvidence
+          item={current}
+          previous={hasNewerAttempt(provenance, job)}
+        />
       )}
       <details className="quiet-details">
         <summary>Activity ({history.length})</summary>
@@ -817,8 +529,9 @@ export default function ItemExtractionHistory({
         {confirmClear && (
           <div className="notice">
             <p>
-              Clear the listed activity? Your price, AI results and saved run
-              logs will stay. New activity can appear while analysis runs.
+              Clear this offer’s activity, including entries on other pages?
+              Your price, AI results and saved run logs will stay. New activity
+              can appear while analysis runs.
             </p>
             <div className="actions analysis-actions">
               <Button
@@ -836,42 +549,56 @@ export default function ItemExtractionHistory({
         )}
         {history.length ? (
           <ol className="item-extraction-events" aria-label="Item activity">
-            {history.slice(0, limit).map((event, index) => (
-              <li key={event.at + "-" + index}>
-                <time dateTime={event.at}>
-                  {new Date(event.at).toLocaleString("en-CA", {
-                    timeZone: "America/Toronto",
-                    dateStyle: "medium",
-                    timeStyle: "medium",
-                  })}
-                </time>
-                <span>
-                  AI analysis · {stages[event.stage] ?? event.stage} ·{" "}
-                  {outcomes[event.outcome] ?? event.outcome}
-                </span>
-                {event.message && (
+            {history
+              .slice(currentActivityPage * 5, currentActivityPage * 5 + 5)
+              .map((event, index) => (
+                <li key={event.at + "-" + index}>
+                  <time dateTime={event.at}>
+                    {new Date(event.at).toLocaleString("en-CA", {
+                      timeZone: "America/Toronto",
+                      dateStyle: "medium",
+                      timeStyle: "medium",
+                    })}
+                  </time>
                   <span>
-                    {event.message
-                      .replace(
-                        /^(\d+) validation issue\(s\); human review required\..*$/,
-                        (_, count: string) =>
-                          count === "0"
-                            ? "Flyer checks passed."
-                            : `${count} ${count === "1" ? "detail needs" : "details need"} checking.`,
-                      )
-                      .replaceAll("OCR/LLM", "AI")}
+                    AI analysis · {stages[event.stage] ?? event.stage} ·{" "}
+                    {outcomes[event.outcome] ?? event.outcome}
                   </span>
-                )}
-              </li>
-            ))}
+                  {event.message && (
+                    <details className="quiet-details item-ai-event-details">
+                      <summary>Event details</summary>
+                      <p>{event.message.replaceAll("OCR/LLM", "AI")}</p>
+                    </details>
+                  )}
+                </li>
+              ))}
           </ol>
         ) : (
           <p>No activity yet.</p>
         )}
-        {limit < history.length && (
-          <button className="link-btn" onClick={() => setLimit((n) => n + 15)}>
-            Show older activity
-          </button>
+        {lastActivityPage > 0 && (
+          <nav
+            className="actions item-ai-activity-pagination"
+            aria-label="Item activity pages"
+          >
+            <Button
+              type="button"
+              disabled={currentActivityPage === 0}
+              onClick={() => setActivityPage(currentActivityPage - 1)}
+            >
+              Newer activity
+            </Button>
+            <span>
+              {currentActivityPage + 1} / {lastActivityPage + 1}
+            </span>
+            <Button
+              type="button"
+              disabled={currentActivityPage === lastActivityPage}
+              onClick={() => setActivityPage(currentActivityPage + 1)}
+            >
+              Older activity
+            </Button>
+          </nav>
         )}
       </details>
     </section>

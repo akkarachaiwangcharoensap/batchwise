@@ -10,13 +10,16 @@ import { useBrowseContext } from "./useBrowseContext";
 import { useEffect, useState } from "react";
 
 const tabs = [
-  { id: "update", label: "Update & analyze", icon: "refresh" },
+  { id: "update", label: "Fetch Flyers", icon: "refresh" },
+  { id: "analysis", label: "Offer Analysis", icon: "check" },
   { id: "storage", label: "Stored data", icon: "database" },
   { id: "sources", label: "Sources & tools", icon: "settings" },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
 const dataTab = (value?: string | null): Tab =>
-  value === "storage" || value === "sources" ? value : "update";
+  value === "storage" || value === "sources" || value === "analysis"
+    ? value
+    : "update";
 
 export default function DataManagement({
   browseFrom,
@@ -34,13 +37,17 @@ export default function DataManagement({
       // Keep existing links to page sections working after introducing tabs.
       const hash = window.location.hash;
       setActive(
-        hash === "#stored-data"
-          ? "storage"
-          : hash === "#sources"
-            ? "sources"
-            : hash === "#update"
-              ? "update"
-              : dataTab(new URL(window.location.href).searchParams.get("tab")),
+        hash === "#weekly-analysis-title" || hash === "#analysis"
+          ? "analysis"
+          : hash === "#stored-data"
+            ? "storage"
+            : hash === "#sources"
+              ? "sources"
+              : hash === "#update"
+                ? "update"
+                : dataTab(
+                    new URL(window.location.href).searchParams.get("tab"),
+                  ),
       );
     }
     readLocation();
@@ -119,40 +126,29 @@ export default function DataManagement({
       >
         <section
           className="settings-section flyer-workflow"
-          aria-labelledby="preparation-title"
+          aria-label="Fetch flyers"
         >
-          <header className="flyer-workflow__intro">
-            <h2 id="preparation-title">Prepare your weekly flyers</h2>
-            <p>
-              Update nearby offers, then analyze stored offers when you need
-              more detail. Each step runs separately.
-            </p>
-          </header>
-          <section
-            id="update"
-            className="workflow-step"
-            aria-labelledby="update-title"
-          >
-            <div className="workflow-step__heading">
-              <span className="workflow-step__number" aria-hidden="true">
-                1
-              </span>
-              <h3 id="update-title">Update flyers</h3>
-            </div>
-            <FlyerRefresh
-              control={control}
-              browseFrom={browseTo}
-              blockedByAnalysis={analysisActive}
-            />
-            <Link className="btn" href={browseTo}>
-              Browse offers
-            </Link>
-          </section>
-          <WeeklyAnalysis
-            datasetRunning={datasetRunning}
-            onActivityChange={setAnalysisActive}
+          <FlyerRefresh
+            control={control}
+            browseFrom={browseTo}
+            blockedByAnalysis={analysisActive}
           />
+          <Link className="btn" href={browseTo}>
+            Browse offers
+          </Link>
         </section>
+      </div>
+      <div
+        id="data-panel-analysis"
+        role="tabpanel"
+        aria-labelledby="data-tab-analysis"
+        hidden={active !== "analysis"}
+      >
+        <WeeklyAnalysis
+          datasetRunning={datasetRunning}
+          onActivityChange={setAnalysisActive}
+          visible={active === "analysis"}
+        />
       </div>
       <div
         id="data-panel-storage"

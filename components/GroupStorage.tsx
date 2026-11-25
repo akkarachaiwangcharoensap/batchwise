@@ -23,12 +23,10 @@ export function GroupStorageHeading({
         <InfoTip
           label={`About ${dataset === "flyers" ? "flyer" : "monthly-average"} group sizes`}
         >
-          Group sizes are estimates. Each group receives a share of measured
-          database and journal storage proportional to its retained record
-          count. Whole-database bytes include shared indexes, metadata and any
-          archived comparisons. Dependent comparisons can overlap across source
-          groups. Backups, downloads and analysis files are excluded. Actual
-          space reclaimed by deletion can differ.
+          Estimated share of database storage, proportional to its retained
+          record count. Shared comparisons can overlap. Excludes backups,
+          downloads and analysis files. Deleting a group may free a different
+          amount.
         </InfoTip>
       </div>
       <span className="data-group-database">

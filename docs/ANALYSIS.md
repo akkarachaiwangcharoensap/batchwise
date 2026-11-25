@@ -120,8 +120,14 @@ See the [measured checkpoint](ITEM_ENRICHMENT_PLAN.md#14-authorized-phase-3b-ext
 
 ## Run analysis in the app
 
-Open **Flyers & analysis → Update & analyze → Analyze weekly flyer offers**, then select
-**Start Analysis**. Weekly and individual item analysis use the same worker:
+Open **Flyers & analysis → Offer Analysis**, review the active week, eligible
+offers, stores and flyers, then choose the stores, individual flyers and categories
+for **Start Analysis**. Flyers saved by the latest fetch with downloaded data start
+checked; other active stored flyers are available too. Uncheck unwanted flyers or
+use the store checkbox to include/exclude its flyers. Date ranges and counts show
+which offers the selected categories will cover. Changes apply to a fresh start;
+**Resume Analysis** uses the original selection saved with the unfinished run.
+Weekly and individual item analysis use the same worker:
 open the original offer, capture its title/text and screenshots, run English/French
 OCR, extract details with a small local model, verify the reference family against
 the current catalog, and apply only corroborated fields. Weekly analysis covers
@@ -129,8 +135,14 @@ eligible offers in Produce, Meat and poultry, Seafood, Dairy and eggs, and
 Canned and jarred whose own dates and parent flyer dates are active now.
 Expired, upcoming and undated offers are excluded from weekly and individual
 analysis, even when they appear in Browse’s shopping-week grouping. Saved
-category corrections determine eligibility. Promotion text, page labels, unsupported links and unpriced
-annotations are skipped. Missing prices remain eligible for extraction.
+category corrections determine eligibility. The five categories above are checked
+by default. **Other categories (experimental)** allows explicit opt-in to the
+remaining product categories. Statistics Canada covers a limited product catalog,
+so suggestions in additional categories may be inaccurate or have no suitable
+reference. The worker still checks active dates, source identity, evidence and
+compatible quantities; expanding scope never guarantees a match. Item-by-item
+analysis keeps its existing default category limits. Promotion text, page labels,
+unsupported links and unpriced annotations are skipped. Missing prices remain eligible for extraction.
 
 Analysis uses CPU text inference and closes Chromium before loading the model.
 `ENRICHMENT_TEXT_MODEL=auto` prefers the installed Qwen 2B model, otherwise uses
@@ -297,16 +309,27 @@ unfinished AI attempts have no origin badge. Rules are existing keyword heuristi
 independent of OCR/LLM. AI extracted means suggested details were read; it does not
 claim independent verification or approval.
 
-On an item page, the **AI analysis** tab shows applied changes and details that
-need review. **AI results & activity** keeps suggested details and the
-collapsed timestamped activity list. **Clear activity** clears the currently listed
-events after confirmation; it keeps current corrections, extracted suggestions,
-caches and raw run evidence. New events can appear afterward, including during
-analysis. Clearing works without model assets. Hidden manual events are recorded
-in the item's audit sidecar; the correction seed files stay unchanged.
-**Suggested details** shows the verified title and price, original model title
-when it differs, a collapsible OCR excerpt, and purchase-condition decisions.
-Excluded validity dates show how often the model reported them. Explicit item
+On an item page, the **AI analysis** tab leads with the offer, its outcome and
+separate cards for flyer evidence, the AI category and the price reference.
+**What needs attention** groups recorded warnings into short labels, preserving
+ambiguous extracted text. Saved-change and already-matched-field counts come from
+the recorded application result. The five-stage diagram shows recorded processing
+states, including missing evidence; it does not show an accuracy percentage.
+A confirmed reference family remains a candidate until final compatibility or
+saved-reference checks confirm its use. An interrupted newer run cannot inherit
+completed stages from an older saved result.
+
+**Suggested details** keeps the extracted values separate from the current saved
+offer. Open **Flyer evidence & OCR**, **Original AI output**, **Purchase conditions**,
+**Reference decision** or **All review notes** for supporting details. Excluded
+validity dates still show how often the model reported them. Activity starts
+collapsed, shows five events per page and keeps longer messages under **Event
+details**. **Clear activity** clears this offer’s history across all activity
+pages after confirmation; it
+keeps current corrections, suggestions, caches and raw run evidence. New events
+can appear afterward, including during analysis. Clearing works without model
+assets. Hidden manual events remain recorded in the item's audit sidecar;
+correction seed files stay unchanged. Explicit item
 analysis also asks the pinned local model to classify the verified product name
 against a short compatible StatCan catalog list. The matcher selects the series
 using the offer's explicit basis, including package-size ties such as the 10 lb
@@ -344,8 +367,9 @@ source browsing. A stopped worker cannot keep an item labelled as working.
 
 ### Start and resume
 
-The preparation panel has two independent steps: update flyers, then optionally
-analyze stored offers. Downloading flyers never starts analysis automatically.
+The **Fetch Flyers** and **Offer Analysis** tabs are independent. Fetch flyers,
+then optionally analyze stored offers. Downloading flyers never starts analysis
+automatically.
 **Start Analysis** (teal) always creates a fresh current-week snapshot, captures
 eligible item pages and repeats OCR/model extraction. It preserves previous runs,
 item history and manual edits. **Resume Analysis** (blueberry) appears for
@@ -362,7 +386,17 @@ select Start Analysis to use the current offers and settings. The API still
 accepts legacy start/resume/restart actions, and an empty POST keeps its existing
 behavior. The weekly UI sends explicit start or resume actions.
 
-**Results & downloads** below progress contains both downloads. The main controls
+**Results & downloads** below progress shows saved offers with store, category
+and status filters, five results per page by default, and a 5/10/20 page-size
+control. Store choices have search and pagination; long flyer, activity and result
+lists are bounded. Choices fold after starting/resuming; open them again to
+review or prepare another run. The longer explanation is under **How analysis
+works**, and empty results omit unused filters. **Download Results & Activity** contains summary results and
+the full activity history; **Download Detailed Evidence** adds full technical data,
+OCR and diagnostics. Both are JSON files. The timeline uses plain-language steps,
+store logos (or initials), product names and timestamps; raw messages remain under
+**Detailed technical logs**. Older events without product/store metadata keep their
+timestamp and step without guessing which offer they refer to. The main controls
 remain focused on running/stopping analysis. Progress includes skipped-entry counts
 and a **View original Flipp item** link for the current product. Captures always
 come from the exact stored HTTPS `/item/<source-id>...` link, with matching live

@@ -1,3 +1,4 @@
+import { parseAnalysisSelection } from "./analysis-selection";
 import fs from "node:fs";
 import path from "node:path";
 import { capabilities, getJob, stateDir } from "./datasets/server";
@@ -50,6 +51,14 @@ export function enrichmentStatus(itemId?: number) {
     /^[a-f0-9]{64}$/.test(latest.snapshot)
       ? read(path.join(runsRoot, latest.snapshot, "report.json"))
       : null;
+  let selection;
+  try {
+    selection = report?.selection
+      ? parseAnalysisSelection(report.selection)
+      : undefined;
+  } catch {
+    /* Invalid optional scope stays private. */
+  }
   return {
     enabled: refresh.enabled && installed && !blocked,
     mode: refresh.mode,
@@ -66,11 +75,12 @@ export function enrichmentStatus(itemId?: number) {
       ? {
           blocking_href: activeJob.analysis_item_id
             ? `/item/${activeJob.analysis_item_id}#extraction-history`
-            : "/data",
+            : "/data?tab=analysis",
         }
       : {}),
     run: report
       ? {
+          ...(selection ? { selection } : {}),
           week: report.week,
           status: report.status,
           total: report.total,
@@ -125,6 +135,7 @@ export function enrichmentDownload(evidence = false): string {
       : Object.fromEntries(
           [
             "version",
+            "selection",
             "week",
             "week_end",
             "status",

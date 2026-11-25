@@ -6,7 +6,7 @@ for (const width of [320, 390, 1280]) {
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/data?from=%2F%3Fq%3DApples&example=keep");
-    const update = page.getByRole("tab", { name: "Update & analyze" });
+    const update = page.getByRole("tab", { name: "Fetch Flyers" });
     const stored = page.getByRole("tab", { name: "Stored data", exact: true });
     const sources = page.getByRole("tab", { name: "Sources & tools" });
     await expect(update).toHaveAttribute("aria-selected", "true");
@@ -16,6 +16,10 @@ for (const width of [320, 390, 1280]) {
     ).toHaveCount(0);
     await update.focus();
     await update.press("ArrowRight");
+    await expect(
+      page.getByRole("tab", { name: "Offer Analysis" }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowRight");
     await expect(stored).toBeFocused();
     await expect(stored).toHaveAttribute("aria-selected", "true");
     await expect(page).toHaveURL(/tab=storage/);
@@ -65,8 +69,10 @@ for (const width of [320, 390, 1280]) {
 }
 
 for (const [hash, tab] of [
-  ["update", "Update & analyze"],
+  ["update", "Fetch Flyers"],
   ["stored-data", "Stored data"],
+  ["analysis", "Offer Analysis"],
+  ["weekly-analysis-title", "Offer Analysis"],
   ["sources", "Sources & tools"],
 ]) {
   test(`legacy #${hash} links open the appropriate tab`, async ({ page }) => {

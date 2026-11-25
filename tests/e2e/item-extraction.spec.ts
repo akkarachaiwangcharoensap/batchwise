@@ -102,9 +102,7 @@ for (const width of [390, 1280])
         name: "AI results & activity",
       });
       await expect(history).toContainText("Review uncertain details");
-      await expect(history).toContainText(
-        "AI suggestions are ready. Check the notes below.",
-      );
+      await expect(history).toContainText("Needs your review");
       await history.getByText("Activity (3)", { exact: true }).click();
       const events = history.getByRole("list", {
         name: "Item activity",
@@ -120,7 +118,7 @@ for (const width of [390, 1280])
       await history.getByText("Suggested details", { exact: true }).click();
       await expect(history).toContainText("$999");
       await expect(history).toContainText("Price disagrees with source.");
-      await expect(history).toContainText("1 detail needs review.");
+      await expect(history).toContainText("1 area to review.");
       await history
         .getByRole("button", { name: "Clear activity", exact: true })
         .click();
@@ -258,7 +256,7 @@ test("item analysis links to a weekly run that currently owns the worker", async
         enabled: false,
         mode: "local",
         reason: "Another analysis is running.",
-        blocking_href: "/data",
+        blocking_href: "/data?tab=analysis",
         job: null,
         run: null,
         item,
@@ -272,7 +270,7 @@ test("item analysis links to a weekly run that currently owns the worker", async
   ).toBeDisabled();
   await expect(
     section.getByRole("link", { name: "View running analysis" }),
-  ).toHaveAttribute("href", "/data");
+  ).toHaveAttribute("href", "/data?tab=analysis");
 });
 
 test("a saved capture obstruction explains why AI did not run", async ({

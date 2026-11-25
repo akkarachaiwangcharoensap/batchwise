@@ -17,24 +17,24 @@ test("item help supports hover, click and Escape, and controls respect reduced m
     exact: true,
   });
   await help.hover();
-  await expect(page.getByRole("note")).toContainText(
+  await expect(page.getByRole("tooltip")).toContainText(
     "The flyer does not state it",
   );
   await help.click();
   await page.mouse.move(0, 0);
-  await expect(page.getByRole("note")).toBeVisible();
+  await expect(page.getByRole("tooltip")).toBeVisible();
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole("note")).toHaveCSS("text-align", "left");
+    await expect(page.getByRole("tooltip")).toHaveCSS("text-align", "left");
     await expect
       .poll(async () => {
-        const bounds = await page.getByRole("note").boundingBox();
+        const bounds = await page.getByRole("tooltip").boundingBox();
         return !!bounds && bounds.x >= 0 && bounds.x + bounds.width <= width;
       })
       .toBe(true);
   }
   await help.press("Escape");
-  await expect(page.getByRole("note")).toHaveCount(0);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
   await openItemEditor(page);
   await expect(page.getByLabel("Store", { exact: true })).toHaveValue(
     "Fixture Store",

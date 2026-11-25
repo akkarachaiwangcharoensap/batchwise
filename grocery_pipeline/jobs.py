@@ -24,7 +24,21 @@ def enqueue(
     *,
     item_id=None,
     item_key=None,
+    flyer_ids=None,
+    analysis_selection=None,
 ) -> dict:
+    if analysis_selection is not None:
+        from grocery_pipeline.enrichment.selection import validate_selection
+
+        if dataset != "enrichment" or item_id is not None:
+            raise ValueError("Selection applies only to weekly analysis.")
+        analysis_selection = validate_selection(analysis_selection)
+    if flyer_ids is not None:
+        from grocery_pipeline.flyer_catalog import validate_flyer_ids
+
+        if dataset != "flyers":
+            raise ValueError("Flyer selection only applies to flyers.")
+        flyer_ids = validate_flyer_ids(flyer_ids)
     if item_id is not None and (
         dataset != "enrichment"
         or type(item_id) is not int
@@ -49,10 +63,22 @@ def enqueue(
             if job.get("status") in ["queued", "running"] and alive(job.get("pid")):
                 if dataset == "enrichment" and job.get("analysis_item_id") != item_id:
                     raise ValueError("Another analysis is running. Wait for it to finish or cancel it first.")
+                if (
+                    dataset == "enrichment"
+                    and analysis_selection is not None
+                    and job.get("analysis_selection") != analysis_selection
+                ):
+                    raise ValueError(
+                        "Another analysis selection is running. Wait for it to finish or cancel it first."
+                    )
                 if dataset == "flyers" and job.get(
                     "flyer_locations", os.environ.get("FLYER_LOCATIONS")
                 ) != os.environ.get("FLYER_LOCATIONS"):
                     raise ValueError("Another location is refreshing. Wait for it to finish, then retry.")
+                if dataset == "flyers" and job.get("flyer_ids") != flyer_ids:
+                    raise ValueError(
+                        "Another flyer selection is refreshing. Wait for it to finish, then retry."
+                    )
                 if dataset == "enrichment" and analysis_action in {"start", "restart"}:
                     raise ValueError(
                         "Cancel the active analysis and wait for it to stop before starting a fresh run."
@@ -78,10 +104,14 @@ def enqueue(
         }
         if dataset == "enrichment":
             job["analysis_action"] = analysis_action
+            if analysis_selection is not None:
+                job["analysis_selection"] = analysis_selection
             if item_id is not None:
                 job.update(analysis_item_id=item_id, analysis_item_key=item_key)
         if dataset == "flyers":
             job["flyer_locations"] = os.environ.get("FLYER_LOCATIONS", "")
+            if flyer_ids is not None:
+                job["flyer_ids"] = flyer_ids
         path = config.state / "jobs" / (identifier + ".json")
         atomic_json(path, job)
         log_path = config.state / "jobs" / (identifier + ".log")
@@ -129,6 +159,8 @@ def execute(
     analysis_action: str = "auto",
     item_id=None,
     item_key=None,
+    flyer_ids=None,
+    analysis_selection=None,
 ) -> dict:
     from grocery_pipeline.statscan.load import refresh
     from grocery_pipeline.matcher.persist import rebuild
@@ -142,6 +174,7 @@ def execute(
             cancelled=cancelled,
             action=analysis_action,
             **({"item_id": item_id, "item_key": item_key} if item_id is not None else {}),
+            **({"selection": analysis_selection} if analysis_selection is not None else {}),
         )
     if dataset == "matcher":
         with lock(Path(str(config.benchmark) + ".lock")):
@@ -165,7 +198,7 @@ def execute(
         from grocery_pipeline.flyers import ingest
 
         progress("downloading")
-        code = ingest(config, flyer_progress)
+        code = ingest(config, flyer_progress, flyer_ids=flyer_ids)
         if code not in [0, 1]:
             raise ValueError(f"Flyer ingest exited {code}; check worker log")
         result = {
@@ -229,7 +262,16 @@ def worker(config: Config, identifier: str) -> dict:
             job["analysis"]["outcome"] = event["stage"]
         job["events"] = [
             *job.get("events", []),
-            {"at": timestamp, "stage": event["stage"], "message": event["message"]},
+            {
+                "at": timestamp,
+                "stage": event["stage"],
+                "message": event["message"],
+                **(
+                    {k: event[k] for k in ("item_id", "name", "merchant") if k in event}
+                    if job["dataset"] == "enrichment"
+                    else {}
+                ),
+            },
         ][-30:]
         atomic_json(path, job)
         if job["dataset"] != "enrichment":
@@ -253,8 +295,10 @@ def worker(config: Config, identifier: str) -> dict:
             job.get("force", False),
             progress=update,
             flyer_progress=update_flyer,
+            **({"flyer_ids": job["flyer_ids"]} if "flyer_ids" in job else {}),
             **(
                 {"cancelled": cancelled, "analysis_action": job.get("analysis_action", "auto")}
+                | ({"analysis_selection": job["analysis_selection"]} if "analysis_selection" in job else {})
                 | (
                     {"item_id": job["analysis_item_id"], "item_key": job.get("analysis_item_key")}
                     if job.get("analysis_item_id") is not None
