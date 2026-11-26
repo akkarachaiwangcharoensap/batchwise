@@ -178,19 +178,26 @@ for (const scenario of ["kiwi", "garlic"] as const)
           .locator(".tile")
           .filter({ has: page.locator('a.tile__link[href^="/item/2?"]') });
         if (garlic) {
-          await expect(tile.locator(".benchmark-badge")).toContainText(
-            "Custom reference: Garlic",
+          await expect(tile.locator(".benchmark-badge summary")).toContainText(
+            "Check details",
           );
+          await expect(tile.locator(".benchmark-badge__product")).toHaveText(
+            "Garlic",
+          );
+          await tile.locator(".benchmark-badge summary").click();
           await expect(tile.locator(".benchmark-badge")).toContainText(
             "Organic flyer item",
           );
           await expect(tile.locator(".benchmark-badge")).not.toContainText("%");
         } else {
-          await expect(tile.locator(".benchmark-badge")).toContainText(
-            "50% below Custom estimate",
+          await expect(tile.locator(".benchmark-badge summary")).toContainText(
+            "50% below",
           );
-          await expect(tile.locator(".benchmark-badge")).toContainText(
-            "Reference: Kiwi",
+          await expect(tile.locator(".benchmark-badge__source")).toContainText(
+            "Custom estimate",
+          );
+          await expect(tile.locator(".benchmark-badge__product")).toHaveText(
+            "Kiwi",
           );
         }
         await tile.locator("a.tile__link").click();

@@ -2,6 +2,103 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 82. Readable badge price bars — November 26, 2026
+
+Investigation/design checkpoint: the previous badge chart is a 44px illustration
+whose actual tracks are only about 24px wide. Numeric amounts require expansion.
+The user explicitly requests larger charts and visible amounts. Replace the icon
+with full-width stacked price bars in the closed badge, readable labels and
+amounts normalized to the existing shared reference unit. Keep unknown amounts
+unavailable, pending comparisons without numeric claims, the percent result,
+cautions, disclosure, source details and all calculations unchanged. Verify real
+bar proportions, displayed price conversion, mobile readability, keyboard
+disclosure and existing reference/preview behavior before recording results.
+
+Delivered: removed the miniature SVG chart and made two full-width horizontal
+bars visible in the closed badge. Each row names Flyer/Average (or Custom) and
+shows a bold 14px amount; the shared unit and **calculated** label remain above
+the bars. Both tracks use the same zero-based scale and are 12px tall. Missing
+amounts display **Unavailable** without a fake bar; unresolved custom comparisons
+still show no price chart or percentage. The amounts use the existing published
+unit conversion, including package/count bases, and are included in the badge’s
+accessible name. Percentage, cautions, disclosure and full provenance remain.
+
+Measured checks: **6/6 targeted presentation tests** and **12/12 selected browser
+scenarios** passed, along with TypeScript, webpack production build, targeted
+ESLint, changed-file Prettier, repository and whitespace checks. Browser coverage
+checks prices visible before expansion, actual 50% bar proportions, full-width
+tracks of at least 12px height, 14px amount text, 320/390/1280px layouts, accessible
+cautions, unknown quantities, keyboard disclosure, and unchanged custom-reference,
+preview and average-filter workflows. The final calculated-price wording was
+rechecked in the three badge scenarios. These are selected checks, not a
+full-suite or matching-accuracy claim.
+
+The old compact-badge height cap was removed after the final calculated label
+made the 320px badge exceed that earlier target. This user-requested enlargement
+is checked by bar width/height, readable amount text and overflow instead.
+
+Read-only live screenshots at 320/390/1280px were reviewed: track widths measured
+**92/127/174px**, respectively, with no page overflow. Example displayed amounts
+were $3.48 versus $5.45 on a shared per-kg basis; these are normalized comparison
+amounts, not a claim that the flyer package total changed. No source databases,
+ingestion, matching rules, external jobs or schedules were changed.
+
+## 81. Compact visual benchmark badges — November 25, 2026
+
+Investigation/design checkpoint: tile badges currently repeat the percentage,
+reference name, chart labels/amounts, basis, assumptions, reference notes, region,
+month and confidence. The existing numeric comparison and automatic custom
+fallback have distinct eligibility rules that must remain intact. The stretched
+item link also requires independent badge controls to sit above its overlay.
+
+User-authorized presentation revision: use a small chart illustration drawn from
+the actual comparable prices, a prominent signed direction/percentage and a short
+source/unit label. Retain the reference name and visible concise caution labels;
+keep original prices, full assumptions, region/month/confidence, reference notes
+and attribution inside a keyboard/touch-accessible native disclosure. Unresolved
+custom quantities get a neutral illustration and no percentage. Preserve missing
+comparisons, price math, reference selection, URL/preferences and item navigation.
+No ingest, database, worker or matching changes. Verify below/above/equal/tiny
+differences, published units, assumptions/approximation, old/conditional/fallback
+references, missing values, disclosure accessibility and compact mobile layout.
+
+Delivered: the badge is a native disclosure with a zero-based two-bar illustration
+drawn from its actual prices, signed direction/percentage, short source/unit label,
+reference name and a chevron. Narrow cards stack the illustration above the result.
+Visible caution chips use warning/calendar/location symbols with short labels for
+assumed prices, approximate/uncertain matches, older observations, purchase terms
+and region fallback; these cautions and the unit are also in the accessible name.
+The reference name is visually truncated in the closed badge and fully available
+in its accessible label and expanded content. No color-only status is used.
+
+The bounded expanded section retains both numeric prices for the same unit, full
+assumption/reference notes, region/month/confidence and source attribution. Its
+price bars stack on narrow cards. A custom fallback without a comparable quantity
+shows a neutral illustration and **Check details**, with no percentage or fake
+bars. Missing/non-finite comparisons do not invent a badge, and a missing amount
+never becomes a zero-valued bar. Native summary keyboard/touch behavior and the
+badge’s position above the stretched item-link overlay preserve item navigation.
+No numeric calculation, source data, worker or matching behavior changed.
+
+Measured checks: **29/29 targeted Node tests**, TypeScript in the webpack
+production build, targeted ESLint, changed-file Prettier, repository and whitespace
+checks passed. **18 selected browser scenarios** were verified: 16 passed together;
+two preview scenarios retained an old combined-sentence assertion after back
+navigation. Updating those assertions to the new separate percentage/source
+labels resolved the failures. All nine affected badge/preview/custom-reference
+scenarios then passed together. Final accessible warning names were separately
+rechecked in the three badge scenarios at 320/390/1280px. Coverage includes tiny
+signed differences, equal/above/below states, assumptions, approximate custom
+fallbacks, full preserved notes, keyboard expansion, source attribution, bounded
+details, no overflow, item navigation and existing average filters. These are
+selected regressions, not a full-suite or matching-accuracy claim.
+
+Read-only live screenshots were visually reviewed at 320/390/1280px. For the same
+Potatoes comparison at 1280px, the closed badge measured approximately **101px**
+high versus **229px** before this change, at the same 194px width. This is a single
+measured layout example, not a general height guarantee. No live fetching, model
+inference, source writes or external schedule/job changes were performed.
+
 ## 80. Browse filters and concise information help — November 25, 2026
 
 Investigation/design checkpoint: Browse uses a persistent desktop sidebar and a

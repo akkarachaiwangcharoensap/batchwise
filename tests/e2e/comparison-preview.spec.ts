@@ -57,7 +57,14 @@ for (const width of [390, 1280])
         .locator(".tile")
         .filter({ has: page.locator('a.tile__link[href^="/item/2?"]') });
       const badge = tile.locator(".benchmark-badge");
-      await expect(badge).toContainText("10% above StatCan avg");
+      await expect(badge.locator("summary")).toContainText("10% above");
+      await expect(badge.locator(".benchmark-badge__source")).toContainText(
+        "StatCan avg",
+      );
+      await expect(badge.locator(".benchmark-badge__warnings")).toContainText(
+        "Assumed price",
+      );
+      await badge.locator("summary").click();
       await expect(badge).toContainText("Assuming $2.00 per lb");
       await expect(badge).toContainText("Ontario");
       await expect(badge).not.toContainText("estimate");
@@ -108,7 +115,10 @@ for (const width of [390, 1280])
         .getByRole("link", { name: "Browse", exact: false })
         .first()
         .click();
-      await expect(badge).toContainText("10% above StatCan avg");
+      await expect(badge.locator("summary")).toContainText("10% above");
+      await expect(badge.locator(".benchmark-badge__source")).toContainText(
+        "StatCan avg",
+      );
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(width);

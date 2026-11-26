@@ -64,6 +64,7 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     const tile = page.locator("article.tile").first();
     await expect(tile.locator(".tile__price")).toContainText("$2.00");
     const comparison = tile.locator(".benchmark-badge");
+    await comparison.locator("summary").click();
     await expect(comparison).toContainText("Ontario");
     await expect(comparison).toContainText("confidence");
     await expect(comparison.locator("figcaption")).toContainText("calculated");
@@ -73,10 +74,15 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     const tracks = await comparison
       .locator(".comparison-bar__track")
       .evaluateAll((nodes) =>
-        nodes.map((node) => node.getBoundingClientRect().y),
+        nodes.map((node) => ({
+          y: node.getBoundingClientRect().y,
+          width: node.getBoundingClientRect().width,
+        })),
       );
     expect(tracks).toHaveLength(2);
-    expect(Math.abs(tracks[0] - tracks[1])).toBeLessThan(1);
+    expect(Math.abs(tracks[0].width - tracks[1].width)).toBeLessThan(1);
+    if (width <= 390) expect(tracks[1].y).toBeGreaterThan(tracks[0].y);
+    else expect(Math.abs(tracks[0].y - tracks[1].y)).toBeLessThan(1);
     await home.click();
     await expect(page).toHaveURL(/period=current/);
     await expect(page).toHaveURL(/q=Apples/);

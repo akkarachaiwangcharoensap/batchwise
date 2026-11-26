@@ -71,6 +71,13 @@ and overwritten facts cannot be reconstructed here.
 
 ## Price comparisons
 
+Browse badges show full-width price bars with the actual flyer and reference
+amounts for the same unit, plus the percentage, source/unit and reference name. Short caution labels identify assumed prices, approximate matches, older
+data, purchase terms or a region fallback. Click, tap or press Enter on a badge
+to see both prices, region, reference month, confidence and full explanations.
+An unresolved custom comparison says **Check details** and shows no percentage.
+Offers without a usable comparison keep the grid uncluttered.
+
 The comparison panel names the reference product and shows both prices for the
 same amount, their calculated difference, region, month and confidence. Bars give
 a visual comparison with numeric amounts and labels. Unknown quantities,
