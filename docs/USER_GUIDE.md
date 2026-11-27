@@ -196,13 +196,17 @@ included in those choices. See [backups](RELEASE.md#backups-and-rollback).
 ## Update data and analyze offers
 
 Settings saves a postal code without downloading. **Flyers & analysis** (`/data`)
-owns downloads, optional analysis, source groups and tools. Its three tabs separate
-**Update & analyze**, **Stored data**, and **Sources & tools**. Stored data shows
+owns downloads, optional analysis, source groups and tools. Its four tabs separate
+**Fetch Flyers**, **Offer Analysis**, **Stored data**, and **Sources & tools**. Stored data shows
 sizes by category, including recovery backups and retained source downloads.
 
-**Prepare your weekly flyers** groups two separate steps: **Update flyers**
-downloads and saves nearby offers; **Analyze weekly flyer offers** optionally
-checks stored offers across supported categories and all stored locations.
+**Fetch Flyers** downloads and saves the offers you select. If monthly averages
+are missing, the app loads Statistics Canada data afterward and builds suitable
+price comparisons. Flyer offers stay saved if the reference load fails. Use
+**Load Statistics Canada data** on this tab to retry, or to load averages before
+fetching flyers. Once loaded, the button offers **Update Statistics Canada data**.
+
+**Offer Analysis** optionally checks stored offers across supported categories and all stored locations.
 **Start Analysis** creates a fresh current-week run. **Resume Analysis** appears
 for unfinished or cancelled current-week work and keeps completed results.
 While analysis runs, you can cancel it; wait for confirmation before resuming.

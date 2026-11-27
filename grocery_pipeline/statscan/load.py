@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+import sqlite3
 import uuid
 from typing import Callable
 from grocery_pipeline.common.config import Config
@@ -15,6 +16,24 @@ from grocery_pipeline.statscan.validate import validate, numeric, ALLOWED_FLAGS
 from grocery_pipeline.statscan.normalize import unit_basis, display_name
 
 VERSION = "1.0.0"
+
+
+def source_loaded(config: Config) -> bool:
+    """An existing file alone is not a published monthly source."""
+    if not config.statscan.exists():
+        return False
+    try:
+        with readonly(config.statscan) as conn:
+            return (
+                conn.execute(
+                    """SELECT 1 FROM ingest_runs WHERE status='ok' AND EXISTS (
+                SELECT 1 FROM prices p JOIN products USING(product_id)
+                JOIN geographies USING(geography_id)) LIMIT 1"""
+                ).fetchone()
+                is not None
+            )
+    except sqlite3.Error:
+        return False
 
 
 def refresh(
@@ -30,10 +49,15 @@ def refresh(
     previous = None
     if config.statscan.exists():
         with readonly(config.statscan) as old:
-            row = old.execute("SELECT * FROM ingest_runs ORDER BY id DESC LIMIT 1").fetchone()
-            previous = dict(row) if row else None
+            # A zero-table SQLite file can be initialized additively. Other
+            # incompatible/corrupt sources must fail without replacing them.
+            tables = {row[0] for row in old.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if tables:
+                row = old.execute("SELECT * FROM ingest_runs ORDER BY id DESC LIMIT 1").fetchone()
+                previous = dict(row) if row and source_loaded(config) else None
     progress("downloading")
-    result = fetch(config, force, replay)
+    # A cached 304 response cannot initialize an absent/empty observation set.
+    result = fetch(config, force or previous is None, replay)
     if result["unchanged"] and previous and previous["pipeline_version"] == VERSION:
         save_check(config, result)
         return {"message": "Already up to date", "changed": False, "generation": previous["generation_id"]}

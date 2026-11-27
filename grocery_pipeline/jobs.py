@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import uuid
+import sqlite3
 from typing import Callable
 from datetime import datetime, timedelta, timezone
 from grocery_pipeline.common.config import Config
@@ -14,6 +15,19 @@ from grocery_pipeline.common.db import atomic_json, lock, now, read_json
 from grocery_pipeline.common.process import alive
 
 DATASETS = {"statscan", "matcher", "flyers", "enrichment"}
+
+
+def flyer_source_loaded(config: Config) -> bool:
+    """Monthly data can load independently of absent or uninitialized flyers."""
+    from grocery_pipeline.common.db import readonly
+
+    if not config.flyer.exists():
+        return False
+    try:
+        with readonly(config.flyer) as conn:
+            return conn.execute("SELECT 1 FROM items LIMIT 1").fetchone() is not None
+    except sqlite3.Error:
+        return False
 
 
 def enqueue(
@@ -162,7 +176,7 @@ def execute(
     flyer_ids=None,
     analysis_selection=None,
 ) -> dict:
-    from grocery_pipeline.statscan.load import refresh
+    from grocery_pipeline.statscan.load import refresh, source_loaded
     from grocery_pipeline.matcher.persist import rebuild
 
     if dataset == "enrichment":
@@ -182,7 +196,7 @@ def execute(
     if dataset == "statscan":
         with lock(Path(str(config.statscan) + ".lock")):
             result = refresh(config, force, replay, progress)
-            if config.flyer.exists():
+            if flyer_source_loaded(config):
                 try:
                     matching = execute(config, "matcher", progress=progress)
                     result["matching"] = matching
@@ -207,13 +221,30 @@ def execute(
             else "Flyers refreshed with some fetch errors; review the activity and retry.",
             "flyer_status": "ok" if code == 0 else "partial",
         }
-        if config.statscan.exists():
-            progress("matching")
-            try:
-                result["matching"] = execute(config, "matcher", progress=progress)
-            except Exception as error:
-                result["matching_error"] = str(error)
-                result["message"] += "; flyer data is saved but price matching failed."
+        # Source downloads have already committed. Reference availability must
+        # never determine whether a successful flyer fetch is retained.
+        try:
+            with lock(Path(str(config.statscan) + ".lock")):
+                if source_loaded(config):
+                    result["statscan_status"] = "available"
+                else:
+                    refresh(config, progress=lambda stage: progress(f"statscan_{stage}"))
+                    if not source_loaded(config):
+                        raise ValueError("The monthly source has no published observations.")
+                    result["statscan_status"] = "loaded"
+                progress("matching")
+                try:
+                    result["matching"] = execute(config, "matcher", progress=progress)
+                except Exception as error:
+                    result["matching_error"] = str(error)
+                    result["message"] += "; flyer data is saved but price matching failed."
+        except Exception as error:
+            result["statscan_status"] = "failed"
+            result["statscan_error"] = str(error)
+            result["message"] += (
+                " Flyer offers are saved, but Statistics Canada data could not be loaded."
+                " Use Load Statistics Canada data to retry."
+            )
         return result
     raise ValueError("Unknown dataset")
 
@@ -229,7 +260,13 @@ def worker(config: Config, identifier: str) -> dict:
         job = read_json(path)
 
     def update(stage: str) -> None:
-        job.update(stage=stage, status="running", heartbeat_at=now(), message=stage.capitalize())
+        message = {
+            "statscan_checking": "Checking Statistics Canada data.",
+            "statscan_downloading": "Downloading Statistics Canada monthly averages.",
+            "statscan_validating": "Validating Statistics Canada monthly averages.",
+            "statscan_loading": "Saving Statistics Canada monthly averages.",
+        }.get(stage, stage.capitalize())
+        job.update(stage=stage, status="running", heartbeat_at=now(), message=message)
         atomic_json(path, job)
         print(__import__("json").dumps({"job": identifier, "stage": stage, "at": now()}), flush=True)
 

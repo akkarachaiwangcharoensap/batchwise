@@ -1,7 +1,7 @@
 # Configuration
 
 Next.js loads `.env.local`. Copy [`.env.local.example`](../.env.local.example)
-and replace the example paths. Direct Python commands and external schedules use
+and configure paths only if you need custom storage. Direct Python commands and external schedules use
 exported environment variables; they do not load `.env.local` or
 [`.env.python.example`](../.env.python.example). The npm enrichment launcher loads
 Next.js environment files before launching Python.
@@ -11,19 +11,19 @@ working directory. Keep Node and Python pointed at the same source files.
 
 ## Paths and worker settings
 
-| Variable                   | Default                                          | Purpose                                                                                                        |
-| -------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `FLYER_DB`                 | Node: `../flyers.db`; Python: `flyers.db`        | Source flyer database; set explicitly to avoid the different defaults.                                         |
-| `STATSCAN_DB`              | Beside `FLYER_DB`                                | Published monthly observations.                                                                                |
-| `BENCHMARK_DB`             | Beside `FLYER_DB`                                | Rebuildable matches and comparisons.                                                                           |
-| `USER_DB`                  | `data/user.db`                                   | Writable private profiles and shared reference records; must be separate from source DBs, backups and aliases. |
-| `PIPELINE_PYTHON`          | `.venv/bin/python` or `.venv/Scripts/python.exe` | Worker interpreter.                                                                                            |
-| `PIPELINE_STATE_DIR`       | `data/state`                                     | Jobs, logs, backups, shared product corrections and analysis state.                                            |
-| `PIPELINE_RAW_DIR`         | `data/raw`                                       | Downloaded source archives.                                                                                    |
-| `FLYER_PRICE_OVERRIDES`    | `data/curated/item-prices.json`                  | Shared price corrections and audit history.                                                                    |
-| `FLYER_CATEGORY_OVERRIDES` | `data/curated/item-categories.json`              | Shared category corrections and audit history.                                                                 |
-| `BENCHMARK_SEEDS`          | `data/curated/overrides.json`                    | Matcher aliases/overrides maintained in version control.                                                       |
-| `NEXT_DIST_DIR`            | `.next`                                          | Dedicated build output; use the same value for build and start. Never point it at data storage.                |
+| Variable                   | Default                                          | Purpose                                                                                                                               |
+| -------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `FLYER_DB`                 | `flyers.db` in the repository root               | Source flyer database. Node retains `../flyers.db` when only that legacy file exists; set an explicit path to reuse external storage. |
+| `STATSCAN_DB`              | Beside `FLYER_DB`                                | Published monthly observations.                                                                                                       |
+| `BENCHMARK_DB`             | Beside `FLYER_DB`                                | Rebuildable matches and comparisons.                                                                                                  |
+| `USER_DB`                  | `data/user.db`                                   | Writable private profiles and shared reference records; must be separate from source DBs, backups and aliases.                        |
+| `PIPELINE_PYTHON`          | `.venv/bin/python` or `.venv/Scripts/python.exe` | Worker interpreter.                                                                                                                   |
+| `PIPELINE_STATE_DIR`       | `data/state`                                     | Jobs, logs, backups, shared product corrections and analysis state.                                                                   |
+| `PIPELINE_RAW_DIR`         | `data/raw`                                       | Downloaded source archives.                                                                                                           |
+| `FLYER_PRICE_OVERRIDES`    | `data/curated/item-prices.json`                  | Shared price corrections and audit history.                                                                                           |
+| `FLYER_CATEGORY_OVERRIDES` | `data/curated/item-categories.json`              | Shared category corrections and audit history.                                                                                        |
+| `BENCHMARK_SEEDS`          | `data/curated/overrides.json`                    | Matcher aliases/overrides maintained in version control.                                                                              |
+| `NEXT_DIST_DIR`            | `.next`                                          | Dedicated build output; use the same value for build and start. Never point it at data storage.                                       |
 
 Source database connections in Node are read-only. The personal-data API writes
 `USER_DB`; Python workers publish source/derived data and shared correction files.
@@ -38,7 +38,7 @@ checkout and initialize them from the curated seeds on first setup only.
 | `DATASET_REFRESH_ENABLED=0`     | Disables protected refresh, analysis and shared editing operations. Personal-data saves remain available.                           |
 | `DATASET_REFRESH_ENABLED=local` | Requires a launcher that binds Next to loopback, plus direct local requests.                                                        |
 | `DATASET_REFRESH_ENABLED=token` | Requires a nonempty server-only `DATASET_REFRESH_TOKEN` and `Authorization: Bearer …` for protected operations.                     |
-| `FLYER_REFRESH_ENABLED=1`       | Explicitly opts into flyer downloading through the app.                                                                             |
+| `FLYER_REFRESH_ENABLED=1`       | Required opt-in for remote token mode. Protected local mode enables downloads by default; `0` explicitly disables them.             |
 | `FLYER_LOCATIONS`               | Comma-separated `postal:region-slug` defaults for flyer downloads. A valid supplied postal code can select a worker-local location. |
 
 `npm run dev`, `dev:local` and `start:local` use the loopback launcher.

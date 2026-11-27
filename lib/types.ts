@@ -180,6 +180,7 @@ export interface ItemsResponse {
 export interface ApiError {
   error: string;
   hint?: string;
+  code?: string;
 }
 
 export interface ItemDetail extends FlyerItem {
@@ -340,6 +341,7 @@ export interface Job {
   flyer_result?: {
     source_status: "ok" | "partial";
     comparison_status: "checked" | "failed" | "not_run";
+    statscan_status?: "available" | "loaded" | "failed";
   };
   progress?: {
     stage: string;

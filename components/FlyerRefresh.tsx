@@ -89,6 +89,8 @@ export default function FlyerRefresh({
   const tokenInput = useRef<HTMLInputElement>(null);
   const tokenReload = useRef(false);
   const job = status?.jobs.find((j) => j.dataset === "flyers");
+  const averagesFailed = job?.flyer_result?.statscan_status === "failed";
+  const averagesRecovered = averagesFailed && !!status?.datasets.statscan;
   const lastSuccess =
     (status?.overview?.history?.flyers ?? status?.overview?.flyerUpdates)?.find(
       (run) => run.status === "ok" && run.finished_at,
@@ -254,7 +256,7 @@ export default function FlyerRefresh({
           <span className="workflow-eyebrow">Your weekly shop starts here</span>
           <h2>Fresh flyers, your way</h2>
           <p>
-            Find nearby stores, choose the weeks you want, and download just
+            Find nearby stores, choose the flyers you want, and download just
             those offers.
           </p>
         </div>
@@ -496,12 +498,17 @@ export default function FlyerRefresh({
       ) ? (
         <div
           className="flyer-refresh-feedback"
-          data-failed={job.status === "failed" || !!job.progress?.errors}
+          data-failed={
+            job.status === "failed" ||
+            !!job.progress?.errors ||
+            (averagesFailed && !averagesRecovered)
+          }
         >
           <span
             className="update-badge"
             data-state={
-              job.status === "done" && job.progress?.errors
+              job.status === "done" &&
+              (job.progress?.errors || (averagesFailed && !averagesRecovered))
                 ? "warning"
                 : job.status
             }
@@ -510,7 +517,11 @@ export default function FlyerRefresh({
             {job.status === "done"
               ? job.progress?.errors
                 ? "Updated with errors"
-                : "Update applied"
+                : averagesRecovered
+                  ? "Flyers saved; averages now available"
+                  : averagesFailed
+                    ? "Flyers saved; averages unavailable"
+                    : "Update applied"
               : job.status === "failed"
                 ? job.flyer_result
                   ? "Flyers saved; comparisons need attention"
@@ -520,9 +531,16 @@ export default function FlyerRefresh({
                   : "Updating flyers"}
           </span>
           <p role={job.status === "failed" ? "alert" : undefined}>
-            {job.message}
+            {averagesRecovered
+              ? job.progress?.errors
+                ? "Some flyer downloads failed. Monthly averages were loaded afterward; review the download counts and activity."
+                : "Monthly averages were loaded after this flyer fetch. Review the current Statistics Canada status below."
+              : job.message}
           </p>
-          <FlyerUpdateProgress job={job} />
+          <FlyerUpdateProgress
+            job={job}
+            averagesRecovered={averagesRecovered}
+          />
           {job.flyer_result?.comparison_status === "failed" && (
             <Link
               className="link-btn"

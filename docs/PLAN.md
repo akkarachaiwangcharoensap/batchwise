@@ -2,6 +2,206 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 84. Automatic monthly averages and first-run recovery — November 26, 2026
+
+Investigation/design checkpoint for the user-authorized follow-up fix:
+
+- The flyer worker only runs matching when `statscan.db` already exists; it never
+  loads that source. A successful first fetch can therefore leave comparisons
+  unavailable indefinitely. The manual monthly refresh is hidden in another tab.
+- File existence does not establish that monthly observations are loaded. An
+  empty source can also receive conditional/no-change results from the download
+  cache, preventing initial loading. A zero-table flyer database currently blocks
+  the status endpoint and all recovery controls despite containing no source data.
+- Fresh nested storage directories can disable capabilities before the worker has
+  an opportunity to create them. Existing source locks and staged publication
+  already provide the ownership and concurrency primitives needed for this fix.
+
+Implementation sequence: after committed flyer downloads, check monthly-source
+readiness under the StatCan writer lock, load missing/empty observations using the
+existing pipeline, then match once. Recheck after acquiring the lock so concurrent
+loads reuse the published source. Catch reference failures separately, retaining
+successful flyers with an explicit warning and retry action. Add a visible,
+protected **Load Statistics Canada data** control on Fetch Flyers, including
+progress, token handling and source/matching failure recovery. Preserve existing
+download selections, API fields, manual refreshes, read-only web connections,
+atomic source publication and external jobs/schedules.
+
+Investigate and repair empty-source/no-change handling, empty flyer setup,
+creatable worker storage, and truthful job outcomes as part of the same first-run
+flow. Verify offline first fetch → monthly publication → matching, reuse without
+repeat downloads, concurrent locking, source/matching failure retention, explicit
+manual retry before and after flyers, protected requests and mobile layout. These
+are planned acceptance checks, not measured passes. Implementation proceeds under
+the existing authorization and the user's explicit request to investigate and fix.
+
+Delivered: successful app flyer ingestion now bootstraps missing/empty monthly
+observations inside the separate worker, rechecks readiness under the StatCan
+writer lock, and then builds comparisons once. A ready source is reused. StatCan
+download, validation or lock failures retain committed flyer offers and return an
+explicit reference warning; matcher failures remain distinct. Web reads remain
+read-only and do not start downloads. The original flyer CLI and external job
+configuration/schedules were not changed.
+
+Fetch Flyers now includes a visible **Load Statistics Canada data** action, with
+an update action after loading, protected token entry/correction, in-progress
+status and retry after failure. Automatic loading has distinct progress stages
+and a separate source outcome, without changing flyer download counts. A later
+successful manual load clears the stale unavailable warning while preserving the
+earlier fetch's historical comparison outcome and any remaining download errors.
+
+Related repairs: zero-table flyer databases get setup guidance and usable status;
+creatable nested worker-state paths no longer require manual directory setup;
+the flyer worker creates its source parent directory. Monthly loading can precede
+absent, zero-table or schema-only flyers without attempting an invalid comparison
+build. Empty monthly sources bypass cached no-change/304 behavior, and zero-table
+monthly databases can be initialized additively. Corrupt/incompatible populated
+sources are retained on failure. Updated user/setup/API/operations instructions
+describe the new flow and actual current tab names.
+
+Measured final verification: **352/352 Python tests**, including real offline
+flyer ingest → monthly publication → numeric comparisons, failure retention and
+manual retry, source reuse, concurrent lock recheck and empty-source recovery;
+**163/163 Node tests**, including additive public outcomes, secret redaction,
+read-only empty-source status and creatable storage; **29 selected production
+browser cases**, covering manual loading at 320/390/1280px, automatic phase and
+duplicate prevention, token correction, disabled operations and existing
+selection/back-navigation/data-tab flows. All passed. Production build/TypeScript,
+targeted ESLint, changed-file Prettier, Python Ruff lint/format, repository and
+whitespace checks passed. All **29 browser cases passed again** after correcting
+the recovered-warning presentation; they also check that remaining flyer download
+errors stay visible after reference recovery. Mobile and desktop screenshots were
+visually reviewed. The test-owned preview server was stopped by Playwright.
+
+Test deviation: the older flyer HTTP fixture used a 2020 start date with 2026
+monthly observations. The matcher correctly refused future reference data; the
+fixture now uses a current-month flyer start and prior-month reference archive
+so these lifecycle tests can verify actual numeric comparisons. Matcher rules
+and price semantics were not changed. Automated suites use offline source archives
+and HTTP fixtures. A separate live initial-load smoke check against the configured
+official source succeeded in isolated `/tmp/batchwise-statscan-live-check` storage:
+**142,740 observations** were published, latest reference month **September 2026**.
+No app source databases or user profiles were used or changed for that check.
+A second live check returned **Already up to date**, with `changed=false` and
+the same source generation, confirming idempotent reuse of the published data.
+
+## 83. Fresh-project setup, copy, artwork and README screenshots — November 26, 2026
+
+Initial Phases 1–2 investigation/design checkpoint (recorded before authorization):
+
+- Browse calls `/api/items`, which returns 503 for a missing flyer database;
+  `FlyerBrowser` renders this expected initial state as an alert with a CLI hint.
+  A database with no current offers has a different empty state, but its copy
+  tells users to wait for an update instead of clearly inviting a download.
+- `/api/datasets` also requires `getDb()` through both `datasetMeta()` and its
+  overview queries. Consequently, Manage data cannot obtain refresh capabilities
+  on a fresh project, and its existing postal-code/store/flyer workflow is blocked.
+- The example environment contains a placeholder absolute database path and
+  `FLYER_REFRESH_ENABLED=0`. Node's unconfigured path is `../flyers.db`, whereas
+  the Python script defaults to `./flyers.db`. The local launcher already binds
+  to loopback and enables the existing protected worker routes.
+- The app has 18 category SVGs and four guidance scenes. Source inspection found
+  the comparison scale has unequal arms and pans offset from the arm endpoints;
+  the pet bone consists of disconnected/open filled paths; the watchlist bag
+  draws produce over its front rim; the dairy carton seam ends at a different
+  height than its roof edge. These warrant targeted geometry/layering repairs
+  and a full contact-sheet review, retaining the existing palette and SVG format.
+- The repository uses `README.md`, which GitHub renders with embedded images;
+  there is no `README.txt`. Add screenshots there and keep the files in
+  `docs/screenshots/`. Label synthetic fixture examples explicitly if used.
+
+Proposed implementation, in order:
+
+1. Add an explicit, additive missing-data code to the existing items error
+   contract. Render a friendly first-run panel with **Fetch flyers**, linking to
+   the existing guided flow while retaining Browse return parameters. Keep real
+   network/read failures as recoverable errors with Retry. Never create or write
+   a source database from a web read.
+2. Return usable dataset capabilities/jobs and an honest empty overview when the
+   flyer source is absent; preserve populated-source status behavior. Enable
+   user-triggered flyer fetching by default only in the protected local mode,
+   preserve explicit disable settings and remote token opt-in, and align the
+   fresh-project default database location with the repository-root Python file.
+   Preserve existing configured paths and the legacy flyer CLI invocation.
+3. Review error/empty-state instructions and onboarding/setup documentation for
+   grammar, consistent action names and actionable app-based recovery. Keep
+   necessary administrator diagnostics separate from ordinary first-run guidance.
+4. Repair the observed SVG endpoints, symmetry and overlap order; visually review
+   all categories/scenes at normal and enlarged sizes, plus narrow app layouts.
+5. Capture representative Browse, comparison detail, watchlist and guided-fetch
+   screenshots using isolated runtime state; add descriptive README captions and
+   reproducible capture instructions. Do not alter the user's source databases,
+   saved profile, external ingestion jobs or schedules.
+
+Planned acceptance checks (targets, not measured passes): missing/empty/read-error
+states; fresh-project status and guided selection through refresh submission;
+explicit download disable and remote access protection; worker-completion Browse
+revalidation; filter/back-navigation preservation; artwork image loading and
+320/390/1280px overflow checks; relevant offline Node/browser tests, TypeScript
+and production build. Real downloads require upstream availability and should be
+distinguished from offline worker/route fixtures in the final evidence.
+
+Measured baseline: **16/16 selected offline Node tests** passed across
+`illustrations.test.ts`, `flyer-selection.test.ts` and `history.test.ts`;
+`git diff --check` passed. These tests validate existing loading/selection/history
+contracts, not the proposed fixes. A local preview attempt on `127.0.0.1:3107`
+was blocked by the filesystem/network sandbox (`listen EPERM`), before serving
+any pages. Browser screenshots and visual validation remain pending. No app
+implementation or source-data mutations were made for this checkpoint.
+
+Implementation authorized by the user's “Start the implementation” reply.
+Delivered the additive `flyer_data_missing` API code and illustrated first-fetch
+guidance, retaining 503 for API compatibility and Retry for genuine read errors.
+Manage data now returns capabilities and active worker jobs before flyers exist;
+independently loaded monthly-source metadata remains available. Source reads
+never create a database. Protected local mode defaults to enabled flyer fetching;
+explicit disable settings and remote token-mode opt-in are preserved. The resolved
+capability is passed explicitly to the existing Python catalog/enqueue workers.
+Fresh defaults now use the repository-root database; explicit paths and an
+existing legacy parent-folder database continue to work.
+
+Reviewed the download/onboarding and missing-data instructions, corrected obsolete
+“Open Data” directions and doubled date punctuation, and updated the setup,
+configuration and API documentation. Repaired the scale's symmetry and hanging
+points, closed the pet bone silhouette, aligned the carton seam and roof, and
+drew the bag front over its contents. The full contact sheet of **18 category
+illustrations and four scenes** was visually reviewed at enlarged sizes. SVG
+assets retain their existing dimensions, palette and local reusable paths.
+
+Added a local-only README capture script that saves sample watchlist entries in a
+new profile, with instructions for isolated personal-data storage. The screenshot
+set uses existing source data and shows Browse, quantity-normalized comparison,
+desktop/mobile watchlists and the guided fetch screen. Captures retain honest
+reference geography/month/confidence and caution labels; image captions describe
+historical prices. GitHub's existing `README.md` embeds the gallery, rather than
+creating an unrendered `README.txt`.
+
+Measured verification: webpack production build and standalone TypeScript passed;
+the complete Node suite passed **163/163 tests**, and **21
+selected browser cases** passed across retained illustration/welcome/selection/
+navigation checks and the four new fresh-fetch/read-error checks; **19 Python
+flyer-refresh tests** passed. The first new browser run used a postal code that
+did not match the stored fixture location; it was corrected and all four cases
+passed. The added default-path test also needed canonical temporary paths on
+macOS (`/var` resolves to `/private/var`). Changed-file Prettier, targeted ESLint,
+repository link/private-file checks and whitespace checks passed. Five production
+screenshots were generated and visually reviewed; captures use 1440px desktop and
+390px mobile widths. The retained artwork checks also cover 320/390/768/1280px
+layouts. These are bounded checks, not a full browser-suite claim.
+
+The final capture command completed successfully for all five files. Its readiness
+check ignores images hidden by closed disclosures, waits for visible imagery and
+completed watchlist price checks, and frames the comparison's source and numeric
+bars. Capture metadata and reproduction steps are stored beside the PNGs. The
+temporary preview servers were stopped after verification.
+
+Live upstream product downloads were not run. Offline route tests exercise the
+real Python catalog with fixture HTTP responses and replace enqueue execution at
+the worker boundary; the existing Python flyer-refresh tests cover publication
+and failure behavior. The first-run transition fixture deliberately omits matcher
+rebuild work, which is outside this change. Existing source databases, user
+profiles, ingestion invocations, external jobs and schedules were preserved.
+
 ## 82. Readable badge price bars — November 26, 2026
 
 Investigation/design checkpoint: the previous badge chart is a 44px illustration

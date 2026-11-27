@@ -26,14 +26,17 @@ export class DbUnavailable extends Error {
   constructor(
     message: string,
     public hint: string,
+    public code?: "flyer_data_missing",
   ) {
     super(message);
   }
 }
 export function dbPath(): string {
+  const legacy = path.join(process.cwd(), "..", "flyers.db");
+  const local = path.join(process.cwd(), "flyers.db");
   return path.resolve(
     /*turbopackIgnore: true*/ process.env.FLYER_DB ||
-      path.join(process.cwd(), "..", "flyers.db"),
+      (fs.existsSync(local) || !fs.existsSync(legacy) ? local : legacy),
   );
 }
 export function datasetPath(dataset: "statscan" | "benchmark"): string {
@@ -152,7 +155,8 @@ export function getDb(): Database.Database {
   if (!fs.existsSync(/*turbopackIgnore: true*/ file))
     throw new DbUnavailable(
       "Flyer data is unavailable.",
-      "Run flyer_ingest.py or configure FLYER_DB.",
+      "Choose Fetch flyers to download offers for your area.",
+      "flyer_data_missing",
     );
   const db = new Database(/*turbopackIgnore: true*/ file, {
     readonly: true,
@@ -167,10 +171,16 @@ export function getDb(): Database.Database {
       )
       .get()
   ) {
+    const empty = !db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1",
+      )
+      .get();
     db.close();
     throw new DbUnavailable(
       "The flyer database has no items table.",
-      "Run flyer_ingest.py to initialize it.",
+      "Open Flyers & analysis to fetch offers. If this continues, ask the server administrator to check the data storage.",
+      empty ? "flyer_data_missing" : undefined,
     );
   }
   const attached = new Set<string>();

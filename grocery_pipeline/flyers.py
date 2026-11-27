@@ -44,6 +44,7 @@ def ingest(
 
         for identifier in validate_flyer_ids(flyer_ids):
             args.extend(["--flyer-id", identifier])
+    config.flyer.parent.mkdir(parents=True, exist_ok=True)
     with subprocess.Popen(
         args,
         stdout=subprocess.PIPE,

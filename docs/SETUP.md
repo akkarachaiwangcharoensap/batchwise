@@ -29,21 +29,23 @@ python3 -m venv .venv
 cp .env.local.example .env.local
 ```
 
-Edit `.env.local` and replace `FLYER_DB` with an absolute path. Use an existing
-flyer database if one is already maintained by your ingestion job. To create a
-new one, replace the example postal code and Flipp region slug, then run:
+Start the app without downloading data from the command line:
 
 ```sh
-export FLYER_DB="$PWD/flyers.db"
-.venv/bin/python flyer_ingest.py --location K1N7K8:ottawa-on
 npm run dev
 ```
 
-Set `FLYER_DB` to that same absolute path in `.env.local`. Python commands use
-exported variables; Next.js reads `.env.local`. Without explicit configuration,
-Python defaults to `./flyers.db` and Node to `../flyers.db`.
+Open <http://127.0.0.1:3000> and choose **Fetch flyers**. Enter your postal code,
+choose nearby stores and flyers, review your selection and choose **Fetch selected
+flyers**. Follow the progress, then select **Browse offers**. The worker creates
+`flyers.db` in the repository root. An empty checkout shows setup guidance until
+you fetch; opening Browse does not start downloads automatically.
 
-Open <http://127.0.0.1:3000>. Stop the development server with Ctrl+C.
+To reuse a database maintained by an existing ingestion job, set `FLYER_DB` in
+`.env.local` to its absolute path. If no path is configured and only a legacy
+`../flyers.db` exists, the app continues to use it. Direct Python commands do not
+read `.env.local`; export any custom database path before running those commands.
+Stop the development server with Ctrl+C.
 
 ## Windows PowerShell
 
@@ -52,20 +54,30 @@ npm ci
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.local.example .env.local
-$env:FLYER_DB = Join-Path $PWD "flyers.db"
 $env:PYTHONUTF8 = "1"
-.\.venv\Scripts\python.exe flyer_ingest.py --location K1N7K8:ottawa-on
 npm run dev
 ```
 
-Set the same absolute database path in `.env.local`, using forward slashes if
-preferred, such as `C:/flyers/flyers.db`. Replace the location before downloading.
+Open <http://127.0.0.1:3000> and follow **Fetch flyers** as above. To reuse an
+existing database, set its absolute path in `.env.local`, using forward slashes
+if preferred, such as `C:/flyers/flyers.db`.
 The Node launcher selects `.venv/Scripts/python.exe` for workers on Windows.
 
 ## Optional monthly averages
 
-Browse does not require Statistics Canada data. To load it, export the database
-paths used by the app and run:
+Browse remains usable without Statistics Canada data. After saving flyer offers,
+the app automatically loads monthly averages if they are missing or contain no
+observations, then rebuilds comparisons. Existing monthly data is reused.
+
+To load the averages before fetching flyers, or retry a failed automatic load,
+open **Flyers & analysis → Fetch Flyers** and choose **Load Statistics Canada
+data**. Once loaded, that button becomes **Update Statistics Canada data**.
+Follow the progress there. A failed reference load does not undo saved flyers;
+unsuitable comparisons remain unavailable. Advanced refresh and comparison
+rebuild controls remain in **Sources & tools**.
+
+For optional command-line administration, export the database paths used by the
+app and run:
 
 ```sh
 .venv/bin/python -m grocery_pipeline refresh-statscan
@@ -123,11 +135,11 @@ They are not required to browse an existing database.
 
 ## Troubleshooting
 
-| Symptom                                  | Check                                                                                                   |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Flyer data unavailable                   | Confirm `FLYER_DB` is the same existing SQLite file for Node and Python and contains the `items` table. |
-| Empty current week                       | Check stored dates, location and filters; visiting Browse does not download offers.                     |
-| Monthly averages unavailable             | Load `statscan.db`; a comparison rebuild also needs current flyer data.                                 |
-| Workers or shared editing disabled       | Check the interpreter, write permissions and [access controls](CONFIGURATION.md#access-controls).       |
-| New Python settings have no effect       | Export them for direct Python commands; copying an example file alone does not load it.                 |
-| Lists unavailable after clearing cookies | Restore a personal export in Your data; records are not linked automatically to a new profile.          |
+| Symptom                                  | Check                                                                                                         |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| No flyer data yet                        | Choose **Fetch flyers** in the app. For an existing database, check the configured path and read permissions. |
+| Empty current week                       | Check stored dates, location and filters; visiting Browse does not download offers.                           |
+| Monthly averages unavailable             | Load `statscan.db`; a comparison rebuild also needs current flyer data.                                       |
+| Workers or shared editing disabled       | Check the interpreter, write permissions and [access controls](CONFIGURATION.md#access-controls).             |
+| New Python settings have no effect       | Export them for direct Python commands; copying an example file alone does not load it.                       |
+| Lists unavailable after clearing cookies | Restore a personal export in Your data; records are not linked automatically to a new profile.                |

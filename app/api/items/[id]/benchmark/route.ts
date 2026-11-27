@@ -40,7 +40,7 @@ export async function GET(
       return NextResponse.json(
         {
           error:
-            "Statistics Canada data is not loaded. Open Data to refresh it.",
+            "Statistics Canada data is not loaded. Open Flyers & analysis → Sources & tools to update monthly averages.",
         },
         { status: 503 },
       );

@@ -133,6 +133,35 @@ def test_atomic_and_idempotent(config, archive):
     assert Path(str(config.statscan) + ".previous").exists()
 
 
+@pytest.mark.parametrize("empty", ["file", "observations"])
+def test_empty_monthly_source_is_loaded_despite_cached_download(config, archive, monkeypatch, empty):
+    import sqlite3
+    from grocery_pipeline.statscan import load
+    from grocery_pipeline.statscan.fetch import fetch
+
+    original = archive()
+    if empty == "file":
+        config.statscan.touch()
+    else:
+        refresh(config, replay=original)
+        with sqlite3.connect(config.statscan) as conn:
+            conn.execute("DELETE FROM prices")
+    assert not load.source_loaded(config)
+    forced = []
+
+    def download(cfg, force=False, replay=None):
+        forced.append(force)
+        return fetch(cfg, force, original)
+
+    monkeypatch.setattr(load, "fetch", download)
+    result = load.refresh(config)
+    assert forced == [True]
+    assert result["changed"]
+    assert load.source_loaded(config)
+    with readonly(config.statscan) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM prices").fetchone()[0] == 1
+
+
 def test_regression_and_missing(config, archive):
     refresh(config, replay=archive())
     with pytest.raises(ValueError, match="regressed"):

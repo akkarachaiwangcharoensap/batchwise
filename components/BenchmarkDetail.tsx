@@ -7,6 +7,7 @@ import {
 } from "@/lib/benchmark-display";
 import type { Benchmark } from "@/lib/types";
 import ReferenceTrend from "./ReferenceTrend";
+import Link from "next/link";
 export function StatCanAttribution({ month }: { month?: string | null }) {
   return (
     <p className="fineprint">
@@ -46,8 +47,9 @@ export default function BenchmarkDetail({
       </p>
       {!b ? (
         <p>
-          Benchmarks are unavailable or awaiting matching. Open Data on the
-          browse page to check or refresh them.
+          Comparisons are unavailable or awaiting matching. Open{" "}
+          <Link href="/data?tab=sources#sources">Sources & tools</Link> in
+          Flyers & analysis to update monthly averages or rebuild comparisons.
         </p>
       ) : (
         <>

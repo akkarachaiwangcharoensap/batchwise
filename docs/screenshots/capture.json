@@ -1,0 +1,18 @@
+{
+  "captured_at": "2026-11-26T21:58:07.085Z",
+  "timezone": "America/Toronto",
+  "source": "Existing local flyer and monthly-average data; no source downloads during capture.",
+  "browse": "/?period=current&category=produce&benchmark=1",
+  "comparison_item": {
+    "id": 158251,
+    "name": "Ambrosia or Red Delicious Apples Product of Ontario Extra Fancy Grade 3.95/kg"
+  },
+  "personal_data": "Sample watchlist saved to a new browser profile in isolated USER_DB.",
+  "files": [
+    "browse-desktop.png",
+    "price-comparison.png",
+    "watchlist-desktop.png",
+    "fetch-flyers.png",
+    "watchlist-mobile.png"
+  ]
+}

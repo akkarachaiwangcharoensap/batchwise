@@ -27,7 +27,8 @@ a whole-dataset atomic swap. StatCan and matcher builds use staged databases,
 validation and atomic file publication with one previous generation retained.
 
 `FLYER_DB` must point to the same database for Python and Node. Python defaults to
-`./flyers.db`; Node defaults to `../flyers.db`. Python does not load `.env.local`.
+`./flyers.db`; Node uses the same fresh-project default and retains an existing
+`../flyers.db` if the root file is absent. Python does not load `.env.local`.
 `STATSCAN_DB` and `BENCHMARK_DB` default beside the configured flyer database.
 Never copy just a live WAL database file for backup; use SQLite's online backup
 API for a consistent snapshot, then validate the backup.

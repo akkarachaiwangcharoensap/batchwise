@@ -18,6 +18,20 @@ The in-app guide is at `/welcome`, under **More → How it works**. The logo ret
 to Browse. Successful saves show a check icon beside the logo without shifting
 the page.
 
+## Screenshots
+
+Captured November 26, 2026 from stored flyer and monthly-average data, with a
+sample watchlist. Prices shown are historical snapshots.
+
+| Browse and filter offers                                                                                                   | Compare prices for the same quantity                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Desktop Browse with store filters, product images and calculated price comparisons](docs/screenshots/browse-desktop.png) | ![An offer compared with a Statistics Canada average, including its region, month and confidence](docs/screenshots/price-comparison.png)           |
+| **Build a shopping watchlist**                                                                                             | **Fetch flyers through the app**                                                                                                                   |
+| ![Saved flyer offers and a typed grocery need in the shopping watchlist](docs/screenshots/watchlist-desktop.png)           | ![The guided flyer download workflow starts with a postal code and continues through stores, flyers and review](docs/screenshots/fetch-flyers.png) |
+
+View the [mobile watchlist](docs/screenshots/watchlist-mobile.png) or
+[reproduce these captures](docs/screenshots/README.md).
+
 ## Quick start
 
 Use Node.js 22 or newer, npm and Python 3.12 or newer. Run these commands from
@@ -30,21 +44,24 @@ python3 -m venv .venv
 cp .env.local.example .env.local
 ```
 
-Set `FLYER_DB` in `.env.local` to the absolute path of your flyer database. If you
-already run `flyer_ingest.py`, use that existing database. Set the same path in
-your shell before running Python commands, which do not load `.env.local`:
+Start the app:
 
 ```sh
-export FLYER_DB="$PWD/flyers.db"
-# Only if you need to download initial data; replace the example location.
-.venv/bin/python flyer_ingest.py --location K1N7K8:ottawa-on
 npm run dev
 ```
 
-Make sure the exported path and `.env.local` refer to the same file. Open
-<http://127.0.0.1:3000>. The app requires flyer data for Browse; databases are
-excluded from the repository. See [setup](docs/SETUP.md) for Windows commands,
-an offline fixture demo and optional Statistics Canada data.
+Open <http://127.0.0.1:3000> and choose **Fetch flyers**. Enter your Canadian
+postal code, select stores and flyers, then fetch the selected offers. The app
+shows progress and creates its local database; no ingestion command is needed.
+After saving flyers, it automatically loads Statistics Canada averages if they
+are missing. If that load fails, your flyers remain available; use **Load
+Statistics Canada data** on Fetch Flyers to retry. Databases are excluded from
+the repository.
+
+If you already maintain a database with `flyer_ingest.py`, set `FLYER_DB` in
+`.env.local` to that file's absolute path. Existing configured paths are preserved.
+See [setup](docs/SETUP.md) for Windows commands, an offline fixture demo and
+optional Statistics Canada data.
 
 For a production build:
 

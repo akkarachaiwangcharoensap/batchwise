@@ -4,6 +4,7 @@ import Icon from "./ui/Icon";
 import Link from "next/link";
 import DataPanel from "./DataPanel";
 import FlyerRefresh from "./FlyerRefresh";
+import StatscanRefresh from "./StatscanRefresh";
 import WeeklyAnalysis from "./WeeklyAnalysis";
 import { useDatasetRefresh } from "./useDatasetRefresh";
 import { useBrowseContext } from "./useBrowseContext";
@@ -131,6 +132,10 @@ export default function DataManagement({
           <FlyerRefresh
             control={control}
             browseFrom={browseTo}
+            blockedByAnalysis={analysisActive}
+          />
+          <StatscanRefresh
+            control={control}
             blockedByAnalysis={analysisActive}
           />
           <Link className="btn" href={browseTo}>

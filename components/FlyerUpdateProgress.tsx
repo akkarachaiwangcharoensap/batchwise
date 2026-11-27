@@ -2,7 +2,13 @@ import type { Job } from "@/lib/types";
 import InfoTip from "./InfoTip";
 
 /** Counts are reported by ingest, not estimates or unique-product totals. */
-export default function FlyerUpdateProgress({ job }: { job: Job }) {
+export default function FlyerUpdateProgress({
+  job,
+  averagesRecovered = false,
+}: {
+  job: Job;
+  averagesRecovered?: boolean;
+}) {
   const progress = job.progress;
   const active = job.status === "queued" || job.status === "running";
   const phase =
@@ -26,6 +32,11 @@ export default function FlyerUpdateProgress({ job }: { job: Job }) {
                   fetch_error: "Continuing after a download error",
                   complete: "Flyer downloads finished",
                   matching: "Updating price comparisons",
+                  statscan_checking: "Checking Statistics Canada data",
+                  statscan_downloading:
+                    "Downloading Statistics Canada averages",
+                  statscan_validating: "Validating monthly averages",
+                  statscan_loading: "Saving monthly averages",
                 } as Record<string, string>
               )[job.stage] ?? "Updating flyers");
   const store =
@@ -98,6 +109,20 @@ export default function FlyerUpdateProgress({ job }: { job: Job }) {
                 : "Saved with download errors"}
             </dd>
           </div>
+          {job.flyer_result.statscan_status && (
+            <div>
+              <dt>Statistics Canada data</dt>
+              <dd>
+                {averagesRecovered
+                  ? "Loaded after this flyer fetch"
+                  : job.flyer_result.statscan_status === "failed"
+                    ? "Unavailable; saved flyers are retained"
+                    : job.flyer_result.statscan_status === "loaded"
+                      ? "Loaded automatically"
+                      : "Already available"}
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Price comparisons</dt>
             <dd>
@@ -105,7 +130,9 @@ export default function FlyerUpdateProgress({ job }: { job: Job }) {
                 ? "Failed; saved flyers are retained"
                 : job.flyer_result.comparison_status === "checked"
                   ? "Checked against available reference data"
-                  : "Not run; reference data was unavailable"}
+                  : averagesRecovered
+                    ? "Not run during this flyer fetch"
+                    : "Not run; reference data was unavailable"}
             </dd>
           </div>
         </dl>

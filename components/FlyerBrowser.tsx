@@ -376,7 +376,7 @@ export default function FlyerBrowser() {
                     ? `Flyers for ${state.postal} · `
                     : "All available flyer locations · "}
                 {run
-                  ? `Updated ${formatDateTime(run.finished_at)}.`
+                  ? `Updated ${formatDateTime(run.finished_at)}`
                   : data
                     ? "No update has been recorded yet."
                     : " "}
@@ -700,7 +700,22 @@ export default function FlyerBrowser() {
               </p>
             ) : null}
 
-            {error ? (
+            {error?.code === "flyer_data_missing" ? (
+              <div className="state state--illustrated">
+                <Illustration name="flyers" loading="eager" />
+                <h2>Fetch your first flyers</h2>
+                <p>
+                  Choose your postal code, stores and flyers to download nearby
+                  offers. Your flyers will appear here when the fetch finishes.
+                </p>
+                <Link
+                  className="btn btn--primary"
+                  href={`/data?from=${encodeURIComponent("/" + (filterKey ? "?" + filterKey : ""))}#update`}
+                >
+                  Fetch flyers
+                </Link>
+              </div>
+            ) : error ? (
               <div className="state" role="alert">
                 <h2>Can’t show flyer items</h2>
                 <p>{error.error}</p>
@@ -731,22 +746,22 @@ export default function FlyerBrowser() {
                   {past && data.meta.totalPeriodItems === 0
                     ? "Flyers will appear here after their offers end, as long as their data is retained."
                     : !past && data.meta.totalPeriodItems === 0
-                      ? "No current flyers are available. Check again after the next update."
+                      ? "Fetch nearby flyers to see this week’s offers. Choose your postal code, stores and flyers before downloading."
                       : past
                         ? "Try another week, remove a filter or search for something else."
                         : "Try removing a filter or searching for something else."}
                 </p>
-                {hasFilters ? (
-                  <Button type="button" onClick={resetAll}>
-                    Reset filters
-                  </Button>
-                ) : !past && data.meta.totalPeriodItems === 0 ? (
+                {!past && data.meta.totalPeriodItems === 0 ? (
                   <Link
                     className="btn btn--primary"
                     href={`/data?from=${encodeURIComponent("/?" + filterKey)}#update`}
                   >
                     Update flyers
                   </Link>
+                ) : hasFilters ? (
+                  <Button type="button" onClick={resetAll}>
+                    Reset filters
+                  </Button>
                 ) : null}
               </div>
             ) : (

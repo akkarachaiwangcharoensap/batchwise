@@ -30,6 +30,7 @@ export function discoverFlyers(postal?: string): Promise<FlyerCatalog> {
         env: {
           ...process.env,
           PYTHONUTF8: "1",
+          FLYER_REFRESH_ENABLED: capability.flyersPostal ? "1" : "0",
           ...(postal ? { FLYER_LOCATIONS: postal } : {}),
         },
         stdio: ["ignore", "pipe", "pipe"],

@@ -46,7 +46,7 @@ export function GET(req: NextRequest) {
   } catch (e) {
     if (e instanceof DbUnavailable) {
       return NextResponse.json(
-        { error: e.message, hint: e.hint },
+        { error: e.message, hint: e.hint, ...(e.code ? { code: e.code } : {}) },
         { status: 503 },
       );
     }

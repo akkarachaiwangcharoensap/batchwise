@@ -49,6 +49,21 @@ unselected. Review the current list before each download, or use **Check availab
 flyers again** to reload it. Browse's store filter is independent of download
 choices. Deselection keeps previously stored offers and watchlists.
 
+After the app's flyer worker commits successful offers, it checks for a published
+Statistics Canada source with observations. Missing or empty data is loaded
+automatically under the existing source writer lock, then comparisons are built
+once. Concurrent loads reuse the source published by the first worker. An existing
+loaded source is not downloaded again by a flyer fetch.
+
+Reference download or validation failure leaves saved flyers intact and reports
+**Flyers saved; averages unavailable**. Use the visible **Load Statistics Canada
+data** button on **Fetch Flyers** to retry, or load it before the first flyer fetch.
+The button becomes **Update Statistics Canada data** once loaded. Manual loading
+needs the same protected access as flyer fetching; token-mode credentials remain
+transient. A successful source load with failed matching reports those outcomes
+separately; use **Sources & tools → Rebuild comparisons** to retry matching.
+The standalone `flyer_ingest.py` invocation and external schedules are unchanged.
+
 The worker applies selected flyer IDs before product requests and processing;
 the displayed count is selected flyers, not an estimate of product counts or API
 costs. Metadata is checked again during ingestion, so expired or removed flyers

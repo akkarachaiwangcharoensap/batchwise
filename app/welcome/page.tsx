@@ -37,7 +37,7 @@ const features = [
   },
   {
     title: "Download new flyers",
-    text: "Save your postal code in Settings, then check available stores and flyers. Choose which flyers to download before fetching products; your choices are remembered by area. Flyers & analysis shows progress, stored flyers and monthly price data.",
+    text: "Open Flyers & analysis, enter your postal code and choose nearby stores and flyers. Fetch the selected offers and follow their progress; your choices are remembered by area.",
     href: "/data#update",
     action: "Open flyers & analysis",
   },
@@ -75,8 +75,8 @@ export default function WelcomePage() {
       <section className="welcome-start" aria-labelledby="steps-title">
         <h2 id="steps-title">A simple grocery routine</h2>
         <p className="welcome-setup">
-          New here? <Link href="/settings">Set your postal code</Link> and{" "}
-          <Link href="/data#update">download nearby flyers</Link>.
+          New here? <Link href="/data#update">Fetch nearby flyers</Link> to
+          choose your postal code, stores and offers.
         </p>
         <ol className="welcome-steps">
           <li>

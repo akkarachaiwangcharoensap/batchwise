@@ -2,7 +2,13 @@ import fs from "node:fs";
 import { dataFiles } from "./files";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { dbPath, datasetPath, getDb } from "../db";
+import {
+  dbPath,
+  datasetPath,
+  DbUnavailable,
+  getDb,
+  getStatscanDb,
+} from "../db";
 import { datasetMeta } from "../benchmark";
 import type { DatasetStatus, Job } from "../types";
 import { RequestError, refreshMode } from "./security";
@@ -105,6 +111,7 @@ export function getJob(id: string): Job | null {
         flyer_status?: string;
         matching_error?: string;
         matching?: unknown;
+        statscan_status?: "available" | "loaded" | "failed";
         code?: string;
       };
       analysis?: Job["analysis"];
@@ -144,14 +151,16 @@ export function getJob(id: string): Job | null {
       job.status === "failed"
         ? job.dataset === "flyers"
           ? job.result?.flyer_status
-            ? "Flyers were saved, but price matching failed. Re-run matching from Data."
+            ? "Flyers were saved, but price matching failed. Open Sources & tools to rebuild comparisons."
             : "Flyer ingestion did not finish. Some offers may have updated; retry the refresh."
           : job.dataset === "enrichment"
             ? job.result?.code === "resume_source_changed"
               ? "The weekly offers or analysis settings changed. Select Start Analysis to create a fresh run."
               : ENRICHMENT_FAILURES.get(job.result?.code ?? "") ||
                 "Weekly analysis stopped. Saved proposals are retained. Check the worker log for the cause, then Resume analysis."
-            : "Refresh failed. Previous data is retained. Check CLI status and the server worker log, then retry."
+            : job.dataset === "statscan" && job.result?.matching_error
+              ? "Statistics Canada data was loaded, but comparisons could not be rebuilt. Open Sources & tools to rebuild comparisons."
+              : "The data update did not finish. Existing data is retained; try loading it again."
         : job.message,
     started_at: job.started_at,
     finished_at: job.finished_at,
@@ -222,6 +231,11 @@ export function getJob(id: string): Job | null {
                     : job.result.matching
                       ? ("checked" as const)
                       : ("not_run" as const),
+                  ...(["available", "loaded", "failed"].includes(
+                    job.result.statscan_status ?? "",
+                  )
+                    ? { statscan_status: job.result.statscan_status }
+                    : {}),
                 },
               }
             : {}),
@@ -277,8 +291,16 @@ export function capabilities(): DatasetStatus["refresh"] {
     reason =
       "Configure PIPELINE_PYTHON and install the Python pipeline on this persistent host.";
   try {
+    let writableParent = path.dirname(stateDir());
+    while (
+      !fs.existsSync(writableParent) &&
+      path.dirname(writableParent) !== writableParent
+    )
+      writableParent = path.dirname(writableParent);
+    if (!fs.statSync(writableParent).isDirectory())
+      throw new Error("Worker storage parent is not a directory.");
     fs.accessSync(
-      /* turbopackIgnore: true */ path.dirname(stateDir()),
+      /* turbopackIgnore: true */ writableParent,
       fs.constants.W_OK,
     );
   } catch {
@@ -289,13 +311,96 @@ export function capabilities(): DatasetStatus["refresh"] {
     enabled: !reason,
     mode,
     reason,
-    flyersPostal: process.env.FLYER_REFRESH_ENABLED === "1",
-    flyers:
-      process.env.FLYER_REFRESH_ENABLED === "1" &&
-      !!process.env.FLYER_LOCATIONS,
+    flyersPostal: flyerDownloadsEnabled(mode),
+    flyers: flyerDownloadsEnabled(mode) && !!process.env.FLYER_LOCATIONS,
   };
 }
+function flyerDownloadsEnabled(mode: string): boolean {
+  return (
+    process.env.FLYER_REFRESH_ENABLED === "1" ||
+    (process.env.FLYER_REFRESH_ENABLED === undefined && mode === "local")
+  );
+}
+
+function datasetJobs(): Job[] {
+  return [...DATASET_REGISTRY, { id: "enrichment" }].flatMap(({ id }) => {
+    const active = read<{ id: string }>(
+      path.join(stateDir(), `${id}.active.json`),
+    );
+    const job = active ? getJob(active.id) : null;
+    return job ? [job] : [];
+  });
+}
+
 export function getDatasetStatus(): DatasetStatus {
+  try {
+    getDb();
+  } catch (error) {
+    // A fresh checkout has no flyer source yet. Status must still expose the
+    // protected worker controls and active jobs without initializing that source.
+    if (
+      !(error instanceof DbUnavailable) ||
+      error.code !== "flyer_data_missing"
+    )
+      throw error;
+    let statscan: DatasetStatus["datasets"]["statscan"] = null;
+    let monthlyRecords: number | undefined;
+    try {
+      const source = getStatscanDb();
+      statscan =
+        (source
+          .prepare(
+            "SELECT finished_at,release_date,(SELECT MAX(ref_month) FROM prices) AS latest_month,rows_read,generation_id FROM ingest_runs WHERE EXISTS(SELECT 1 FROM prices) ORDER BY id DESC LIMIT 1",
+          )
+          .get() as
+          NonNullable<DatasetStatus["datasets"]["statscan"]> | undefined) ??
+        null;
+      monthlyRecords = (
+        source.prepare("SELECT COUNT(*) AS n FROM prices").get() as {
+          n: number;
+        }
+      ).n;
+    } catch (error) {
+      if (!(error instanceof DbUnavailable)) throw error;
+    }
+    const jobs = datasetJobs();
+    return {
+      datasets: {
+        generation: `flyers:missing:${statscan?.generation_id ?? "missing"}`,
+        statscan: statscan ?? null,
+        matcher: null,
+      },
+      registry: DATASET_REGISTRY.map((entry) => ({
+        id: entry.id,
+        label: entry.label,
+        source: entry.source,
+        cadence: entry.cadence,
+        lastSuccess:
+          entry.id === "statscan" ? (statscan?.finished_at ?? null) : null,
+        nextSuggested: null,
+        status:
+          jobs.find(
+            (job) =>
+              job.dataset === entry.id &&
+              ["queued", "running", "failed"].includes(job.status),
+          )?.status ??
+          (entry.id === "statscan" && statscan ? "ready" : "unavailable"),
+      })),
+      overview: {
+        flyerItems: 0,
+        monthlyRecords,
+        storage: [],
+        flyerUpdates: [],
+        files: dataFiles(),
+      },
+      flyers: null,
+      refresh: capabilities(),
+      jobs,
+      lastCheck: read<{ checked_at: string }>(
+        path.join(stateDir(), "statscan-check.json"),
+      ),
+    };
+  }
   // Resolve metadata helpers before retaining a connection. A helper may reopen
   // attachments when a worker atomically replaces a database file.
   const datasets = datasetMeta();
@@ -311,15 +416,7 @@ export function getDatasetStatus(): DatasetStatus {
       "SELECT finished_at,status FROM fetch_runs ORDER BY id DESC LIMIT 1",
     )
     .get() as { finished_at: string | null; status: string } | undefined;
-  const jobs = [...DATASET_REGISTRY, { id: "enrichment" }].flatMap(
-    ({ id: name }) => {
-      const active = read<{ id: string }>(
-        path.join(stateDir(), `${name}.active.json`),
-      );
-      const job = active ? getJob(active.id) : null;
-      return job ? [job] : [];
-    },
-  );
+  const jobs = datasetJobs();
   const lastCheck = read<{ checked_at: string }>(
     path.join(stateDir(), "statscan-check.json"),
   );
@@ -626,6 +723,7 @@ export function enqueue(
       env: {
         ...process.env,
         PYTHONUTF8: "1",
+        FLYER_REFRESH_ENABLED: capability.flyersPostal ? "1" : "0",
         ...(postal ? { FLYER_LOCATIONS: postal } : {}),
         FLYER_DB: dbPath(),
         STATSCAN_DB: datasetPath("statscan"),

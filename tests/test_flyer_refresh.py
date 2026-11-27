@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -16,7 +17,12 @@ from grocery_pipeline.common.db import atomic_json, read_json, readonly
 
 
 @pytest.fixture
-def offline_flyers(config, monkeypatch, tmp_path):
+def offline_flyers(config, monkeypatch, tmp_path, archive):
+    from grocery_pipeline.statscan import load
+    from grocery_pipeline.statscan.fetch import fetch
+
+    source = archive(month=(datetime.now(timezone.utc).replace(day=1) - timedelta(days=1)).strftime("%Y-%m"))
+    monkeypatch.setattr(load, "fetch", lambda cfg, force=False, replay=None: fetch(cfg, force, source))
     # Only subprocess HTTP is substituted. Parsing, source writes and progress use the real CLI.
     shim = tmp_path / "http-fixture"
     shim.mkdir()
@@ -24,6 +30,8 @@ def offline_flyers(config, monkeypatch, tmp_path):
 import os
 import time
 import requests
+from datetime import datetime, timezone
+start = datetime.now(timezone.utc).strftime('%Y-%m-01')
 sleep = time.sleep
 time.sleep = lambda _: None
 class Response:
@@ -36,7 +44,7 @@ def get(self, url, **kwargs):
     if url.endswith('/data'):
         return Response({'flyers': [
             {'id': n, 'merchant': 'Fixture Market ' + str(n), 'name': 'Groceries',
-             'categories': ['Groceries'], 'valid_from': '2020-01-01', 'valid_to': '2099-01-01'}
+             'categories': ['Groceries'], 'valid_from': start, 'valid_to': '2099-01-01'}
             for n in (1, 2)]})
     if '/flyers/' in url and url.endswith('/flyer_items'):
         if '/2/' in url and os.environ.get('FIXTURE_PROGRESS_ACK'):
@@ -90,6 +98,9 @@ def test_worker_runs_real_ingest_and_publishes_committed_live_counts(offline_fly
     expected = 1 if partial else 2
     assert result["status"] == "done", result
     assert result["result"]["flyer_status"] == ("partial" if partial else "ok")
+    assert result["result"]["statscan_status"] == "loaded"
+    assert result["result"]["matching"]["comparable"] > 0
+    assert config.statscan.exists() and config.benchmark.exists()
     assert result["progress"]["flyers_fetched"] == expected
     assert result["progress"]["items_written"] == expected
     assert result["progress"]["errors"] == int(partial)
@@ -101,6 +112,131 @@ def test_worker_runs_real_ingest_and_publishes_committed_live_counts(offline_fly
     assert commands[0][1]["BENCHMARK_AFTER_INGEST"] == "0"
     with readonly(config.flyer) as db:
         assert db.execute("SELECT status FROM fetch_runs").fetchone()[0] == ("partial" if partial else "ok")
+
+
+def test_first_fetch_loads_monthly_source_once_then_reuses_it(offline_flyers, monkeypatch):
+    from grocery_pipeline.statscan import load
+
+    config = offline_flyers
+    stages = []
+    result = jobs.execute(config, "flyers", progress=stages.append)
+    assert result["statscan_status"] == "loaded"
+    assert "statscan_downloading" in stages and stages[-1] == "matching"
+    source = config.statscan.read_bytes()
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("An available monthly source must not be downloaded again")
+
+    monkeypatch.setattr(load, "refresh", forbidden)
+    again = jobs.execute(config, "flyers")
+    assert again["statscan_status"] == "available"
+    assert config.statscan.read_bytes() == source
+    assert "matching" in again
+
+
+def test_monthly_failure_preserves_flyers_and_allows_manual_retry(offline_flyers, monkeypatch):
+    from grocery_pipeline.statscan import load
+
+    config = offline_flyers
+    refresh = load.refresh
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("SECRET_MONTHLY_SOURCE unavailable")
+
+    monkeypatch.setattr(load, "refresh", fail)
+    identifier = str(uuid.uuid4())
+    atomic_json(
+        config.state / "jobs" / f"{identifier}.json",
+        {"id": identifier, "dataset": "flyers", "status": "queued"},
+    )
+    job = jobs.worker(config, identifier)
+    assert job["status"] == "done"
+    assert job["result"]["flyer_status"] == "ok"
+    assert job["result"]["statscan_status"] == "failed"
+    assert "Load Statistics Canada data" in job["message"]
+    assert "SECRET_MONTHLY_SOURCE" not in job["message"]
+    with readonly(config.flyer) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 2
+    assert not config.statscan.exists() and not config.benchmark.exists()
+
+    monkeypatch.setattr(load, "refresh", refresh)
+    retry = jobs.execute(config, "statscan")
+    assert retry["matching"]["comparable"] > 0
+    assert load.source_loaded(config)
+
+
+def test_reference_lock_failure_is_also_nonfatal_to_saved_flyers(offline_flyers, tmp_path):
+    from dataclasses import replace
+
+    parent = tmp_path / "blocked-reference-storage"
+    parent.write_text("a file, not a directory")
+    config = replace(offline_flyers, statscan=parent / "statscan.db")
+    result = jobs.execute(config, "flyers")
+    assert result["flyer_status"] == "ok"
+    assert result["statscan_status"] == "failed"
+    assert config.flyer.exists()
+
+
+def test_waiting_flyer_worker_rechecks_source_after_a_concurrent_load(offline_flyers, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from grocery_pipeline.common.db import lock
+    from grocery_pipeline.statscan import load
+
+    config = offline_flyers
+    flyers.ingest(config)
+    downloaded = Event()
+
+    def ingest(*args, **kwargs):
+        downloaded.set()
+        return 0
+
+    monkeypatch.setattr(flyers, "ingest", ingest)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with lock(Path(str(config.statscan) + ".lock")):
+            future = pool.submit(jobs.execute, config, "flyers")
+            assert downloaded.wait(5)
+            assert not future.done()
+            load.refresh(config)
+
+            def forbidden(*args, **kwargs):
+                pytest.fail("The worker must reuse the concurrently published source")
+
+            monkeypatch.setattr(load, "refresh", forbidden)
+        result = future.result(timeout=10)
+    assert result["statscan_status"] == "available"
+    assert result["matching"]["comparable"] > 0
+
+
+def test_failed_flyer_download_does_not_attempt_reference_bootstrap(offline_flyers, monkeypatch):
+    from grocery_pipeline.statscan import load
+
+    monkeypatch.setattr(flyers, "ingest", lambda *args, **kwargs: 2)
+    monkeypatch.setattr(
+        load, "refresh", lambda *args, **kwargs: pytest.fail("No reference load before flyer success")
+    )
+    with pytest.raises(ValueError, match="Flyer ingest exited"):
+        jobs.execute(offline_flyers, "flyers")
+    assert not offline_flyers.statscan.exists()
+
+
+@pytest.mark.parametrize("flyer_state", ["absent", "empty_file", "empty_schema"])
+def test_manual_monthly_load_before_first_flyers(offline_flyers, flyer_state):
+    from grocery_pipeline.statscan.load import source_loaded
+
+    config = offline_flyers
+    if flyer_state == "empty_file":
+        config.flyer.touch()
+    elif flyer_state == "empty_schema":
+        import flyer_ingest
+
+        flyer_ingest.connect(str(config.flyer)).close()
+    result = jobs.execute(config, "statscan")
+    assert result["changed"]
+    assert "matching_error" not in result
+    assert "matching" not in result
+    assert not config.benchmark.exists()
+    assert source_loaded(config)
 
 
 def test_plain_and_progress_cli_preserve_source_values(offline_flyers, tmp_path):
@@ -143,7 +279,9 @@ def test_worker_matches_once_and_keeps_flyer_success_on_matching_failure(offline
     from grocery_pipeline.matcher import persist
 
     config = offline_flyers
-    config.statscan.touch()
+    from grocery_pipeline.statscan.load import refresh
+
+    refresh(config)
     calls = []
 
     def fail(*args):
@@ -299,7 +437,7 @@ def test_explicit_upcoming_selection_downloads_without_changing_legacy_window(
 ):
     """An upcoming flyer can be deliberately selected; omitted filters stay current-only."""
     shim = Path(os.environ["PYTHONPATH"].split(os.pathsep)[0]) / "sitecustomize.py"
-    shim.write_text(shim.read_text().replace("'valid_from': '2020-01-01'", "'valid_from': '2098-01-01'"))
+    shim.write_text(shim.read_text().replace("'valid_from': start", "'valid_from': '2098-01-01'"))
     requests = tmp_path / "upcoming-http.log"
     monkeypatch.setenv("FIXTURE_HTTP_LOG", str(requests))
     assert flyers.ingest(offline_flyers) == 2

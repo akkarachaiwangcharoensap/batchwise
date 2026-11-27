@@ -126,6 +126,7 @@ export function useFlyerResults(
           setError({
             error: e?.error ?? "Couldn’t load flyer items.",
             hint: e?.hint,
+            code: e?.code,
           });
       })
       .finally(() => {

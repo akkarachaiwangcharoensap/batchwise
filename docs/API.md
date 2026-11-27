@@ -11,6 +11,21 @@ Source APIs do not accept filesystem paths or upstream URLs from clients.
 caching. Each item can include a nullable benchmark, source/correction fields,
 offer status and analysis provenance.
 
+Before the first flyer download, this route returns 503 with the additive code
+`flyer_data_missing` plus `error` and `hint`. Browse uses that code for the
+**Fetch your first flyers** setup panel. Other read failures retain their error
+state. `GET /api/datasets` remains available without a flyer database so the
+guided fetch flow can show capabilities and worker progress.
+
+A flyer refresh saves offers first, then loads missing/empty Statistics Canada
+observations and rebuilds comparisons in the worker. Reference failure does not
+undo flyer writes. Its public job `flyer_result` adds optional `statscan_status`
+(`loaded`, `available`, `failed`); existing source/comparison fields remain intact.
+Automatic reference stages use `statscan_checking`, `statscan_downloading`,
+`statscan_validating` and `statscan_loading`, distinct from flyer download counts.
+Manual loading uses the existing protected `POST /api/datasets/statscan/refresh`
+endpoint and can run before any flyers exist. Reads never start downloads.
+
 Merchant facets keep their existing `value` and `count` fields and add nullable
 `logoUrl` from stored source artwork. Missing or failed logos use initials in the
 UI. Counts, ordering and filter parameters are unchanged.
