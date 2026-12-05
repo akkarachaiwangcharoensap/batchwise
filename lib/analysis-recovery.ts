@@ -9,6 +9,7 @@ export interface AnalysisRecovery {
   item_id: number;
   key: string;
   status: string;
+  fresh?: boolean;
   phase?: string | null;
   reason?: string | null;
   revision: string;

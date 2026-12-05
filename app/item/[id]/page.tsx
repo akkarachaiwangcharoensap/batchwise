@@ -1,4 +1,3 @@
-import Icon from "@/components/ui/Icon";
 import DisclosureTitle from "@/components/DisclosureTitle";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -6,17 +5,10 @@ import { notFound } from "next/navigation";
 import BenchmarkLookup from "@/components/BenchmarkLookup";
 
 import BackLink from "@/components/BackLink";
-import LocalDate from "@/components/LocalDate";
-import PriceTag from "@/components/PriceTag";
-import PriceEditor from "@/components/PriceEditor";
-import { ItemEditLink } from "@/components/ItemEditor";
-import Tags from "@/components/Tags";
-import ExtractionBadge from "@/components/ExtractionBadge";
 import ItemExtractionHistory from "@/components/ItemExtractionHistory";
 import ItemPageTabs from "@/components/ItemPageTabs";
+import ItemHeader from "@/components/ItemHeader";
 import ProductHistory from "@/components/ProductHistory";
-import Thumb from "@/components/Thumb";
-import PlannerActions from "@/components/PlannerActions";
 import { storedQuantityProblem } from "@/lib/benchmark-display";
 import CategoryLabel from "@/components/CategoryLabel";
 import { DbUnavailable } from "@/lib/db";
@@ -25,9 +17,7 @@ import {
   BASIS_TEXT,
   itemName,
   money,
-  savings,
   storageLabel,
-  thumbSrc,
   unitPriceText,
 } from "@/lib/format";
 import { findSimilar, getItem } from "@/lib/query";
@@ -105,8 +95,6 @@ export default async function ItemPage({ params, searchParams }: Params) {
   if (province) otherQuery.set("province", province);
   const storage = storageLabel(item);
   const unit = unitPriceText(item);
-  const save = savings(item);
-  const src = thumbSrc(item);
   const mode = refreshMode();
   const categoryBasis =
     item.category_basis && item.category !== "uncategorized"
@@ -120,6 +108,7 @@ export default async function ItemPage({ params, searchParams }: Params) {
         <ItemPageTabs
           key={item.item_id}
           initialTab={tab}
+          header={<ItemHeader item={item} />}
           analysis={
             <ItemExtractionHistory
               key={item.category_key}
@@ -131,132 +120,6 @@ export default async function ItemPage({ params, searchParams }: Params) {
           history={<ProductHistory item={item} mode={mode} />}
           overview={
             <>
-              <div className="detail__grid">
-                <div className="detail__media">
-                  <Thumb
-                    key={src ?? "none"}
-                    src={src}
-                    category={item.category}
-                    name={item.name}
-                    alt={itemName(item)}
-                  />
-                </div>
-
-                <div className="detail__info">
-                  <p className="eyebrow">{item.merchant}</p>
-                  <h1>{itemName(item)}</h1>
-                  {item.brand ? (
-                    <p className="detail__brand">{item.brand}</p>
-                  ) : null}
-                  <Tags item={item} />
-                  <ExtractionBadge item={item} />
-
-                  <div className="detail__price">
-                    <PriceTag item={item} size="lg" />
-                    {item.original_price != null && save ? (
-                      <p className="detail__was">
-                        <s>{money(item.original_price)}</s>{" "}
-                        <span className="save">Save {money(save)}</span>
-                      </p>
-                    ) : null}
-                    {unit ? (
-                      <p className="detail__unit">
-                        About {unit} <span>(calculated)</span>
-                      </p>
-                    ) : null}
-                  </div>
-
-                  {!item.is_current ? (
-                    <p className="notice" role="status">
-                      {item.valid_from &&
-                      Date.parse(item.valid_from) > Date.now() ? (
-                        <>
-                          This flyer starts on{" "}
-                          <LocalDate iso={item.valid_from} />. This price is not
-                          active yet.
-                        </>
-                      ) : (
-                        "This flyer is no longer valid, so the price may have changed."
-                      )}
-                    </p>
-                  ) : null}
-                  {item.product_correction?.quantity && (
-                    <p className="fineprint">
-                      {item.product_correction.quantity.mode === "rate"
-                        ? "Advertised rate per "
-                        : "Package size "}
-                      {item.product_correction.quantity.text}
-                      {" · "}
-                      {item.product_correction.manual_fields.includes(
-                        "quantity",
-                      )
-                        ? "Edited"
-                        : "From flyer analysis"}
-                    </p>
-                  )}
-
-                  <p className="detail__valid">
-                    {item.valid_from || item.valid_to ? (
-                      <>
-                        Valid <LocalDate iso={item.valid_from} />
-                        {item.valid_from && item.valid_to ? " to " : ""}
-                        <LocalDate iso={item.valid_to} />
-                      </>
-                    ) : (
-                      "Valid dates not given"
-                    )}
-                  </p>
-
-                  <div className="item-primary-actions">
-                    <PlannerActions item={item} showLabel />
-                    <ItemEditLink tab="price">
-                      <Icon name="edit" />
-                      Edit item
-                    </ItemEditLink>
-                    {item.price_basis === "manual" && (
-                      <PriceEditor
-                        key={`${item.item_id}:${item.price}`}
-                        item={item}
-                        resetOnly
-                      />
-                    )}
-                  </div>
-
-                  <details className="detail__source quiet-details">
-                    <summary className="disclosure-trigger">
-                      <DisclosureTitle>View original flyer</DisclosureTitle>
-                    </summary>
-                    <div className="actions">
-                      {item.item_url ? (
-                        <a
-                          className="btn btn--primary"
-                          href={item.item_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          View on Flipp
-                        </a>
-                      ) : null}
-                      {item.flyer_url ? (
-                        <a
-                          className="btn"
-                          href={item.flyer_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Open the whole flyer
-                        </a>
-                      ) : null}
-                    </div>
-                    {item.link_source === "constructed" ? (
-                      <p className="fineprint">
-                        Links open on Flipp; availability may vary.
-                      </p>
-                    ) : null}
-                  </details>
-                </div>
-              </div>
-
               <BenchmarkLookup
                 key={item.item_id}
                 item={item}

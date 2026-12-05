@@ -45,15 +45,21 @@ def enqueue(
     if analysis_recovery is not None:
         from grocery_pipeline.enrichment.recovery import root_for, HASH
 
-        if dataset != "enrichment" or analysis_action != "resume" or analysis_selection is not None:
-            raise ValueError("Recovery requires resuming a saved analysis.")
-        if not isinstance(analysis_recovery, dict) or set(analysis_recovery) != {
-            "scope",
-            "snapshot",
-            "item_id",
-            "revision",
-        }:
+        fields = {"scope", "snapshot", "item_id", "revision"}
+        if not isinstance(analysis_recovery, dict) or set(analysis_recovery) not in (
+            fields,
+            fields | {"fresh"},
+        ):
             raise ValueError("Invalid recovery scope.")
+        fresh = analysis_recovery.get("fresh") is True
+        if (
+            dataset != "enrichment"
+            or analysis_selection is not None
+            or analysis_action != ("restart" if fresh else "resume")
+            or ("fresh" in analysis_recovery and not fresh)
+            or (fresh and analysis_recovery["scope"] != "item")
+        ):
+            raise ValueError("Invalid recovery action.")
         root_for(config, analysis_recovery["scope"], analysis_recovery["item_id"])
         if not isinstance(analysis_recovery["snapshot"], str) or not HASH.fullmatch(
             analysis_recovery["snapshot"]

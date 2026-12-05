@@ -9,7 +9,15 @@ for (const width of [320, 1280]) {
     await page.goto("/?q=Apples&category=produce&sort=price&province=ON");
     await expect(page.locator(".tile")).toHaveCount(48);
     const browseUrl = page.url();
-    await navigateViaHeader(page, "Flyers & analysis");
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    const destinations = nav.locator(".site-nav__links > a");
+    await expect(destinations.nth(0)).toHaveAccessibleName("Browse");
+    await expect(destinations.nth(1)).toHaveAccessibleName("Flyers & analysis");
+    await expect(destinations.nth(2)).toHaveAccessibleName("Deal watchlist");
+    const flyers = nav.getByRole("link", { name: "Flyers & analysis" });
+    await expect(flyers).toBeVisible();
+    await flyers.click();
+    await expect(flyers).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Flyers & analysis",
     );
@@ -17,9 +25,14 @@ for (const width of [320, 1280]) {
     await expect(
       page.getByRole("navigation", { name: "Flyer workflow" }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Open offer analysis" }).click();
+    await expect(page).toHaveURL(/tab=analysis/);
     await expect(
       page.getByRole("region", { name: "Analyze weekly flyer offers" }),
-    ).toContainText("across all stored locations");
+    ).toContainText("Uses offers already downloaded");
+    await page
+      .getByText("Supported categories & excluded offers", { exact: true })
+      .click();
     const included = page.getByRole("list", {
       name: "Categories included in weekly analysis",
     });
@@ -60,8 +73,9 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Custom references",
     );
-    await expect(page.locator(".nav-menu > summary")).toContainText(
-      "Your data",
+    await expect(page.locator(".nav-menu > summary")).toHaveAttribute(
+      "data-active",
+      "true",
     );
     await page
       .getByRole("link", { name: "Batchwise home", exact: true })
@@ -138,7 +152,9 @@ test("location saves independently, survives reload, and returns to the canonica
     .getByRole("link", { name: "Return to flyers & analysis", exact: true })
     .click();
   await expect(page).toHaveURL(/\/data\?from=.*#update$/);
-  await expect(page.locator(".flyer-area")).toContainText("K1A0B1");
+  await expect(
+    page.getByRole("textbox", { name: "Postal code", exact: true }),
+  ).toHaveValue("K1A0B1");
   expect(refreshRequests).toBe(0);
   await page.getByRole("link", { name: "Browse", exact: true }).first().click();
   await expect(page).toHaveURL(/\/\?q=Apples/);

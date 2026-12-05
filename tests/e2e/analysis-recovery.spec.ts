@@ -234,6 +234,8 @@ for (const width of [390, 1280]) {
     let revision = "";
     let text = "";
     let posts = 0;
+    let reads = 0;
+    const firstRead = Promise.withResolvers<void>();
     await page.route("**/api/items/1/analysis/recovery*", (route) => {
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON();
@@ -264,6 +266,13 @@ for (const width of [390, 1280]) {
           },
         });
       }
+      if (++reads === 1)
+        return firstRead.promise.then(() =>
+          route.fulfill({
+            status: 503,
+            json: { error: "Saved analysis is temporarily unavailable." },
+          }),
+        );
       return route.fulfill({
         json: {
           enabled: true,
@@ -274,8 +283,8 @@ for (const width of [390, 1280]) {
             snapshot,
             item_id: 1,
             key: item.key,
-            status: "failed",
-            phase: "llm",
+            status: "ready",
+            fresh: true,
             revision,
             clarification: text,
           },
@@ -284,19 +293,34 @@ for (const width of [390, 1280]) {
     });
     try {
       await page.setViewportSize({ width, height: 1000 });
-      await page.goto("/item/1?tab=analysis");
+      await page.goto("/item/1");
+      const historyLength = await page.evaluate(() => window.history.length);
+      await page
+        .getByRole("link", { name: "Clarify this product", exact: true })
+        .click();
+      await expect(page).toHaveURL(/#clarify-product$/);
+      expect(await page.evaluate(() => window.history.length)).toBe(
+        historyLength,
+      );
       const history = page.getByRole("region", {
         name: "AI results & activity",
       });
-      await history
-        .getByRole("button", { name: "Clarify this product", exact: true })
-        .click();
       const panel = history.getByRole("region", {
         name: "Correct or clarify analysis",
       });
-      await panel
-        .getByLabel("Clarification or corrected offer text")
-        .fill("The package contains 500 g.");
+      const clarification = panel.getByLabel(
+        "Clarification or corrected offer text",
+      );
+      await expect(panel.getByText("Loading saved analysis…")).toBeVisible();
+      await clarification.fill("The package contains 500 g.");
+      firstRead.resolve();
+      await expect(panel.getByRole("alert")).toContainText(
+        "temporarily unavailable",
+      );
+      await expect(clarification).toHaveValue("The package contains 500 g.");
+      await panel.getByRole("button", { name: "Check again" }).click();
+      await expect(panel).toContainText("will start a fresh analysis");
+      await expect(clarification).toHaveValue("The package contains 500 g.");
       await expect(
         panel.getByRole("button", { name: "Save & reanalyze" }),
       ).toBeDisabled();
@@ -317,9 +341,7 @@ for (const width of [390, 1280]) {
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(width);
-      await panel
-        .getByRole("link", { name: "Edit product details", exact: true })
-        .click();
+      await page.getByRole("link", { name: "Edit item", exact: true }).click();
       await expect(
         page.getByRole("tab", { name: "Overview", exact: true }),
       ).toHaveAttribute("aria-selected", "true");
@@ -327,6 +349,7 @@ for (const width of [390, 1280]) {
       await page.getByRole("tab", { name: "AI analysis", exact: true }).click();
       await expect(panel).toBeVisible();
     } finally {
+      firstRead.resolve();
       if (previous) fs.writeFileSync(file, previous);
       else fs.rmSync(file, { force: true });
     }

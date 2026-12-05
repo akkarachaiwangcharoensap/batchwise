@@ -48,13 +48,14 @@ export async function GET(req: Request, context: ItemActionContext) {
       item_id: item.item_id,
       ...selected,
     });
+    const access = enrichmentStatus(
+      result.recovery?.scope === "item" ? item.item_id : undefined,
+    );
     return NextResponse.json(
       {
-        ...enrichmentStatus(
-          result.recovery?.scope === "item" ? item.item_id : undefined,
-        ),
+        ...access,
         recovery: result.recovery ?? null,
-        reason: result.error,
+        reason: result.error ?? access.reason,
       },
       { headers },
     );

@@ -1,4 +1,4 @@
-import { openItemEditor } from "./item-editor";
+import { openComparisonQuantity, openItemEditor } from "./item-editor";
 import { test, expect } from "./fixtures";
 import Database from "better-sqlite3";
 
@@ -38,7 +38,7 @@ test("shared price corrections persist and update browsing, units, benchmarks an
     .getByRole("button", { name: "Add Apples 1 kg to watchlist", exact: true })
     .click();
   const reference = page.locator(".reference-context");
-  await openItemEditor(page);
+  await openComparisonQuantity(page);
   await reference.getByRole("radio", { name: /For the whole package/ }).check();
   await reference
     .getByLabel("Package weight or count", { exact: true })
@@ -90,7 +90,7 @@ test("shared price corrections persist and update browsing, units, benchmarks an
       form.getByLabel("Flyer price ($)", { exact: true }),
     ).toHaveValue("1.50");
     await page
-      .getByRole("button", { name: "Use source price", exact: true })
+      .getByRole("button", { name: "Restore source price", exact: true })
       .click();
     await expect(page.locator(".detail__price .price__amount")).toContainText(
       "$2.00",
@@ -100,7 +100,7 @@ test("shared price corrections persist and update browsing, units, benchmarks an
       "$1.00 per kg",
     );
     await expect(
-      page.getByRole("button", { name: "Use source price", exact: true }),
+      page.getByRole("button", { name: "Restore source price", exact: true }),
     ).toHaveCount(0);
     const db = new Database("/tmp/flyer-web-e2e/flyers.db", { readonly: true });
     expect(

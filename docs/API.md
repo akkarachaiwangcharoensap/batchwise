@@ -208,6 +208,11 @@ fields `clarification_applied`, `applied_fields` (changed or confirmed fields)
 and `review` describe whether the current saved clarification reached application
 and which checks remain unresolved.
 
+An eligible item with a source-current audit result and no retryable snapshot
+can return `scope: "item"` and `fresh: true`. Submit the returned snapshot and
+revision with nonblank clarification through the same POST. This starts an
+individual analysis with the saved clarification and keeps manual corrections.
+
 Protected `POST` to that route accepts
 `{key, scope, snapshot, revision, clarification}`. Clarification is at most 2,000
 characters; bodies retain the 8 KiB item-action limit. Current source identity,

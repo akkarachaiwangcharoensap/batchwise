@@ -36,12 +36,8 @@ test("item help supports hover, click and Escape, and controls respect reduced m
   await help.press("Escape");
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await openItemEditor(page);
-  await expect(page.getByLabel("Store", { exact: true })).toHaveValue(
+  await expect(page.locator(".detail__info > .eyebrow")).toHaveText(
     "Fixture Store",
-  );
-  await expect(page.getByLabel("Store", { exact: true })).toHaveAttribute(
-    "readonly",
-    "",
   );
   await expect(page.getByLabel("Brand", { exact: true })).toHaveCount(0);
   expect(

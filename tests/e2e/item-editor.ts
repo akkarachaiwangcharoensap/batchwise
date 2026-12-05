@@ -9,3 +9,10 @@ export async function openItemEditor(page: Page, tab = "Price & size") {
     await page.getByRole("link", { name: "Edit item", exact: true }).click();
   await editor.getByRole("tab", { name: tab, exact: true }).click();
 }
+
+export async function openComparisonQuantity(page: Page) {
+  await openItemEditor(page, "Comparison");
+  const disclosure = page.locator("#edit-item .quantity-adjustment");
+  if ((await disclosure.getAttribute("open")) === null)
+    await disclosure.locator("summary").click();
+}

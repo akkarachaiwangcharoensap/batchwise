@@ -579,3 +579,59 @@ def test_clarified_extraction_uses_precedence_prompt_without_changing_normal_pro
     assert transport.call_args.kwargs["ocr_text"] == text
     assert "take precedence" in transport.call_args.kwargs["text_prompt"]
     assert "take precedence" not in extract.TEXT_PROMPT
+
+
+def test_current_audit_without_snapshot_starts_an_individual_analysis_with_clarification(
+    source, tmp_path, monkeypatch
+):
+    import os
+    from types import SimpleNamespace
+
+    from grocery_pipeline import jobs
+    from grocery_pipeline.common.db import atomic_json, read_json
+    from grocery_pipeline.enrichment.history import identity, record
+
+    config, calls, _, application = setup(source, tmp_path, monkeypatch)
+    root = config.state / "enrichment"
+    current = weekly.source_inventory(source, [11])[0]
+    record(root, current, "validation", "succeeded", result={"status": "needs_review"})
+    atomic_json(root / "latest.json", {"snapshot": "a" * 64})
+    prior_week = (root / "latest.json").read_bytes()
+
+    state = inspect(config, 11)
+    assert state["fresh"] is True and state["scope"] == "item"
+    draft = "One 500 g package for $2."
+    recovery = prepare(config, request(config, text=draft))
+    assert recovery["fresh"] is True
+    assert inspect(config, 11)["clarification"] == draft
+    with monkeypatch.context() as enqueue_mock:
+        enqueue_mock.setattr(jobs.subprocess, "Popen", lambda *a, **k: SimpleNamespace(pid=os.getpid()))
+        job = jobs.enqueue(
+            config,
+            "enrichment",
+            analysis_action="restart",
+            item_id=11,
+            item_key=identity(current),
+            analysis_recovery=recovery,
+        )
+    assert job["analysis_recovery"] == recovery
+    model = weekly.text_extract
+    extract = Mock(side_effect=lambda data, server: model(json.loads(data)["original_ocr"], server))
+    monkeypatch.setattr(weekly, "text_extract", extract)
+    result = weekly.run_weekly(
+        config,
+        action="restart",
+        item_id=11,
+        item_key=identity(current),
+        recovery=recovery,
+    )
+    assert result["enrichment_status"] == "done"
+    assert calls.count("ocr") == extract.call_count == application.call_count == 1
+    assert json.loads(extract.call_args.args[0])["user_clarification"] == draft
+    assert application.call_args.kwargs["replacement"] is None
+    assert (root / "latest.json").read_bytes() == prior_week
+    after = inspect(config, 11)
+    assert not after.get("fresh") and after["snapshot"] == result["snapshot"]
+    assert after["clarification"] == draft and after["clarification_applied"]
+    report = read_json(root / "item-runs" / "11" / result["snapshot"] / "report.json")
+    assert report["keep_manual_corrections"] is True

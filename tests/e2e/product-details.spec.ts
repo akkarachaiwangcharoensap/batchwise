@@ -5,7 +5,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { CATEGORY_KEY_SQL } from "../../lib/category-overrides";
 import { PRICE_KEY_SQL } from "../../lib/price-overrides";
-import { openItemEditor } from "./item-editor";
+import { openComparisonQuantity, openItemEditor } from "./item-editor";
 
 test("product edits reach Browse and change history can be deleted without reverting them", async ({
   page,
@@ -53,12 +53,8 @@ test("product edits reach Browse and change history can be deleted without rever
   await editor
     .getByLabel("Product name", { exact: true })
     .fill("Crisp red test apples");
-  await expect(editor.getByLabel("Store", { exact: true })).toHaveValue(
+  await expect(page.locator(".detail__info > .eyebrow")).toHaveText(
     "Fixture Store",
-  );
-  await expect(editor.getByLabel("Store", { exact: true })).toHaveAttribute(
-    "readonly",
-    "",
   );
   await editor
     .getByLabel("Description", { exact: true })
@@ -214,7 +210,7 @@ test("reopening the item editor loads the latest saved properties", async ({
     await expect(
       editor.getByLabel("Product name", { exact: true }),
     ).toHaveValue(details.name);
-    await expect(editor.getByLabel("Store", { exact: true })).toHaveValue(
+    await expect(page.locator(".detail__info > .eyebrow")).toHaveText(
       "Fixture Store",
     );
     await expect(
@@ -247,7 +243,7 @@ test("reopening the item editor loads the latest saved properties", async ({
     await page.reload();
     await openItemEditor(page);
     await expect(description).toHaveValue("Updated again\nSecond line");
-    await expect(editor.getByLabel("Store", { exact: true })).toHaveValue(
+    await expect(page.locator(".detail__info > .eyebrow")).toHaveText(
       "Fixture Store",
     );
     await description.fill("");
@@ -264,7 +260,7 @@ test("reopening the item editor loads the latest saved properties", async ({
     await expect(
       editor.getByLabel("Product name", { exact: true }),
     ).toHaveValue(item.name);
-    await expect(editor.getByLabel("Store", { exact: true })).toHaveValue(
+    await expect(page.locator(".detail__info > .eyebrow")).toHaveText(
       "Fixture Store",
     );
     await expect(
@@ -338,7 +334,7 @@ test("manual comparison edits are recorded in the item's change history", async 
   page,
 }) => {
   await page.goto("/item/347?province=ON");
-  await openItemEditor(page);
+  await openComparisonQuantity(page);
   const editor = page.locator("#edit-item");
   await editor.getByRole("radio", { name: /For the whole package/ }).check();
   await editor.getByLabel("Package unit", { exact: true }).selectOption("kg");

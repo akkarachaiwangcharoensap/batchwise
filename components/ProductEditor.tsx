@@ -199,15 +199,6 @@ export default function ProductEditor({
     <form className="product-edit-form" onSubmit={submit} aria-busy={busy}>
       <fieldset disabled={disabled || busy}>
         <legend className="sr-only">Product text and quantity</legend>
-        <div className="grid min-w-0 gap-1">
-          <label htmlFor={`${fieldPrefix}-store`}>Store</label>
-          <input
-            id={`${fieldPrefix}-store`}
-            className="input w-full"
-            value={saved.merchant}
-            readOnly
-          />
-        </div>
         {fields.map(({ id, label, limit }) => (
           <div className="grid min-w-0 gap-1" key={id}>
             <label htmlFor={`${fieldPrefix}-${id}`}>{label}</label>

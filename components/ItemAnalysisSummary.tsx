@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import type { FlyerItem, Job } from "@/lib/types";
 import {
   analysisStages,
@@ -11,6 +12,7 @@ import {
 import Icon from "./ui/Icon";
 import CategoryLabel from "./CategoryLabel";
 import LocalDate from "./LocalDate";
+import Button from "./ui/Button";
 
 export function ItemAnalysisStages({
   item,
@@ -59,6 +61,7 @@ export default function ItemAnalysisSummary({
   job?: Job | null;
   replacement?: { status: string };
 }) {
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
   const automatic = item.provenance?.automatic;
   const proposal = item.provenance?.proposal;
   const clarified = !!proposal?.clarification;
@@ -104,11 +107,11 @@ export default function ItemAnalysisSummary({
   const reference = referenceOutcome(proposal, replacement);
   return (
     <div className="item-ai-summary">
-      <div className="item-ai-outcome" data-state={state} role="status">
+      <div className="item-ai-outcome" data-state={state}>
         <span className="item-ai-outcome-icon">
           <Icon name={state === "done" ? "check" : "info"} size="lg" />
         </span>
-        <div>
+        <div role="status">
           <strong>{outcome}</strong>
           <span>
             {running
@@ -126,6 +129,18 @@ export default function ItemAnalysisSummary({
                     : "Check this offer’s details and possible price reference."}
           </span>
         </div>
+        {state === "review" && (
+          <Button
+            type="button"
+            className="item-ai-review-button"
+            onClick={() => {
+              reviewHeading.current?.focus({ preventScroll: true });
+              reviewHeading.current?.scrollIntoView({ block: "start" });
+            }}
+          >
+            Review item
+          </Button>
+        )}
         {automatic?.updated_at && !running && (
           <span className="item-ai-updated">
             Updated{" "}
@@ -207,23 +222,33 @@ export default function ItemAnalysisSummary({
               )}
             </p>
           )}
-          {areas.length > 0 && (
+          {review && (
             <div className="item-ai-review">
-              <h3>What needs attention</h3>
-              <ul aria-label="Areas to review">
-                {areas.map((area) => (
-                  <li key={area.key}>
-                    <span className="item-ai-review-label">
-                      <Icon name="info" />
-                      {area.label}
-                    </span>
-                    <span>{area.help}</span>
-                    {["price", "quantity"].includes(area.key) && (
-                      <code>{proposalText(proposal, `${area.key}_text`)}</code>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <h3 ref={reviewHeading} tabIndex={-1}>
+                What needs attention
+              </h3>
+              {areas.length === 0 ? (
+                <p className="fineprint">
+                  Check the suggested details against the original flyer.
+                </p>
+              ) : (
+                <ul aria-label="Areas to review">
+                  {areas.map((area) => (
+                    <li key={area.key}>
+                      <span className="item-ai-review-label">
+                        <Icon name="info" />
+                        {area.label}
+                      </span>
+                      <span>{area.help}</span>
+                      {["price", "quantity"].includes(area.key) && (
+                        <code>
+                          {proposalText(proposal, `${area.key}_text`)}
+                        </code>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
           <p className="fineprint item-ai-meaning">

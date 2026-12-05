@@ -3,7 +3,6 @@ import { IconButton } from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 import Link from "next/link";
 import { statscanProductUrl } from "@/lib/statscan-link";
-import InfoTip from "./InfoTip";
 import PriceComparisonBars from "./PriceComparisonBars";
 
 import { useSyncExternalStore } from "react";
@@ -566,30 +565,6 @@ export default function BenchmarkLookup({
       aria-labelledby="reference-heading"
       aria-busy={loading}
     >
-      <header className="reference-header">
-        <div>
-          <h2 id="reference-heading">How this price compares</h2>
-        </div>
-        <div
-          className="reference-actions"
-          role="group"
-          aria-label="Reference actions"
-        >
-          <ItemEditLink
-            className="reference-action reference-action--primary"
-            tab="reference"
-          >
-            {product ? "Change reference" : "Choose reference"}
-          </ItemEditLink>
-          {product && (
-            <IconButton
-              icon="close"
-              label="Remove reference"
-              onClick={removeReference}
-            />
-          )}
-        </div>
-      </header>
       <ItemEditor>
         <ItemEditorPanel tab="price">
           <section
@@ -598,149 +573,11 @@ export default function BenchmarkLookup({
           >
             <h3 id="flyer-details-heading">Flyer details</h3>
             <PriceEditor item={item} />
-            <ProductEditor item={item} mode={writeMode} />
-          </section>
-          <section
-            className="item-editor__section item-editor__section--wide quantity-adjustment"
-            aria-label="Edit quantity and pricing basis"
-          >
-            <h3>
-              Comparison quantity{" "}
-              <InfoTip label="About comparison quantity">
-                Use the flyer quantity above to correct this product everywhere.
-                These settings control how the selected reference is calculated.
-              </InfoTip>
-            </h3>{" "}
-            <fieldset className="flyer-pricing-options">
-              <legend>How is {statedPrice} listed in the flyer?</legend>
-              {!storedQuantityProblem(item) ? (
-                <label>
-                  <input
-                    type="radio"
-                    name={`flyer-pricing-${item.item_id}`}
-                    checked={pricingMode === "stored"}
-                    onChange={() => {
-                      setAssumed(false);
-                      edited();
-                      setPricingMode("stored");
-                      setQuantity("");
-                    }}
-                  />
-                  <span>
-                    <strong>Use the flyer’s size or rate</strong>
-                    <small>
-                      {item.calc_basis ?? "Keep the existing flyer calculation"}
-                    </small>
-                  </span>
-                </label>
-              ) : null}
-              <label>
-                <input
-                  type="radio"
-                  name={`flyer-pricing-${item.item_id}`}
-                  checked={pricingMode === "rate"}
-                  onClick={() => {
-                    if (pricingMode === "rate" && quantity === "") {
-                      edited();
-                      setQuantity("1");
-                    }
-                  }}
-                  onChange={() => {
-                    setAssumed(false);
-                    edited();
-                    setPricingMode("rate");
-                    setQuantity("1");
-                  }}
-                />
-                <span>
-                  <strong>Per lb, kg, or another unit</strong>
-                  <small>For example, {statedPrice}/lb</small>
-                </span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name={`flyer-pricing-${item.item_id}`}
-                  checked={pricingMode === "package"}
-                  onChange={() => {
-                    setAssumed(false);
-                    edited();
-                    setPricingMode("package");
-                    setQuantity("");
-                  }}
-                />
-                <span>
-                  <strong>For the whole package</strong>
-                  <small>For example, {statedPrice} for a 500 g bag</small>
-                </span>
-              </label>
-            </fieldset>
-            <div className="quantity-inputs">
-              {pricingMode === "package" ? (
-                <label>
-                  Package weight or count
-                  <input
-                    className="input w-full"
-                    type="number"
-                    min="0"
-                    step="any"
-                    placeholder="Enter amount"
-                    value={quantity}
-                    onChange={(e) => {
-                      setAssumed(false);
-                      edited();
-                      setQuantity(e.target.value);
-                    }}
-                  />
-                </label>
-              ) : null}
-              {pricingMode !== "stored" ? (
-                <label>
-                  {pricingMode === "rate" ? "Priced per" : "Package unit"}
-                  <select
-                    className="select w-full"
-                    aria-label={
-                      pricingMode === "rate" ? "Priced per" : "Package unit"
-                    }
-                    value={quantityUnit}
-                    onChange={(e) => {
-                      setAssumed(false);
-                      edited();
-                      setQuantityUnit(e.target.value);
-                      if (pricingMode === "rate") setQuantity("1");
-                    }}
-                  >
-                    {Object.keys(QUANTITY_UNITS).map((u) => (
-                      <option key={u} value={u}>
-                        {UNIT_LABELS[u as keyof typeof QUANTITY_UNITS]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-            </div>
             <p className="fineprint">
-              {pricingMode === "stored"
-                ? "Using the quantity recorded in the flyer data. Choose another option to correct it."
-                : pricingMode === "rate"
-                  ? "Choose the unit printed next to the price. No package weight is needed."
-                  : "Enter the total weight or number of items included in the price."}
+              Price saves automatically. Use Save product details for name,
+              description and quantity.
             </p>
-            {editorPrice != null && basis ? (
-              <p className="flyer-pricing-preview" role="status">
-                <span className="mb-1 block text-xs font-medium text-muted">
-                  Comparison preview
-                </span>
-                {pricingMode === "stored"
-                  ? "Flyer size or rate"
-                  : pricingMode === "rate"
-                    ? `${statedPrice} per ${quantityUnit}`
-                    : `${statedPrice} for ${quantity} ${quantityUnit}`}
-                {" → "}
-                <strong>{displayedPrice(editorPrice, basis)}</strong>{" "}
-                (calculated)
-              </p>
-            ) : null}
+            <ProductEditor item={item} mode={writeMode} />
           </section>
         </ItemEditorPanel>
         <ItemEditorPanel tab="reference">
@@ -1055,6 +892,146 @@ export default function BenchmarkLookup({
               Reset to suggested reference
             </button>
           </section>
+          <details
+            className="item-editor__section item-editor__section--wide quantity-adjustment"
+            aria-label="Edit quantity and pricing basis"
+          >
+            <summary>Comparison quantity</summary>
+            <p className="fineprint">
+              Use a different size or unit for this comparison. To correct the
+              offer itself, use Price &amp; size.
+            </p>
+            <fieldset className="flyer-pricing-options">
+              <legend>How is {statedPrice} listed in the flyer?</legend>
+              {!storedQuantityProblem(item) ? (
+                <label>
+                  <input
+                    type="radio"
+                    name={`flyer-pricing-${item.item_id}`}
+                    checked={pricingMode === "stored"}
+                    onChange={() => {
+                      setAssumed(false);
+                      edited();
+                      setPricingMode("stored");
+                      setQuantity("");
+                    }}
+                  />
+                  <span>
+                    <strong>Use the flyer’s size or rate</strong>
+                    <small>
+                      {item.calc_basis ?? "Keep the existing flyer calculation"}
+                    </small>
+                  </span>
+                </label>
+              ) : null}
+              <label>
+                <input
+                  type="radio"
+                  name={`flyer-pricing-${item.item_id}`}
+                  checked={pricingMode === "rate"}
+                  onClick={() => {
+                    if (pricingMode === "rate" && quantity === "") {
+                      edited();
+                      setQuantity("1");
+                    }
+                  }}
+                  onChange={() => {
+                    setAssumed(false);
+                    edited();
+                    setPricingMode("rate");
+                    setQuantity("1");
+                  }}
+                />
+                <span>
+                  <strong>Per lb, kg, or another unit</strong>
+                  <small>For example, {statedPrice}/lb</small>
+                </span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name={`flyer-pricing-${item.item_id}`}
+                  checked={pricingMode === "package"}
+                  onChange={() => {
+                    setAssumed(false);
+                    edited();
+                    setPricingMode("package");
+                    setQuantity("");
+                  }}
+                />
+                <span>
+                  <strong>For the whole package</strong>
+                  <small>For example, {statedPrice} for a 500 g bag</small>
+                </span>
+              </label>
+            </fieldset>
+            <div className="quantity-inputs">
+              {pricingMode === "package" ? (
+                <label>
+                  Package weight or count
+                  <input
+                    className="input w-full"
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="Enter amount"
+                    value={quantity}
+                    onChange={(e) => {
+                      setAssumed(false);
+                      edited();
+                      setQuantity(e.target.value);
+                    }}
+                  />
+                </label>
+              ) : null}
+              {pricingMode !== "stored" ? (
+                <label>
+                  {pricingMode === "rate" ? "Priced per" : "Package unit"}
+                  <select
+                    className="select w-full"
+                    aria-label={
+                      pricingMode === "rate" ? "Priced per" : "Package unit"
+                    }
+                    value={quantityUnit}
+                    onChange={(e) => {
+                      setAssumed(false);
+                      edited();
+                      setQuantityUnit(e.target.value);
+                      if (pricingMode === "rate") setQuantity("1");
+                    }}
+                  >
+                    {Object.keys(QUANTITY_UNITS).map((u) => (
+                      <option key={u} value={u}>
+                        {UNIT_LABELS[u as keyof typeof QUANTITY_UNITS]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+            <p className="fineprint">
+              {pricingMode === "stored"
+                ? "Using the quantity recorded in the flyer data. Choose another option to correct it."
+                : pricingMode === "rate"
+                  ? "Choose the unit printed next to the price. No package weight is needed."
+                  : "Enter the total weight or number of items included in the price."}
+            </p>
+            {editorPrice != null && basis ? (
+              <p className="flyer-pricing-preview" role="status">
+                <span className="mb-1 block text-xs font-medium text-muted">
+                  Comparison preview
+                </span>
+                {pricingMode === "stored"
+                  ? "Flyer size or rate"
+                  : pricingMode === "rate"
+                    ? `${statedPrice} per ${quantityUnit}`
+                    : `${statedPrice} for ${quantity} ${quantityUnit}`}
+                {" → "}
+                <strong>{displayedPrice(editorPrice, basis)}</strong>{" "}
+                (calculated)
+              </p>
+            ) : null}
+          </details>
         </ItemEditorPanel>
         <ItemEditorPanel tab="category">
           <section className="item-editor__section" aria-label="Edit category">
@@ -1073,6 +1050,30 @@ export default function BenchmarkLookup({
           ) : null}
         </div>
       </ItemEditor>
+      <header className="reference-header">
+        <div>
+          <h2 id="reference-heading">How this price compares</h2>
+        </div>
+        <div
+          className="reference-actions"
+          role="group"
+          aria-label="Reference actions"
+        >
+          <ItemEditLink
+            className="reference-action reference-action--primary"
+            tab="reference"
+          >
+            {product ? "Change reference" : "Choose reference"}
+          </ItemEditLink>
+          {product && (
+            <IconButton
+              icon="close"
+              label="Remove reference"
+              onClick={removeReference}
+            />
+          )}
+        </div>
+      </header>
       {product && loading && !selected ? (
         <p className="reference-loading" role="status">
           Updating comparison…

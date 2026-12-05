@@ -280,9 +280,8 @@ test("trends navigation retains flyer filters and shared disclosure semantics", 
   await expect(page).toHaveURL(/province=ON/);
   await expect(page.locator(".tile").first()).toBeVisible();
   await navigateViaHeader(page, "Price trends");
-  await expect(page.locator(".nav-menu__mobile")).toHaveText("Menu");
   await expect(page.locator(".nav-menu > summary")).toHaveAttribute(
-    "data-mobile-active",
+    "data-active",
     "true",
   );
   await page.locator(".nav-menu > summary").click();

@@ -3,8 +3,10 @@
 Batchwise helps you compare Canadian grocery flyer prices and plan your shop.
 Teal marks primary actions and flyer values; blueberry marks navigation and
 reference series. Comparison labels, units and sources explain the numbers.
-The Batchwise logo returns to Browse with your current context. On phones,
-**List** opens your deal watchlist and **Menu** contains the other destinations.
+The top navigation starts with **Browse**, **Flyers & analysis**, and
+**Watchlist** on phones and desktop. On the narrowest screens, Watchlist
+appears as **List**. Find Price trends, Your data, Settings, and How it works
+under **More**. The Batchwise logo returns to Browse with your current filters.
 Keyboard users can use **Skip to content** to pass the persistent navigation.
 
 ## Find grocery offers
@@ -139,13 +141,13 @@ Completed items are excluded by default. The app does not send email itself.
 
 ## Correct an item
 
-Use **Edit item** on the Overview tab:
+Use **Edit item** beside the product on any item tab.
 
 - **Price & size:** correct the price, name, description or explicit flyer quantity.
   Text/quantity uses **Save product details**; price edits autosave after a pause
-  or leaving the field. **Restore source price** removes a correction. Store
-  comes from the source retailer.
-- **Comparison:** choose a reference, region, relationship and pricing basis.
+  or leaving the field. **Restore source price** removes a price correction.
+- **Comparison:** choose a reference, region and relationship. Open
+  **Comparison quantity** to adjust the size or unit for that comparison.
 - **Category:** choose a correction or **Automatic** to restore the suggestion.
 
 Price corrections accept positive CAD amounts up to $100,000 with at most two
@@ -217,17 +219,20 @@ step. An interrupted operation starts again, reusing earlier saved steps. Refere
 and save errors remain retryable even if extraction succeeded. A missing suitable
 reference can be a completed result.
 
-For a failed or flagged product, choose **Clarify this product** in the results or
-item analysis. Check its stopped step and reason. **Edit product details** opens
-the existing name, description, price, quantity and category controls. Return to
-the correction panel to add clarification or corrected offer text, then choose
-**Save & reanalyze**. Explicit product names, quantities and prices in your
+When a product has an analysis result, **Clarify this product** opens the
+reanalysis form from the product summary or AI analysis tab. Weekly results
+offer the same action for failed or flagged products. Enter the corrected
+offer text and choose **Save & reanalyze**. **Review item** takes you from
+**Needs your review** to the flagged details. You can type while the form checks
+for saved analysis. If an eligible item’s earlier run is unavailable, saving
+starts a fresh analysis for that item. Use **Edit item** to correct saved
+fields directly. Explicit product names, quantities and prices in your
 clarification override conflicting flyer/OCR values. Include the units and offer
 price, such as “Apples, one 500 g package for $2.99.” The panel shows saved or
 confirmed fields and any remaining review notes. **Retry failed step** repeats an
 unfinished step; **Retry saved clarification** retries an input saved before a
 queue failure.
-Only that product is retried in its original run. User clarification is shared
+When the original run can be resumed, only that product is retried. User clarification is shared
 for that offer and labelled separately from original OCR; uncertain evidence and
 unsuitable references can still need review. A browser, runtime or storage problem
 requires repairing that problem before retrying. If saving succeeds but queuing

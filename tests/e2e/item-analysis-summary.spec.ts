@@ -114,6 +114,15 @@ for (const width of [320, 390, 1280])
       await expect(
         panel.getByText("Needs your review", { exact: true }),
       ).toBeVisible();
+      const review = panel.getByRole("button", {
+        name: "Review item",
+        exact: true,
+      });
+      await review.focus();
+      await review.press("Enter");
+      await expect(
+        panel.getByRole("heading", { name: "What needs attention" }),
+      ).toBeFocused();
       await expect(
         panel.getByRole("list", { name: "Areas to review" }).locator("li"),
       ).toHaveCount(3);

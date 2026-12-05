@@ -1,5 +1,6 @@
 """Protected recovery preparation; all writes run in a separate Python process."""
 
+import hashlib
 import json
 import re
 import sys
@@ -14,6 +15,10 @@ HASH = re.compile(r"[a-f0-9]{64}")
 
 class RecoveryConflict(ValueError):
     pass
+
+
+def fresh_snapshot(item):
+    return digest(["fresh-clarification", item["fingerprint"]])
 
 
 def root_for(config, scope, item_id):
@@ -48,6 +53,31 @@ def locate(config, item_id, scope=None, snapshot=None):
             (record.get("processed_at", ""), kind, latest, directory, report, record, clarification)
         )
     if not choices:
+        if scope in {None, "item"} and snapshot in {None, fresh_snapshot(item)}:
+            key = identity(item)
+            audit = read_json(
+                config.state
+                / "enrichment"
+                / "item-history"
+                / (hashlib.sha256(key.encode()).hexdigest() + ".json"),
+                {},
+            )
+            if (
+                audit.get("identity") == key
+                and audit.get("source_hash") == item["content_hash"]
+                and audit.get("source_price") == item["price"]
+                and audit.get("result", {}).get("status") in {"checks_passed", "needs_review", "failed"}
+            ):
+                from grocery_pipeline.enrichment.weekly import analysis_exclusion
+
+                if analysis_exclusion(config, item):
+                    raise RecoveryConflict(
+                        "This offer is no longer eligible for analysis. Use Edit item to correct it directly."
+                    )
+                fresh = fresh_snapshot(item)
+                directory = root_for(config, "item", item_id) / "pending-clarifications" / fresh
+                clarification = read_json(directory / "clarifications" / (item["key"] + ".json"), {})
+                return item, "item", fresh, directory, {}, {"status": "ready", "fresh": True}, clarification
         raise RecoveryConflict("No current saved analysis exists for this offer. Start a fresh analysis.")
     _at, scope, snapshot, directory, report, record, clarification = max(choices, key=lambda value: value[0])
     return item, scope, snapshot, directory, report, record, clarification
@@ -91,6 +121,7 @@ def inspect(config, item_id, scope=None, snapshot=None):
         "item_id": item_id,
         "key": identity(item),
         "status": record["status"],
+        **({"fresh": True} if record.get("fresh") else {}),
         "phase": record.get("phase"),
         "reason": record.get("reason"),
         "revision": clarification.get("revision", ""),
@@ -121,6 +152,11 @@ def prepare(config, request):
         item, scope, snapshot, directory, report, record, previous = locate(
             config, request["item_id"], request["scope"], request["snapshot"]
         )
+        if record.get("fresh"):
+            if not text.strip():
+                raise RecoveryConflict("Enter the corrected offer text before starting analysis.")
+            if locate(config, item["item_id"])[2] != snapshot:
+                raise RecoveryConflict("A newer analysis is available. Reload before saving.")
         if request["key"] != identity(item) or request["revision"] != previous.get("revision", ""):
             raise RecoveryConflict("This offer or clarification changed. Reload before saving.")
         from grocery_pipeline.enrichment.weekly import analysis_exclusion, ANALYSIS_CATEGORIES
@@ -146,7 +182,13 @@ def prepare(config, request):
                 if not history_file.exists():
                     atomic_json(history_file, saved)
             atomic_json(directory / "clarifications" / (item["key"] + ".json"), saved)
-        return {"scope": scope, "snapshot": snapshot, "item_id": item["item_id"], "revision": revision}
+        return {
+            "scope": scope,
+            "snapshot": snapshot,
+            "item_id": item["item_id"],
+            "revision": revision,
+            **({"fresh": True} if record.get("fresh") else {}),
+        }
 
 
 def main():
@@ -170,7 +212,7 @@ def main():
             job = enqueue(
                 config,
                 "enrichment",
-                analysis_action="resume",
+                analysis_action="restart" if recovery.get("fresh") else "resume",
                 analysis_recovery=recovery,
                 **(
                     {"item_id": item["item_id"], "item_key": identity(item)}

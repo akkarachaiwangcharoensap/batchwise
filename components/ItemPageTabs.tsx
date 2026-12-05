@@ -9,14 +9,44 @@ const tabs = [
   { id: "history", label: "Change history" },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
+export const CLARIFY_HASH = "#clarify-product";
+
+export function ItemClarifyLink() {
+  return (
+    <a
+      className="btn item-clarify-link"
+      href={CLARIFY_HASH}
+      onClick={(event) => {
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        event.preventDefault();
+        const oldURL = location.href;
+        history.replaceState(null, "", CLARIFY_HASH);
+        window.dispatchEvent(
+          new HashChangeEvent("hashchange", { oldURL, newURL: location.href }),
+        );
+      }}
+    >
+      Clarify this product
+    </a>
+  );
+}
 
 export default function ItemPageTabs({
   initialTab,
+  header,
   overview,
   analysis,
   history: changeHistory,
 }: {
   initialTab?: string;
+  header: ReactNode;
   overview: ReactNode;
   analysis: ReactNode;
   history: ReactNode;
@@ -38,7 +68,8 @@ export default function ItemPageTabs({
     function readLocation() {
       const url = new URL(location.href);
       const tab = url.searchParams.get("tab");
-      if (location.hash === "#extraction-history") setActive("analysis");
+      if (url.hash === "#extraction-history" || url.hash === CLARIFY_HASH)
+        setActive("analysis");
       else if (itemEditorTab(url.hash)) {
         if (tab) {
           url.searchParams.delete("tab");
@@ -76,7 +107,8 @@ export default function ItemPageTabs({
   }
 
   return (
-    <>
+    <div className="item-workspace" data-tab={active}>
+      {header}
       <div className="offer-tabs" role="tablist" aria-label="Flyer item">
         {tabs.map((tab, index) => (
           <button
@@ -125,6 +157,6 @@ export default function ItemPageTabs({
                 : null}
         </div>
       ))}
-    </>
+    </div>
   );
 }

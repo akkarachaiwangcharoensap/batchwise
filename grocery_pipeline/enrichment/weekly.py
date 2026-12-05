@@ -317,7 +317,12 @@ def _run_weekly(
             if re.fullmatch(r"[a-f0-9]{64}", old_snapshot)
             else {}
         )
-        if recovery is not None and (action != "resume" or recovery.get("snapshot") != old_snapshot):
+        fresh_clarification = bool(recovery and recovery.get("fresh"))
+        if (
+            recovery is not None
+            and not fresh_clarification
+            and (action != "resume" or recovery.get("snapshot") != old_snapshot)
+        ):
             return {
                 "message": "The saved analysis changed. Reload before retrying this product.",
                 "enrichment_status": "failed",
@@ -357,6 +362,26 @@ def _run_weekly(
                 "enrichment_status": "failed",
                 "code": reason,
             }
+        if fresh_clarification:
+            from grocery_pipeline.enrichment.recovery import RecoveryConflict, locate
+
+            try:
+                target, _, pending_snapshot, _, _, pending, clarification = locate(config, item_id)
+            except RecoveryConflict:
+                pending, pending_snapshot, clarification = {}, None, {}
+            if (
+                action != "restart"
+                or not pending.get("fresh")
+                or pending_snapshot != recovery["snapshot"]
+                or not clarification.get("text")
+                or clarification["revision"] != recovery["revision"]
+                or clarification["source_fingerprint"] != target["fingerprint"]
+            ):
+                return {
+                    "message": "The offer or clarification changed. Reload before retrying.",
+                    "enrichment_status": "failed",
+                    "code": "resume_item_changed",
+                }
         corrections = category_overrides()
         categories = scope_categories(config)
         inputs, skipped = [], []
@@ -426,9 +451,10 @@ def _run_weekly(
         directory.mkdir(mode=0o700, exist_ok=True)
         file = directory / "report.json"
         previous = read_json(file, {})
+        keep_manual = fresh_clarification or bool(previous.get("keep_manual_corrections"))
         replacement = (
             previous.get("replacement_start", replacement_start(config, item_id))
-            if item_id is not None
+            if item_id is not None and not keep_manual
             else None
         )
         report = {
@@ -437,6 +463,7 @@ def _run_weekly(
             "basis": basis,
             **({"item_id": item_id} if item_id is not None else {}),
             **({"replacement_start": replacement} if item_id is not None else {}),
+            **({"keep_manual_corrections": True} if keep_manual else {}),
             "policy_version": POLICY_VERSION,
             **({"selection": selection} if selection is not None else {}),
             "skipped": skipped,
@@ -460,7 +487,14 @@ def _run_weekly(
             "reference_precision": None,
             "review_required": True,
         }
-        atomic_json(root / "latest.json", {"snapshot": snapshot})
+        if fresh_clarification:
+            atomic_json(directory / "clarifications" / (target["key"] + ".json"), clarification)
+            atomic_json(
+                directory / "clarifications" / "history" / (clarification["revision"] + ".json"),
+                clarification,
+            )
+            # Publish a resumable basis before publishing the latest pointer.
+            atomic_json(file, report)
         catalog = checkpoints.catalog_basis(config)
         clarifications = {
             it["key"]: read_json(directory / "clarifications" / (it["key"] + ".json"), {}) for it in inputs
@@ -473,6 +507,7 @@ def _run_weekly(
                     "enrichment_status": "failed",
                     "code": "resume_item_changed",
                 }
+        atomic_json(root / "latest.json", {"snapshot": snapshot})
         retained = {}
         reusable = set()
         for it in inputs:
@@ -1135,7 +1170,7 @@ def _run_weekly(
                                         item,
                                         record.get("source_fields", record["fields"]),
                                         record["ocr"]["text"],
-                                        replace=item_id is not None and not recovery,
+                                        replace=item_id is not None and not recovery and not keep_manual,
                                     )
                                     proposed, reasons, review = clarification_policy.merge_candidates(
                                         proposed, reasons, review, record.get("clarified_updates", {})

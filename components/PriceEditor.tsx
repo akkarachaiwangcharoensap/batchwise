@@ -1,5 +1,4 @@
 "use client";
-import Button from "./ui/Button";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { FlyerItem } from "@/lib/types";
@@ -11,13 +10,7 @@ import SaveFeedback from "./SaveFeedback";
 import { useItemEditorOpen } from "./ItemEditor";
 
 type Mode = "local" | "token" | "disabled";
-export default function PriceEditor({
-  item,
-  resetOnly = false,
-}: {
-  item: FlyerItem;
-  resetOnly?: boolean;
-}) {
+export default function PriceEditor({ item }: { item: FlyerItem }) {
   const router = useRouter(),
     inFlight = useRef(false);
   const open = useItemEditorOpen();
@@ -92,11 +85,7 @@ export default function PriceEditor({
     )
       return;
     if (mode === "token" && !token) {
-      setMessage(
-        resetOnly
-          ? "Enter the reset price token, then try again."
-          : "Enter the editing token to save automatically.",
-      );
+      setMessage("Enter the editing token to save automatically.");
       return;
     }
     inFlight.current = true;
@@ -158,35 +147,6 @@ export default function PriceEditor({
     );
     return () => clearTimeout(timer);
   }, [draft, token, mode, loading, saving, current.price, error]);
-  if (resetOnly)
-    return current.price_basis !== "manual" ? null : (
-      <div className="source-price-reset" aria-busy={saving}>
-        <Button
-          type="button"
-          disabled={saving || loading || !mode || mode === "disabled"}
-          onClick={() => void save(null)}
-        >
-          {saving ? "Restoring price…" : "Use source price"}
-        </Button>
-        {mode === "token" && (
-          <label>
-            Reset price token
-            <input
-              type="password"
-              autoComplete="off"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
-          </label>
-        )}
-        {mode === "disabled" && (
-          <p className="fineprint">
-            Price editing is unavailable on this server.
-          </p>
-        )}
-        <SaveFeedback error={error} saving={saving} message={message} />
-      </div>
-    );
   return (
     <div className="price-editor">
       <form

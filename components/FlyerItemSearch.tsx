@@ -255,9 +255,11 @@ export default function FlyerItemSearch({
       </div>
       <Button
         type="submit"
+        className="flyer-item-search__submit"
         disabled={buttonLabel !== "Search" && !value.trim()}
       >
-        {buttonLabel}
+        <span>{buttonLabel}</span>
+        <Icon name="search" className="flyer-item-search__submit-icon" />
       </Button>
     </form>
   );

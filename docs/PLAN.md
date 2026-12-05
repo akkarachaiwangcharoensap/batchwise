@@ -2,6 +2,72 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 88. Item review and clarification availability — December 5, 2026
+
+The clarification textarea depended on a current retryable snapshot, while the
+item page can display a source-current review from an older run. A read-only
+inspection found 832 failed or flagged audit records without a current retryable
+snapshot. That count includes offers that may no longer be eligible for analysis.
+
+Keep drafting independent of loading and retry availability. For an eligible
+offer with source-current audit history and no retryable snapshot, save the
+clarification and start an individual analysis using it. Preserve manual edits
+and existing weekly results. Add a Review item action to the review message,
+and use short transitions and scrolling that respect reduced-motion settings.
+
+The draft now stays editable while the form is loading or recovering from a
+lookup error. Save waits for a valid offer and revision. For eligible older
+results, the worker saves the clarification before queueing an individual run,
+then copies it into that run before publishing its resume pointer. It preserves
+manual corrections even when the new run is interrupted and resumed. An older
+result still needs a current offer identity, active dates, and supported category.
+
+The read-only local inspection found 377 of the 832 records could use the new
+path. The other 455 were stale or ineligible. Offline validation passed 377
+Python tests, 167 Node tests, and 20 browser cases covering draft preservation,
+queue retry, review focus, reduced scrolling motion, and search placement.
+Production build, source lint, formatting, and repository checks passed.
+
+## 87. Primary navigation and item corrections — December 5, 2026
+
+Flyers & analysis was behind the phone menu and followed Watchlist and Price
+trends on desktop. Item corrections sat under the comparison heading alongside
+a second quantity control with a different purpose. The item header disappeared
+outside Overview, and clarification required finding the analysis panel first.
+
+Prioritize Browse and Flyers & analysis in the shared header and retain
+Watchlist as a direct destination. Keep the existing flyer workspace and its
+bookmarkable sections. Keep a shared product header and direct edit/clarify
+entry points on the item page. Separate flyer corrections from comparison
+settings. Verify navigation order, narrow layouts, saved Browse context,
+editing, clarification, and existing links with offline browser fixtures.
+
+The shared bar now presents Browse, Flyers & analysis, and Watchlist before
+More. More contains Price trends, Your data, Settings, and How it works.
+The flyer workspace keeps its current route and tabs. Fetch Flyers offers a
+direct transition to Offer Analysis with focus moved to the selected tab.
+
+The item header is shared across Overview, AI analysis, and Change history.
+Edit item opens the existing editor with flyer price and product details first.
+Comparison quantity lives in a disclosure on the Comparison tab, beside the
+reference it affects. The product summary displays the retailer directly and
+offers a shortcut to the clarification form when analysis exists. That shortcut
+replaces the item URL fragment so the Browse return path avoids an extra entry.
+
+Verification included 167 passing Node tests and 23 passing production browser
+cases on the final build. Those browser cases cover 320–1280 px layouts, a
+three-digit Watchlist count, keyboard focus, Browse filters, original editor
+links, edits, and clarification retry. An earlier broader selection also
+verified the guided fetch and analysis flows, comparison preferences, search,
+and save feedback. Two legacy ingest activity cases timed out while looking for
+the former Update flyers button. The current four-step fetch scenarios passed
+at 320 and 1280 px. Production build, TypeScript, source lint, formatting,
+repository checks, and whitespace checks passed.
+
+Follow-up placed search beside the logo, before the desktop navigation links
+and in the same reading order on mobile. The production build and six
+responsive navigation and search cases passed across 320–1280 px.
+
 ## 86. Clarification precedence and recovery feedback — December 5, 2026
 
 **Phases 1–2 checkpoint for the requested revision.** Recovery already includes

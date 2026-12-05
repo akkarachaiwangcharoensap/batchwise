@@ -1,5 +1,5 @@
 import { savedPlan, editSavedPlan } from "./personal-data";
-import { openItemEditor } from "./item-editor";
+import { openComparisonQuantity } from "./item-editor";
 import { mockFlyerCatalog } from "./flyer-catalog";
 import { test, expect, navigateViaHeader } from "./fixtures";
 for (const width of [390, 1280]) {
@@ -207,7 +207,7 @@ test("watchlist uses current edited flyer facts and saved price details, includi
 }) => {
   await page.goto("/item/2");
   const panel = page.locator(".reference-context");
-  await openItemEditor(page);
+  await openComparisonQuantity(page);
   await panel.getByRole("radio", { name: /For the whole package/ }).check();
   await panel.getByLabel("Package weight or count", { exact: true }).fill("2");
   await panel.getByLabel("Package unit", { exact: true }).selectOption("kg");

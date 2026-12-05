@@ -7,7 +7,7 @@ import type { Job } from "@/lib/types";
 import { invalidateResults } from "@/lib/cache";
 import Button from "./ui/Button";
 import { DATA_CHANGED } from "./useDatasetRefresh";
-import { ItemEditLink } from "./ItemEditor";
+import { CLARIFY_HASH } from "./ItemPageTabs";
 
 export const recoveryStageLabels: Record<string, string> = {
   capture: "Open flyer",
@@ -31,7 +31,9 @@ export default function AnalysisRecovery({
   const router = useRouter();
   const trigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const lock = useRef(false);
+  const draftEdited = useRef(false);
   const [open, setOpen] = useState(false);
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const [access, setAccess] = useState<{
@@ -43,6 +45,8 @@ export default function AnalysisRecovery({
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [job, setJob] = useState<Job | null>(null);
@@ -58,38 +62,76 @@ export default function AnalysisRecovery({
   }, [router]);
 
   useEffect(() => {
+    if (!onItem) return;
+    function reveal() {
+      if (location.hash === CLARIFY_HASH) setOpen(true);
+    }
+    reveal();
+    window.addEventListener("hashchange", reveal);
+    return () => window.removeEventListener("hashchange", reveal);
+  }, [onItem]);
+
+  function close() {
+    setOpen(false);
+    if (onItem && location.hash === CLARIFY_HASH) {
+      const url = new URL(location.href);
+      url.searchParams.set("tab", "analysis");
+      url.hash = "";
+      history.replaceState(null, "", url);
+    }
+    trigger.current?.focus({ preventScroll: true });
+    trigger.current?.scrollIntoView({ block: "nearest" });
+  }
+
+  useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     setLoading(true);
+    setLoadError("");
     async function load() {
       try {
         const response = await fetch(endpoint + query, {
           cache: "no-store",
-          signal: controller.signal,
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(17000),
+          ]),
         });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);
         setAccess(body);
         setRecovery(body.recovery);
-        setText(body.recovery?.clarification ?? "");
+        if (!draftEdited.current) setText(body.recovery?.clarification ?? "");
         if (!body.recovery)
-          setError(
+          setLoadError(
             body.reason ??
               "No current saved analysis exists. Analyze the item again.",
           );
       } catch (error) {
-        if (!controller.signal.aborted) setError((error as Error).message);
+        if (!controller.signal.aborted) {
+          setRecovery(null);
+          setLoadError(
+            error instanceof DOMException && error.name === "TimeoutError"
+              ? "Checking saved analysis took too long."
+              : (error as Error).message,
+          );
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     }
     void load();
     return () => controller.abort();
-  }, [open, endpoint, query]);
+  }, [open, endpoint, query, loadAttempt]);
 
   useEffect(() => {
-    if (open && !loading) input.current?.focus();
-  }, [open, loading]);
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      input.current?.focus({ preventScroll: true });
+      panel.current?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   useEffect(() => {
     if (!running || !job) return;
@@ -170,6 +212,7 @@ export default function AnalysisRecovery({
       const body = await response.json();
       // Reload the saved revision even if enqueue failed, without discarding the draft.
       if (body.saved) {
+        draftEdited.current = false;
         try {
           const current = await fetch(endpoint + query, {
             cache: "no-store",
@@ -210,180 +253,187 @@ export default function AnalysisRecovery({
       <Button
         ref={trigger}
         aria-expanded={open}
-        aria-controls={id}
+        aria-controls={onItem ? CLARIFY_HASH.slice(1) : id}
         onClick={() => {
-          setOpen(!open);
+          if (open) close();
+          else setOpen(true);
           setError("");
         }}
       >
         Clarify this product
       </Button>
-      {open && (
-        <section
-          id={id}
-          aria-label="Correct or clarify analysis"
-          className="analysis-recovery-panel"
-        >
-          <h3>Clarify this product</h3>
-          {loading && <p role="status">Loading saved analysis…</p>}
-          {!loading && recovery?.phase && (
-            <p className="analysis-recovery-context">
-              <strong>
-                {recoveryStageLabels[recovery.phase] ?? "Analysis"} needs
-                another attempt
-              </strong>
-              {recovery.reason && <>. {recovery.reason}</>}
-            </p>
-          )}
+      <section
+        ref={panel}
+        id={onItem ? CLARIFY_HASH.slice(1) : id}
+        aria-label="Correct or clarify analysis"
+        className="analysis-recovery-panel"
+        hidden={!open}
+      >
+        {loading && <p role="status">Loading saved analysis…</p>}
+        {!loading && recovery?.phase && (
+          <p className="analysis-recovery-context">
+            <strong>
+              {recoveryStageLabels[recovery.phase] ?? "Analysis"} needs another
+              attempt
+            </strong>
+            {recovery.reason && <>. {recovery.reason}</>}
+          </p>
+        )}
+        <p className="fineprint">
+          Tell analysis which name, size or price to use. Include units and any
+          conditions, such as a member price.
+        </p>
+        {!loading && recovery?.fresh && (
           <p className="fineprint">
-            Enter the correct product name, package size or price. Explicit
-            details you provide take precedence over conflicting flyer text when
-            this product is analyzed again. Include units and any purchase
-            terms.
+            Your clarification will start a fresh analysis of this item.
           </p>
-          {onItem ? (
-            <ItemEditLink>Edit product details</ItemEditLink>
-          ) : (
-            <a
-              className="link-btn"
-              href={`/item/${itemId}#edit-item`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Edit product details{" "}
-              <span className="sr-only">(opens in a new tab)</span>
-            </a>
-          )}
-          <label htmlFor={`${id}-text`}>
-            Clarification or corrected offer text
-          </label>
-          <textarea
-            ref={input}
-            id={`${id}-text`}
-            className="input"
-            rows={4}
-            maxLength={2000}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            disabled={loading || !recovery || busy || running}
-            aria-describedby={`${id}-help`}
-            placeholder="For example: Apples, one 500 g package for $2.99."
-          />
-          <p id={`${id}-help`} className="fineprint">
-            Changes are shared for this offer and labelled as user
-            clarification. Original flyer evidence is kept. Details that remain
-            unclear still need review.
-          </p>
-          {!loading && recovery?.clarification_applied && !running && (
-            <div className="analysis-recovery-outcome" role="status">
-              <strong>
-                {recovery.applied_fields?.length
-                  ? "Saved product details"
-                  : "No product fields were updated"}
-              </strong>
-              {!!recovery.applied_fields?.length && (
-                <p>
-                  Saved or confirmed:{" "}
-                  {recovery.applied_fields
-                    .map(
-                      (field) =>
-                        ({
-                          name: "product name",
-                          quantity: "package size / pricing unit",
-                          reference: "price reference",
-                        })[field] ?? field,
-                    )
-                    .join(", ")}
-                  .
-                </p>
-              )}
+        )}
+        {!onItem && (
+          <a
+            className="link-btn"
+            href={`/item/${itemId}#edit-item`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Edit product details{" "}
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        )}
+        <label htmlFor={`${id}-text`}>
+          Clarification or corrected offer text
+        </label>
+        <textarea
+          ref={input}
+          id={`${id}-text`}
+          className="input"
+          rows={4}
+          maxLength={2000}
+          value={text}
+          onChange={(event) => {
+            draftEdited.current = true;
+            setText(event.target.value);
+          }}
+          readOnly={busy || running}
+          aria-describedby={`${id}-help`}
+          placeholder="For example: Apples, one 500 g package for $2.99."
+        />
+        <p id={`${id}-help`} className="fineprint">
+          Changes are shared for this offer and labelled as user clarification.
+          Original flyer evidence is kept. Details that remain unclear still
+          need review.
+        </p>
+        {!loading && recovery?.clarification_applied && !running && (
+          <div className="analysis-recovery-outcome" role="status">
+            <strong>
+              {recovery.applied_fields?.length
+                ? "Saved product details"
+                : "No product fields were updated"}
+            </strong>
+            {!!recovery.applied_fields?.length && (
               <p>
-                Analysis includes your clarification.{" "}
-                {recovery.review?.length
-                  ? "Some details still need review."
-                  : "No unresolved detail checks."}
+                Saved or confirmed:{" "}
+                {recovery.applied_fields
+                  .map(
+                    (field) =>
+                      ({
+                        name: "product name",
+                        quantity: "package size / pricing unit",
+                        reference: "price reference",
+                      })[field] ?? field,
+                  )
+                  .join(", ")}
+                .
               </p>
-              {!!recovery.review?.length && (
-                <details className="quiet-details">
-                  <summary>
-                    Details to review ({recovery.review.length})
-                  </summary>
-                  <ul>
-                    {recovery.review.map((reason) => (
-                      <li key={reason}>{reason}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </div>
-          )}
-          {access?.mode === "token" && (
-            <label>
-              Action token
-              <input
-                className="input"
-                type="password"
-                autoComplete="off"
-                value={token}
-                onChange={(event) => setToken(event.target.value)}
-              />
-            </label>
-          )}
-          {access && !access.enabled && (
-            <p className="fineprint">{access.reason}</p>
-          )}
-          <div className="actions">
-            <Button
-              variant="primary"
-              disabled={
-                !recovery ||
-                !access?.enabled ||
-                loading ||
-                busy ||
-                running ||
-                !text.trim() ||
-                (recovery.clarification_applied &&
-                  text.trim() === recovery.clarification.trim()) ||
-                (access.mode === "token" && !token)
-              }
-              onClick={() => void retry(true)}
-            >
-              {busy ? "Saving…" : running ? "Analyzing…" : "Save & reanalyze"}
-            </Button>
-            {recovery &&
-              (recovery.phase ||
-                (recovery.revision && !recovery.clarification_applied)) && (
-                <Button
-                  disabled={
-                    !recovery ||
-                    !access?.enabled ||
-                    loading ||
-                    busy ||
-                    running ||
-                    text !== recovery.clarification ||
-                    (access.mode === "token" && !token)
-                  }
-                  onClick={() => void retry(false)}
-                >
-                  {recovery.revision
-                    ? "Retry saved clarification"
-                    : "Retry failed step"}
-                </Button>
-              )}
-            <Button
-              onClick={() => {
-                setOpen(false);
-                trigger.current?.focus();
-              }}
-            >
-              Close
-            </Button>
+            )}
+            <p>
+              Analysis includes your clarification.{" "}
+              {recovery.review?.length
+                ? "Some details still need review."
+                : "No unresolved detail checks."}
+            </p>
+            {!!recovery.review?.length && (
+              <details className="quiet-details">
+                <summary>Details to review ({recovery.review.length})</summary>
+                <ul>
+                  {recovery.review.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </div>
-          {running && <p role="status">{job.message}</p>}
-          {note && <p role="status">{note}</p>}
-          {error && <p role="alert">{error}</p>}
-        </section>
-      )}
+        )}
+        {access?.mode === "token" && (
+          <label>
+            Action token
+            <input
+              className="input"
+              type="password"
+              autoComplete="off"
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+            />
+          </label>
+        )}
+        {access && !access.enabled && !loadError && (
+          <p className="fineprint">{access.reason}</p>
+        )}
+        {loadError && (
+          <p role="alert">
+            {loadError}{" "}
+            <button
+              className="link-btn"
+              type="button"
+              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+            >
+              Check again
+            </button>
+          </p>
+        )}
+        <div className="actions">
+          <Button
+            variant="primary"
+            disabled={
+              !recovery ||
+              !access?.enabled ||
+              loading ||
+              busy ||
+              running ||
+              !text.trim() ||
+              (recovery.clarification_applied &&
+                text.trim() === recovery.clarification.trim()) ||
+              (access.mode === "token" && !token)
+            }
+            onClick={() => void retry(true)}
+          >
+            {busy ? "Saving…" : running ? "Analyzing…" : "Save & reanalyze"}
+          </Button>
+          {recovery &&
+            (recovery.phase ||
+              (recovery.revision && !recovery.clarification_applied)) && (
+              <Button
+                disabled={
+                  !recovery ||
+                  !access?.enabled ||
+                  loading ||
+                  busy ||
+                  running ||
+                  text !== recovery.clarification ||
+                  (access.mode === "token" && !token)
+                }
+                onClick={() => void retry(false)}
+              >
+                {recovery.revision
+                  ? "Retry saved clarification"
+                  : "Retry failed step"}
+              </Button>
+            )}
+          <Button onClick={close}>Close</Button>
+        </div>
+        {running && <p role="status">{job.message}</p>}
+        {note && <p role="status">{note}</p>}
+        {error && <p role="alert">{error}</p>}
+      </section>
     </div>
   );
 }

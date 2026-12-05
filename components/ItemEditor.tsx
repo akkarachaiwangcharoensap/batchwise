@@ -172,9 +172,7 @@ export default function ItemEditor({
     >
       <summary>Edit item</summary>
       <div className="item-editor__header">
-        <div>
-          <h2>Edit item</h2>
-        </div>
+        <h2>Edit item</h2>
         <Button type="button" aria-label="Close editor" onClick={close}>
           Close
         </Button>
@@ -182,7 +180,7 @@ export default function ItemEditor({
       <div
         className="item-editor__tabs"
         role="tablist"
-        aria-label="Item settings"
+        aria-label="Item corrections"
       >
         {TABS.map((option, index) => (
           <button

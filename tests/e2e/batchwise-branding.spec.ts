@@ -43,7 +43,9 @@ for (const width of [320, 390, 768, 1024, 1280]) {
       .getByRole("navigation", { name: "Main navigation" })
       .getByRole("link", { name: "Browse", exact: true })
       .boundingBox())!;
-    expect(identity.x + identity.width).toBeLessThanOrEqual(browse.x);
+    if (width >= 900)
+      expect(identity.x + identity.width).toBeLessThanOrEqual(browse.x);
+    else expect(identity.y + identity.height).toBeLessThanOrEqual(browse.y);
     for (const control of [
       home,
       watchlist,

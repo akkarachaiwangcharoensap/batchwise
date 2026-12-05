@@ -30,11 +30,18 @@ for (const width of [320, 390, 768, 1280]) {
       const filters = await page
         .getByRole("button", { name: "Filters", exact: true })
         .boundingBox();
-      expect(filters!.y).toBeGreaterThan(search!.y);
-      expect(search!.y).toBeGreaterThan(cart!.y);
+      expect(filters!.y).toBeGreaterThan(cart!.y);
+      expect(cart!.y).toBeGreaterThan(search!.y);
       expect(filters!.height).toBeGreaterThanOrEqual(44);
     }
-    if (width >= 900) expect(Math.abs(search!.y - cart!.y)).toBeLessThan(2);
+    if (width >= 900) {
+      const browse = await page
+        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("link", { name: "Browse", exact: true })
+        .boundingBox();
+      expect(search!.x + search!.width).toBeLessThan(browse!.x);
+      expect(Math.abs(search!.y - cart!.y)).toBeLessThan(2);
+    }
     await page.locator(".nav-menu > summary").click();
     await expect(
       page.getByRole("link", { name: "Settings", exact: true }),

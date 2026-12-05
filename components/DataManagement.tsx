@@ -1,6 +1,7 @@
 "use client";
 import PageHeader from "./ui/PageHeader";
 import Icon from "./ui/Icon";
+import Button from "./ui/Button";
 import Link from "next/link";
 import DataPanel from "./DataPanel";
 import FlyerRefresh from "./FlyerRefresh";
@@ -95,6 +96,7 @@ export default function DataManagement({
               id={`data-tab-${tab.id}`}
               type="button"
               role="tab"
+              data-workflow={tab.id === "update" || tab.id === "analysis"}
               aria-selected={active === tab.id}
               aria-controls={`data-panel-${tab.id}`}
               tabIndex={active === tab.id ? 0 : -1}
@@ -138,9 +140,20 @@ export default function DataManagement({
             control={control}
             blockedByAnalysis={analysisActive}
           />
-          <Link className="btn" href={browseTo}>
-            Browse offers
-          </Link>
+          <div className="actions">
+            <Link className="btn" href={browseTo}>
+              Browse offers
+            </Link>
+            <Button
+              type="button"
+              onClick={() => {
+                select("analysis");
+                document.getElementById("data-tab-analysis")?.focus();
+              }}
+            >
+              Open offer analysis
+            </Button>
+          </div>
         </section>
       </div>
       <div

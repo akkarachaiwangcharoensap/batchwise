@@ -24,12 +24,7 @@ test("item edit controls fill their columns across screen sizes", async ({
       name: "Flyer details",
     });
     const columnWidth = (await details.boundingBox())!.width;
-    for (const name of [
-      "Product name",
-      "Store",
-      "Description",
-      "Flyer quantity",
-    ])
+    for (const name of ["Product name", "Description", "Flyer quantity"])
       await matchingWidth(
         details.getByRole("textbox", { name, exact: true }),
         columnWidth,
@@ -154,7 +149,7 @@ for (const width of [390, 1280]) {
       "50.0% below average",
     );
     await expect(page.locator(".reference-difference")).toContainText(
-      "$2.00 per kg less (calculated)",
+      "$2.00 less (calculated)",
     );
     await expect(history).not.toBeVisible();
     await expect(about).not.toHaveAttribute("open", "");
@@ -177,8 +172,11 @@ for (const width of [390, 1280]) {
       editor.getByLabel("Flyer price ($)", { exact: true }),
     ).toBeEnabled();
     await expect(
-      editor.getByRole("radio", { name: /For the whole package/ }),
+      editor.getByRole("textbox", { name: "Flyer quantity", exact: true }),
     ).toBeVisible();
+    await expect(
+      editor.getByText("Comparison quantity", { exact: true }),
+    ).not.toBeVisible();
     await expect(
       editor.getByRole("combobox", { name: "Category", exact: true }),
     ).not.toBeVisible();

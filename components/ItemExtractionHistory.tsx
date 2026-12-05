@@ -14,7 +14,6 @@ import { invalidateResults } from "@/lib/cache";
 import { DATA_CHANGED } from "./useDatasetRefresh";
 import ItemAnalysisSummary, { ItemAnalysisStages } from "./ItemAnalysisSummary";
 import ItemAnalysisEvidence from "./ItemAnalysisEvidence";
-import Thumb from "./Thumb";
 import Icon from "./ui/Icon";
 import AnalysisRecovery from "./AnalysisRecovery";
 import {
@@ -33,7 +32,6 @@ import {
 import { referenceArea } from "@/lib/reference-geography";
 import { analysisIneligibility } from "@/lib/analysis-eligibility";
 import { hasNewerAttempt } from "@/lib/item-analysis-presentation";
-import { thumbSrc } from "@/lib/format";
 
 type Status = {
   enabled: boolean;
@@ -333,21 +331,7 @@ export default function ItemExtractionHistory({
       aria-labelledby="extraction-history-title"
     >
       <header className="item-ai-header">
-        <div className="item-ai-context">
-          <Thumb
-            src={thumbSrc(current)}
-            category={current.category}
-            name={current.name}
-          />
-          <div>
-            <h2 id="extraction-history-title">AI results &amp; activity</h2>
-            <strong>{current.name}</strong>
-            <span>
-              {current.merchant}
-              {current.flyer_name ? ` · ${current.flyer_name}` : ""}
-            </span>
-          </div>
-        </div>
+        <h2 id="extraction-history-title">AI results &amp; activity</h2>
       </header>
       <ItemAnalysisSummary item={current} job={job} replacement={replacement} />
       {manualReference && !running && (
