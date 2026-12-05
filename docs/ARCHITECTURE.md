@@ -1,5 +1,10 @@
 # Application and benchmark architecture
 
+See [project structure](PROJECT_STRUCTURE.md) for module boundaries and the
+container runtime layout, and [deployment](DEPLOYMENT.md) for development and
+production commands. Containers retain the existing subprocess worker model;
+they do not introduce a separate queue service or change source ownership.
+
 The existing flyer pipeline owns `flyers.db`. StatCan owns `statscan.db`. The matcher owns `benchmark.db`. Independent files isolate writer locks, refresh schedules and failures; a combined database would couple them. Node opens all sources read-only through `lib/db.ts`. Personal records have a separate writable `user.db`, never attached to those connections. It detects inode replacement and reconnects the connection and attachments together.
 
 ```mermaid
@@ -42,7 +47,6 @@ The public dataset registry in `lib/datasets/registry.ts` declares names, source
 Local refresh requires the provided launcher to bind the process to loopback. Behind a proxy or for remote access use explicit token mode. Do not expose the loopback service through a tunnel/reverse proxy while treating its refresh capability as local-only. This project requires a persistent writable disk and a Python executable; workers do not run on a stateless serverless host.
 
 To add a dataset, give it a source-owned DB and migrations, validation/publication stage, registry/status/action entry, fixtures, source attribution, and generation-aware DAL integration. Cross-dataset derivations belong in benchmark storage, never in a source DB. File boundaries are hidden in the DAL and could be consolidated later if ownership requirements change.
-
 
 For the complete flyer pipeline, current source-table semantics, cart persistence,
 retrieval paths and the proposed weekly history model, see

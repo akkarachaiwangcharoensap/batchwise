@@ -1,0 +1,32 @@
+name: batchwise-prod
+
+services:
+  web:
+    image: ${BATCHWISE_IMAGE:-batchwise:local}
+    build:
+      context: .
+      target: production
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports:
+      - "127.0.0.1:${BATCHWISE_PORT:-3000}:3000"
+    environment:
+      DATASET_REFRESH_ENABLED: ${DATASET_REFRESH_ENABLED:-0}
+      DATASET_REFRESH_TOKEN: ${DATASET_REFRESH_TOKEN:-}
+      FLYER_REFRESH_ENABLED: ${FLYER_REFRESH_ENABLED:-0}
+      FLYER_LOCATIONS: ${FLYER_LOCATIONS:-}
+    volumes:
+      - runtime:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  runtime:

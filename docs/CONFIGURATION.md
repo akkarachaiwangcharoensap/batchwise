@@ -1,5 +1,11 @@
 # Configuration
 
+For containers, copy [`.env.docker.example`](../.env.docker.example) to
+`.env.docker` and follow [deployment](DEPLOYMENT.md). Compose passes its listed
+access settings; the image defaults to absolute persistent paths under `/data`.
+Host `.env.local` is neither copied nor mounted. Container startup accepts only
+disabled or explicit token access; `local` and `PIPELINE_LOCAL_BOUND` are rejected.
+
 Next.js loads `.env.local`. Copy [`.env.local.example`](../.env.local.example)
 and configure paths only if you need custom storage. Direct Python commands and external schedules use
 exported environment variables; they do not load `.env.local` or
@@ -24,6 +30,7 @@ working directory. Keep Node and Python pointed at the same source files.
 | `FLYER_CATEGORY_OVERRIDES` | `data/curated/item-categories.json`              | Shared category corrections and audit history.                                                                                        |
 | `BENCHMARK_SEEDS`          | `data/curated/overrides.json`                    | Matcher aliases/overrides maintained in version control.                                                                              |
 | `NEXT_DIST_DIR`            | `.next`                                          | Dedicated build output; use the same value for build and start. Never point it at data storage.                                       |
+| `NEXT_OUTPUT`              | Unset                                            | Set `standalone` for container builds; use the generated `server.js`. Leave unset for native `next start`.                            |
 
 Source database connections in Node are read-only. The personal-data API writes
 `USER_DB`; Python workers publish source/derived data and shared correction files.

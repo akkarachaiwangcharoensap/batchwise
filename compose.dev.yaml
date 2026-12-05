@@ -1,0 +1,34 @@
+# Independent configuration: use -f compose.dev.yaml, without compose.yaml.
+name: batchwise-dev
+
+services:
+  web:
+    build:
+      context: .
+      target: development
+    init: true
+    stop_grace_period: 60s
+    ports:
+      - "127.0.0.1:${BATCHWISE_PORT:-3001}:3000"
+    environment:
+      DATASET_REFRESH_ENABLED: ${DATASET_REFRESH_ENABLED:-0}
+      DATASET_REFRESH_TOKEN: ${DATASET_REFRESH_TOKEN:-}
+      FLYER_REFRESH_ENABLED: ${FLYER_REFRESH_ENABLED:-0}
+      FLYER_LOCATIONS: ${FLYER_LOCATIONS:-}
+      WATCHPACK_POLLING: ${WATCHPACK_POLLING:-false}
+    volumes:
+      - runtime:/data
+      - ./app:/app/app:ro
+      - ./components:/app/components:ro
+      - ./lib:/app/lib:ro
+      - ./grocery_pipeline:/app/grocery_pipeline:ro
+      - ./scripts:/app/scripts:ro
+      - ./tests:/app/tests:ro
+      - ./data/curated:/app/data/curated:ro
+      - ./flyer_ingest.py:/app/flyer_ingest.py:ro
+      - ./next.config.mjs:/app/next.config.mjs:ro
+      - ./postcss.config.mjs:/app/postcss.config.mjs:ro
+      - ./public:/app/public:ro
+
+volumes:
+  runtime:

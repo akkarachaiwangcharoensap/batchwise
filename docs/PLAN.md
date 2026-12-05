@@ -2,6 +2,107 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 89. Project structure and Docker deployment — December 5, 2026
+
+### Investigation and design checkpoint
+
+The deployment review found a coherent existing split: `app/` owns routes,
+`components/` UI, `lib/` application/data access, and `grocery_pipeline/` Python
+workers. Moving these under a new `src/` tree would add import and working-directory
+risk without solving a deployment problem. Keep those entry points and the root
+`flyer_ingest.py` invocation. Add a clearly bounded container/deployment layer and
+a maintained structure guide instead. No benchmark behavior or source schemas
+need to change.
+
+There is currently no Dockerfile, Compose configuration or Docker context filter.
+Local source databases, `.env.local`, Python environments and Next build outputs
+must never become image inputs. Runtime corrections default to tracked seed paths;
+containers need separate writable copies initialized only when absent. Python
+subprocesses, SQL migrations and curated rules are runtime dependencies that Next's
+standalone tracing alone cannot guarantee. Native SQLite must load in the target
+Linux image. Local authorization depends on a real loopback bind and cannot be
+asserted by a container that listens on all interfaces.
+
+Implementation design for the requested deployment work:
+
+1. Add a multi-stage Linux image with dependency, development, build and production
+   targets. Use the installed Next.js standalone-output guide; retain native SQLite
+   and explicitly ship Python workers, migrations, curated seeds and static assets.
+2. Give production and development separate Compose projects and persistent data
+   volumes. Keep a single web service with existing subprocess workers so PID-based
+   job observation continues to work; a separate worker service needs a future
+   queue/protocol change. Mount directories rather than individual SQLite files so
+   atomic publication, locks and WAL sidecars remain valid.
+3. Run as an unprivileged user, initialize only missing mutable overlays, bind the
+   host port to loopback, and default protected operations to disabled. Container
+   development uses explicit token mode when operations are needed. Never assert
+   `PIPELINE_LOCAL_BOUND` in a container.
+4. Document native and container development, initial data, production HTTPS/proxy
+   setup, configuration, persistent storage, backup/restore, updates and rollback.
+   Keep optional browser/OCR/model tooling explicit rather than claiming the base
+   image includes it. Do not change external ingestion jobs or schedules.
+5. Verify context/configuration, startup initialization and authorization failures,
+   offline application tests, types/lint/format and production output. Attempt an
+   actual image build/runtime smoke check if daemon and network access permit;
+   record any unavailable checks as pending host acceptance.
+
+Docker CLI and Compose are installed. The first daemon query was denied by the
+filesystem sandbox; this is an environment limitation, not a measured image result.
+Acceptance targets above remain unmeasured until the verification entry below.
+
+### Delivered changes and measured verification
+
+Added `Dockerfile`, `.dockerignore`, independent production/development Compose
+files, `.env.docker.example`, and `docker/` initialization/HTTP health helpers.
+The shared image base uses Node 24/Debian Trixie and Python 3.13. Production
+explicitly carries subprocess workers, migrations and curated seeds. Mutable data
+lives under `/data`; missing correction seeds are published atomically without
+replacing existing files. Containers require disabled or token authorization and
+do not assert local binding. Optional browser/OCR/model tools are documented as
+separate image-extension/native setup work, not installed by the production image.
+
+Next standalone output is opt-in with `NEXT_OUTPUT=standalone`; native launch
+commands retain their existing default. Explicit native prebuild tracing avoids
+depending on filesystem-detection guesses. The first host-built artifact included
+local source/personal databases through Next file tracing. Added runtime-state
+exclusions and a production image build assertion; the rebuilt artifact contained
+no database or environment files. Docker's source allowlist also excludes these
+inputs. Generalized ESLint's generated-output ignore to `.next*/**`, covering the
+new development output and an existing `.next-brand-review` directory that caused
+the initial whole-repository lint run to inspect generated code.
+
+Added current [deployment](DEPLOYMENT.md) and [structure](PROJECT_STRUCTURE.md)
+guides and connected them to README, setup, configuration, architecture, release
+and contributor instructions. Documented separate development/production volumes,
+token setup, native development/production, initial data, existing ingest migration,
+HTTPS/proxy expectations, health limits, updates, job interruption, backups and
+rollback. Formatting checks now include the deployment configs and guides.
+
+Measured on the current macOS host using synthetic/offline data:
+
+- Both Compose files parsed successfully; rendered-config assertions confirmed
+  separate project names, loopback host ports, disabled default authorization and
+  directory-based persistent storage. Development does not mount host dependencies,
+  environment files or the host TypeScript configuration.
+- 167 Node tests and 384 Python tests passed, including seven new container startup
+  cases for seed initialization, restart preservation and access-configuration
+  rejection. Ruff lint/format, TypeScript, ESLint, Prettier, repository checks,
+  shell syntax and `git diff --check` passed.
+- The optimized standalone build passed. A temporary staged copy of its output,
+  workers, migrations, seeds and assets served an empty volume and static CSS;
+  reported missing flyer data; rejected disabled operations; saved private data
+  and read it after restart; browsed synthetic offers/item details; rejected a
+  missing token; completed an authorized real matcher subprocess job; and ran
+  the Python status CLI. The HTTP health helper passed against that server.
+  This exercised macOS binaries and synthetic data, not a Linux image.
+
+An authorized daemon query subsequently confirmed Docker Desktop's daemon is not
+running. Actual image build, Linux native-module/runtime checks, container shutdown
+and volume persistence, production proxy/cookie behavior, architecture coverage,
+and backup restoration remain host acceptance targets. No public deployment,
+database migration/deletion, external ingestion job or schedule was changed. No
+live upstream requests or optional model inference were used for verification.
+
 ## 88. Item review and clarification availability — December 5, 2026
 
 The clarification textarea depended on a current retryable snapshot, while the

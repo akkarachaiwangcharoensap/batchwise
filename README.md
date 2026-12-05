@@ -73,6 +73,26 @@ npm run start:local
 The local launcher binds to `127.0.0.1`. For remote hosting, follow the
 [deployment guide](docs/RELEASE.md) and configure protected operations explicitly.
 
+For Docker, start the daemon and run:
+
+```sh
+cp .env.docker.example .env.docker
+docker compose --env-file .env.docker up -d --build --wait
+```
+
+Open <http://127.0.0.1:3000>. The container starts with empty persistent storage
+and protected operations disabled. Configure token mode before fetching or
+editing shared data. For hot reload, use the independent development configuration:
+
+```sh
+docker compose --env-file .env.docker -f compose.dev.yaml up --build
+```
+
+Development runs at <http://127.0.0.1:3001> with its own data volume. See
+[development and production deployment](docs/DEPLOYMENT.md) for initial data,
+HTTPS, storage, updates and backups, and [project structure](docs/PROJECT_STRUCTURE.md)
+for the source/runtime layout. Keep an existing `.env.docker` when updating.
+
 ## GitHub and hosting
 
 GitHub hosts the source. No GitHub Actions workflows are enabled; validation
@@ -88,18 +108,20 @@ publish the application.
 
 ## Documentation
 
-| Guide                                  | Contents                                                     |
-| -------------------------------------- | ------------------------------------------------------------ |
-| [Setup](docs/SETUP.md)                 | Installation, initial data, offline demo and troubleshooting |
-| [User guide](docs/USER_GUIDE.md)       | Browsing, comparisons, watchlists, editing and privacy       |
-| [Configuration](docs/CONFIGURATION.md) | Environment variables, paths and local/token access          |
-| [Data operations](docs/OPERATIONS.md)  | Refreshes, optional scheduling, storage and deletion         |
-| [Optional analysis](docs/ANALYSIS.md)  | Capture pilot, OCR, CPU models and evidence review           |
-| [API](docs/API.md)                     | Read endpoints, saved data and protected writes              |
-| [Architecture](docs/ARCHITECTURE.md)   | Storage ownership, workers, caching and personal profiles    |
-| [Matching](docs/MATCHING.md)           | Comparison rules, quantities, confidence and overrides       |
-| [Deployment](docs/RELEASE.md)          | GitHub preparation, persistent hosting, backups and rollback |
-| [Contributing](CONTRIBUTING.md)        | Development checks and change requirements                   |
+| Guide                                           | Contents                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------ |
+| [Setup](docs/SETUP.md)                          | Installation, initial data, offline demo and troubleshooting |
+| [User guide](docs/USER_GUIDE.md)                | Browsing, comparisons, watchlists, editing and privacy       |
+| [Configuration](docs/CONFIGURATION.md)          | Environment variables, paths and local/token access          |
+| [Data operations](docs/OPERATIONS.md)           | Refreshes, optional scheduling, storage and deletion         |
+| [Optional analysis](docs/ANALYSIS.md)           | Capture pilot, OCR, CPU models and evidence review           |
+| [API](docs/API.md)                              | Read endpoints, saved data and protected writes              |
+| [Architecture](docs/ARCHITECTURE.md)            | Storage ownership, workers, caching and personal profiles    |
+| [Project structure](docs/PROJECT_STRUCTURE.md)  | Source boundaries, container targets and runtime layout      |
+| [Dev/production deployment](docs/DEPLOYMENT.md) | Docker, native development, HTTPS, updates and recovery      |
+| [Matching](docs/MATCHING.md)                    | Comparison rules, quantities, confidence and overrides       |
+| [Deployment](docs/RELEASE.md)                   | GitHub preparation, persistent hosting, backups and rollback |
+| [Contributing](CONTRIBUTING.md)                 | Development checks and change requirements                   |
 
 The [documentation index](docs/README.md) identifies historical plans and
 proposals. Dated measurements describe those runs, not current guarantees.
@@ -122,8 +144,8 @@ npm run typecheck
 npm run lint
 npm run format:check
 .venv/bin/python -m pytest -q
-.venv/bin/python -m ruff check grocery_pipeline tests
-.venv/bin/python -m ruff format --check grocery_pipeline tests
+.venv/bin/python -m ruff check grocery_pipeline tests docker
+.venv/bin/python -m ruff format --check grocery_pipeline tests docker
 ```
 
 Build and run browser smoke tests locally as described in

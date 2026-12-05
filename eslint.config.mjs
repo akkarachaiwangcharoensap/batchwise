@@ -4,9 +4,7 @@ export default tseslint.config(
   {
     ignores: [
       "node_modules/**",
-      ".next/**",
-      ".next-e2e/**",
-      ".next-build/**",
+      ".next*/**",
       ".venv/**",
       "data/**",
       "test-results/**",

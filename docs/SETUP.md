@@ -1,5 +1,9 @@
 # Setup
 
+For Docker development with source mounts, or production container deployment,
+use [development and production deployment](DEPLOYMENT.md). The instructions below
+run directly on your host and retain the existing loopback-only launcher.
+
 ## Requirements
 
 - Node.js 22+ and npm; `package-lock.json` records JavaScript dependencies.

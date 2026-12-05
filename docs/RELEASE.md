@@ -1,5 +1,11 @@
 # GitHub publication and deployment
 
+For complete native development and Docker deployment commands, see
+[development and production deployment](DEPLOYMENT.md). The Docker configurations
+keep production and development storage separate, package existing Python workers,
+and require explicit token mode for protected operations. See
+[project structure](PROJECT_STRUCTURE.md) for image and persistent-volume contents.
+
 ## Publish the repository
 
 GitHub stores the source. This repository has no enabled Actions workflows;

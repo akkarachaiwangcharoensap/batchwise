@@ -6,6 +6,11 @@ repository visibility.
 
 ## Development setup
 
+For container development, follow [deployment](docs/DEPLOYMENT.md#container-development).
+Use `compose.dev.yaml` on its own; it mounts source directories and keeps Linux
+dependencies and development data separate from the host and production volume.
+The [structure guide](docs/PROJECT_STRUCTURE.md) describes where new code belongs.
+
 Follow [setup](docs/SETUP.md), then install development dependencies:
 
 ```sh
@@ -26,14 +31,14 @@ npm run typecheck
 npm run lint
 npm run format:check
 .venv/bin/python -m pytest -q
-.venv/bin/python -m ruff check grocery_pipeline tests
-.venv/bin/python -m ruff format --check grocery_pipeline tests
+.venv/bin/python -m ruff check grocery_pipeline tests docker
+.venv/bin/python -m ruff format --check grocery_pipeline tests docker
 .venv/bin/python flyer_ingest.py --selftest
 git diff --check
 ```
 
 Format changed TypeScript/CSS/config files with Prettier and Python pipeline/tests
-with Ruff. `flyer_ingest.py` retains its existing formatting and invocation.
+and container helpers with Ruff. `flyer_ingest.py` retains its existing formatting and invocation.
 `npm run typecheck` generates Next.js route types and `next-env.d.ts` first, so
 it also works before the first development server or build in a fresh checkout.
 Run `npm run check:repo` before staging and after staging to catch runtime files,

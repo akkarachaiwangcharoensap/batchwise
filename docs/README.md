@@ -14,6 +14,8 @@ by task:
 | Understand ownership and workers          | [Architecture](ARCHITECTURE.md)             |
 | Understand matching and reference choices | [Matching](MATCHING.md)                     |
 | Publish source or deploy the app          | [Release guide](RELEASE.md)                 |
+| Run development/production deployments    | [Deployment](DEPLOYMENT.md)                 |
+| Find code and runtime storage             | [Project structure](PROJECT_STRUCTURE.md)   |
 | Develop and verify changes                | [Contributing](../CONTRIBUTING.md)          |
 | Report a vulnerability                    | [Security policy](../SECURITY.md)           |
 | Maintain the icon font                    | [Font instructions](../app/fonts/README.md) |
