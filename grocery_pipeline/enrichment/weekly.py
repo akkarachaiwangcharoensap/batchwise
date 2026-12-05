@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import sqlite3
 import subprocess
 import time
 import uuid
@@ -26,6 +25,8 @@ from grocery_pipeline.enrichment.capture import (
     source_inventory,
 )
 from grocery_pipeline.enrichment.control import Cancellation, check_cancelled
+from grocery_pipeline.enrichment import checkpoints
+from grocery_pipeline.enrichment import clarification as clarification_policy
 from grocery_pipeline.enrichment.application import candidates as application_candidates, verified_identity
 from grocery_pipeline.product_details import apply_analysis, replacement_start
 from grocery_pipeline.enrichment.reference import (
@@ -277,6 +278,7 @@ def run_weekly(
     item_id=None,
     item_key=None,
     selection=None,
+    recovery=None,
 ) -> dict:
     if item_id is not None and (
         type(item_id) is not int or item_id < 1 or not isinstance(item_key, str) or len(item_key) > 4096
@@ -291,10 +293,13 @@ def run_weekly(
             item_id=item_id,
             item_key=item_key,
             selection=selection,
+            recovery=recovery,
         )
 
 
-def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=None, selection=None):
+def _run_weekly(
+    config, progress, *, cancelled, action, item_id=None, item_key=None, selection=None, recovery=None
+):
     if action not in {"auto", "start", "resume", "restart"}:
         raise ValueError("Unknown analysis action.")
     runtime = runtime_dir(config)
@@ -312,6 +317,13 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
             if re.fullmatch(r"[a-f0-9]{64}", old_snapshot)
             else {}
         )
+        if recovery is not None and (action != "resume" or recovery.get("snapshot") != old_snapshot):
+            return {
+                "message": "The saved analysis changed. Reload before retrying this product.",
+                "enrichment_status": "failed",
+                "code": "resume_item_changed",
+            }
+        target_id = recovery["item_id"] if recovery else None
         from grocery_pipeline.enrichment.selection import validate_selection
 
         if selection is None and action == "resume":
@@ -449,9 +461,47 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
             "review_required": True,
         }
         atomic_json(root / "latest.json", {"snapshot": snapshot})
+        catalog = checkpoints.catalog_basis(config)
+        clarifications = {
+            it["key"]: read_json(directory / "clarifications" / (it["key"] + ".json"), {}) for it in inputs
+        }
+        if recovery is not None:
+            target = next((it for it in inputs if it["item_id"] == target_id), None)
+            if target is None or clarifications[target["key"]].get("revision", "") != recovery["revision"]:
+                return {
+                    "message": "The offer or clarification changed. Reload before retrying.",
+                    "enrichment_status": "failed",
+                    "code": "resume_item_changed",
+                }
+        retained = {}
+        reusable = set()
+        for it in inputs:
+            record = read_json(directory / "items" / (it["key"] + ".json"), {})
+            if not record:
+                record = next(
+                    (value for value in previous.get("items", []) if value.get("item_id") == it["item_id"]),
+                    {},
+                )
+            if record.get("fingerprint") == it["fingerprint"]:
+                retained[it["key"]] = record
+            if checkpoints.complete(
+                record, it, settings, catalog, clarifications[it["key"]].get("revision", ""), directory
+            ):
+                reusable.add(it["key"])
+        # A targeted retry must revisit its own review result, but never its siblings.
+        if recovery:
+            reusable.discard(target["key"])
+        report["items"] = list(retained.values())
         started = time.monotonic()
-        settled = 0
-        cache_hits = 0
+        cache_hits = len(reusable)
+        settled = sum(
+            it["key"] in reusable or (target_id is not None and it["item_id"] != target_id) for it in inputs
+        )
+
+        def retain(record):
+            retained[record["key"]] = record
+            report["items"] = list(retained.values())
+
         paused = False
         failure = None
         failure_code = None
@@ -481,7 +531,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                 "checked": done - errors - flagged - excluded_live,
                 "cache_hits": cache_hits,
                 "elapsed_seconds": elapsed,
-                "remaining_seconds": round(elapsed / (settled - cache_hits) * (len(inputs) - done))
+                "remaining_seconds": round(elapsed / (settled - cache_hits) * max(0, len(inputs) - settled))
                 if settled > cache_hits
                 else None,
                 "snapshot": snapshot,
@@ -519,7 +569,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
             )
             if item_id is not None:
                 record["analysis_snapshot"] = snapshot
-            report["items"].append(record)
+            retain(record)
             atomic_json(directory / "items" / (item["key"] + ".json"), record)
             record_history(
                 history_root,
@@ -548,6 +598,9 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                 check_cancelled()
                 eligible = []
                 for item in batch:
+                    if item["key"] in reusable or (target_id is not None and item["item_id"] != target_id):
+                        eligible.append(item)
+                        continue
                     reason = current_exclusion(config, item, allowed_categories)
                     if reason:
                         skip_ineligible(item, reason)
@@ -555,6 +608,13 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                         eligible.append(item)
                 batch = eligible
                 if not batch:
+                    continue
+                process_ids = {
+                    it["item_id"]
+                    for it in batch
+                    if it["key"] not in reusable and (target_id is None or it["item_id"] == target_id)
+                }
+                if not process_ids:
                     continue
                 current_item = None
                 signature = digest([it["fingerprint"] for it in batch])
@@ -618,6 +678,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                     timeout=30,
                     progress=captured,
                     log_events=False,
+                    only_ids=process_ids,
                 )
                 check_cancelled()
                 evidence_dir = directory / "captures" / identifier
@@ -633,6 +694,8 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                 with ExitStack() as stack:
                     server = None
                     for item in manifest["items"]:
+                        if item["item_id"] not in process_ids:
+                            continue
                         check_cancelled()
                         if reason := current_exclusion(config, by_id[item["item_id"]], allowed_categories):
                             skip_ineligible(by_id[item["item_id"]], reason)
@@ -660,6 +723,12 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                             confidence="unverified",
                             category_accuracy=None,
                         )
+                        clarification = clarifications[item["key"]]
+                        clarification_revision = clarification.get("revision", "")
+                        stage = "capture"
+                        record["stages"] = {}
+                        if clarification_revision:
+                            record["clarification"] = clarification
                         item_fatal = None
                         try:
                             image_ready = item["status"] == "captured" and image_valid(evidence_dir, item)
@@ -700,7 +769,16 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                             }
                             try:
                                 require_current(config, by_id[item["item_id"]], allowed_categories)
-                                cache_key = digest([settings, item["fingerprint"], bundle(item)])
+                                record["stages"]["capture"] = "done"
+                                stage = "ocr"
+                                cache_key = digest(
+                                    [settings, item["fingerprint"], bundle(item)]
+                                    + (
+                                        [clarification_revision, clarification_policy.VERSION]
+                                        if clarification_revision
+                                        else []
+                                    )
+                                )
                                 cache_file = directory / "cache" / (cache_key + ".json")
                                 value = cache_read(cache_file, cache_key)
                                 if value:
@@ -749,7 +827,23 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         "succeeded",
                                         message="Read text from the flyer capture.",
                                     )
-                                    if not text["text"].strip() or len(text["text"]) > 6000:
+                                    record["stages"]["ocr"] = "done"
+                                    stage = "llm"
+                                    model_text = text["text"]
+                                    if clarification_revision:
+                                        context = {
+                                            "user_clarification": clarification.get("text", ""),
+                                            "manual_product_corrections": clarification.get("manual", {}),
+                                        }
+                                        context["original_ocr"] = text["text"]
+                                        model_text = json.dumps(context, ensure_ascii=False)
+                                        if len(model_text) > 6000:
+                                            context.pop("original_ocr")
+                                            context["original_ocr_omitted"] = (
+                                                "Original OCR exceeds the context budget; user input is unverified."
+                                            )
+                                            model_text = json.dumps(context, ensure_ascii=False)
+                                    if not model_text.strip() or len(model_text) > 6000:
                                         result = {
                                             "status": "invalid_output",
                                             "reason": "OCR is empty or exceeds the model context budget.",
@@ -780,14 +874,18 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                                     or FatalAnalysisError("runtime_start_failed")
                                                 ) from error
                                         require_current(config, by_id[item["item_id"]], allowed_categories)
-                                        result = text_extract(text["text"], server)
+                                        result = text_extract(model_text, server)
                                         check_cancelled()
                                     if result["status"] != "extracted":
                                         record.update(
                                             status="failed",
                                             code="invalid_model_output",
-                                            phase="llm",
-                                            reason=result.get("reason"),
+                                            phase="ocr"
+                                            if not text["text"].strip() or len(text["text"]) > 6000
+                                            else "llm",
+                                            reason="Offer text is empty or too long. Correct or clarify the offer text, then retry."
+                                            if not model_text.strip() or len(model_text) > 6000
+                                            else result.get("reason"),
                                             raw_result=result.get("raw", "")[:10000],
                                         )
                                         value = None
@@ -811,20 +909,36 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                             },
                                             "extracted_at": now(),
                                         }
+                                        if value:
+                                            atomic_json(
+                                                cache_file,
+                                                {"key": cache_key, "value": value, "sha256": digest(value)},
+                                            )
                                 if value:
+                                    record["stages"].update(ocr="done", llm="done")
+                                    stage = "reference"
                                     # Reconcile both fresh and older cached outputs against the
                                     # current verified capture, retaining the original model fields.
                                     model_fields = validate(value.get("model_fields", value["fields"]))
                                     fields, origins = reconcile_fields(
                                         model_fields, value["ocr"]["text"], item
                                     )
+                                    source_fields = fields
+                                    fields, clarified_updates, clarified_origins = (
+                                        clarification_policy.resolve(model_fields, fields, clarification)
+                                    )
                                     value = {
                                         **value,
                                         "model_fields": model_fields,
+                                        "source_fields": source_fields,
                                         "fields": fields,
-                                        "field_origins": origins,
+                                        "clarified_updates": clarified_updates,
+                                        "field_origins": {**origins, **clarified_origins},
                                         "reconciliation_version": RECONCILIATION_VERSION,
-                                        "issues": validate_evidence(fields, value["ocr"]["text"], item),
+                                        "issues": clarification_policy.remaining_issues(
+                                            validate_evidence(fields, value["ocr"]["text"], item),
+                                            clarified_updates,
+                                        ),
                                     }
                                     evidence = verified_capture(item)
                                     value["detail_evidence"] = {
@@ -841,6 +955,13 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         ),
                                         "model_fields": model_fields,
                                     }
+                                    reference_key = digest([cache_key, value["fields"], catalog])
+                                    reference_file = directory / "references" / (reference_key + ".json")
+                                    reference_saved = checkpoints.read(reference_file, reference_key)
+                                    if reference_saved:
+                                        value["reference_classification"] = reference_saved
+                                    elif value.get("reference_catalog") != catalog:
+                                        value.pop("reference_classification", None)
                                     if value.get("reference_classification", {}).get("status") in {
                                         None,
                                         "unavailable",
@@ -857,14 +978,27 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                                     config, by_id[item["item_id"]], allowed_categories
                                                 )
                                                 if server is None:
-                                                    server = stack.enter_context(
-                                                        vision_server(runtime, **model_options)
-                                                    )
+                                                    try:
+                                                        server = stack.enter_context(
+                                                            vision_server(runtime, **model_options)
+                                                        )
+                                                    except Exception as error:
+                                                        check_cancelled()
+                                                        raise (
+                                                            critical_error(error)
+                                                            or FatalAnalysisError("runtime_start_failed")
+                                                        ) from error
                                                 require_current(
                                                     config, by_id[item["item_id"]], allowed_categories
                                                 )
                                                 value["reference_classification"] = classify_reference(
-                                                    server, *candidates
+                                                    server,
+                                                    *candidates,
+                                                    **(
+                                                        {"clarification": clarification}
+                                                        if clarification_revision
+                                                        else {}
+                                                    ),
                                                 )
                                                 check_cancelled()
                                             else:
@@ -873,8 +1007,11 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                                 }
                                         except OfferOutOfScope:
                                             raise
-                                        except Exception:
+                                        except Exception as error:
                                             check_cancelled()
+                                            fatal = critical_error(error)
+                                            if fatal:
+                                                raise fatal from error
                                             stack.close()
                                             server = None
                                             value["reference_classification"] = {"status": "unavailable"}
@@ -892,6 +1029,15 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                                 "unavailable": "Reference classification could not finish.",
                                             }[classification],
                                         )
+                                    classification = value["reference_classification"]["status"]
+                                    value["reference_catalog"] = catalog
+                                    record["stages"]["reference"] = (
+                                        "failed" if classification == "unavailable" else "done"
+                                    )
+                                    if classification != "unavailable":
+                                        checkpoints.write(
+                                            reference_file, reference_key, value["reference_classification"]
+                                        )
                                     atomic_json(
                                         cache_file,
                                         {"key": cache_key, "value": value, "sha256": digest(value)},
@@ -899,6 +1045,15 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                     record.update(
                                         value, status="needs_review" if value["issues"] else "checks_passed"
                                     )
+                                    record["extraction_key"] = cache_key
+                                    record["extraction_sha256"] = read_json(cache_file)["sha256"]
+                                    if classification == "unavailable":
+                                        record.update(
+                                            retryable=True,
+                                            phase="reference",
+                                            code="reference_unavailable",
+                                            reason="Reference classification could not finish. Retry this step; extracted details are saved.",
+                                        )
                             except OfferOutOfScope as error:
                                 record.update(status="skipped", code=str(error), phase="selection")
                             except requests.Timeout:
@@ -909,7 +1064,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                 record.update(
                                     status="failed",
                                     code="inference_timeout",
-                                    phase="llm",
+                                    phase=stage,
                                     reason="CPU model exceeded the per-offer time limit. Increase ENRICHMENT_INFERENCE_SECONDS if needed; Resume retries this offer.",
                                 )
                                 emit(
@@ -939,7 +1094,7 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                     else "ocr_timeout"
                                     if isinstance(error, subprocess.TimeoutExpired)
                                     else "extraction_error",
-                                    phase="ocr_or_llm",
+                                    phase=stage,
                                     reason=stop_message(item_fatal.code)
                                     if item_fatal
                                     else "Offer extraction failed. Saved evidence is retained; Resume retries this offer.",
@@ -953,10 +1108,44 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                         if record["status"] in {"checks_passed", "needs_review"}:
                             check_cancelled()
                             emit("validation", f"Checking extracted details against the flyer: {label}.")
+                            stage = "validation"
                             try:
-                                proposed, reasons, review = application_candidates(
-                                    item, record["fields"], record["ocr"]["text"], replace=item_id is not None
+                                validation_key = digest(
+                                    [
+                                        record["fields"],
+                                        clarification_policy.VERSION,
+                                        record["ocr"],
+                                        item["fingerprint"],
+                                        bundle(item),
+                                        RECONCILIATION_VERSION,
+                                        item_id is not None,
+                                        clarification_revision,
+                                    ]
                                 )
+                                validation_file = directory / "validation" / (validation_key + ".json")
+                                validated = checkpoints.read(validation_file, validation_key)
+                                if validated:
+                                    proposed, reasons, review = (
+                                        validated["proposed"],
+                                        validated["reasons"],
+                                        validated["review"],
+                                    )
+                                else:
+                                    proposed, reasons, review = application_candidates(
+                                        item,
+                                        record.get("source_fields", record["fields"]),
+                                        record["ocr"]["text"],
+                                        replace=item_id is not None and not recovery,
+                                    )
+                                    proposed, reasons, review = clarification_policy.merge_candidates(
+                                        proposed, reasons, review, record.get("clarified_updates", {})
+                                    )
+                                    checkpoints.write(
+                                        validation_file,
+                                        validation_key,
+                                        {"proposed": proposed, "reasons": reasons, "review": review},
+                                    )
+                                record["stages"]["validation"] = "done"
                                 if "price" in proposed:
                                     record["issues"] = validate_evidence(
                                         record["fields"],
@@ -969,6 +1158,9 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         if issue
                                         != "Extracted price does not unambiguously agree with the source price."
                                     ]
+                                    record["issues"] = clarification_policy.remaining_issues(
+                                        record["issues"], record.get("clarified_updates", {})
+                                    )
                                     record["status"] = "needs_review" if record["issues"] else "checks_passed"
                                 category_conflict = any(
                                     "category conflicts" in issue.lower() for issue in record["issues"]
@@ -983,17 +1175,27 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                 )
 
                                 def select_reference(effective, original):
-                                    try:
-                                        if (
-                                            corrections.get(identity(item), item["category"])
-                                            == original["category"]
-                                        ):
-                                            return resolve_reference(config, family, effective, original)
-                                    except (OSError, ValueError, sqlite3.Error):
-                                        pass
+                                    if (
+                                        corrections.get(identity(item), item["category"])
+                                        == original["category"]
+                                    ):
+                                        return resolve_reference(config, family, effective, original)
                                     return None, None
 
                                 require_current(config, by_id[item["item_id"]], allowed_categories)
+                                stage = "application"
+                                emit("application", f"Saving verified details: {label}.")
+                                # Recovery keeps manual edits, including those supplied before retry.
+                                record["application_key"] = digest(
+                                    [
+                                        snapshot,
+                                        cache_key,
+                                        validation_key,
+                                        catalog,
+                                        record.get("reference_classification"),
+                                        "recovery" if recovery else "analysis",
+                                    ]
+                                )
                                 applied = apply_analysis(
                                     config,
                                     item,
@@ -1001,15 +1203,38 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                     proposed,
                                     reasons,
                                     resolve_reference=select_reference if family else None,
-                                    replacement=replacement,
+                                    replacement=None if recovery else replacement,
                                 )
+                                record["stages"]["application"] = "done"
                                 record["application"] = {
                                     **applied,
                                     "review": [*review, *applied["review"]],
                                 }
+                                if clarification_revision:
+                                    record["status"] = (
+                                        "needs_review"
+                                        if record["issues"] or record["application"]["review"]
+                                        else "checks_passed"
+                                    )
                             except OfferOutOfScope as error:
                                 record.update(status="skipped", code=str(error), phase="selection")
                             except Exception as error:
+                                check_cancelled()
+                                item_fatal = critical_error(error)
+                                record.update(
+                                    status="failed",
+                                    retryable=True,
+                                    phase=stage,
+                                    code=item_fatal.code
+                                    if item_fatal
+                                    else "application_failed"
+                                    if stage == "application"
+                                    else "validation_failed",
+                                    reason="Verified details could not be saved. Saved extraction is kept; retry this step."
+                                    if stage == "application"
+                                    else "Evidence checks could not finish. Saved extraction is kept; retry this step.",
+                                )
+                                record["stages"][stage] = "failed"
                                 print(
                                     json.dumps(
                                         {
@@ -1026,6 +1251,10 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                                         "Could not apply corrections. Reload the offer before trying again."
                                     ],
                                 }
+                        if record.get("retryable"):
+                            record["status"] = "failed"
+                        if record["status"] == "failed":
+                            record["stages"][record.get("phase", stage)] = "failed"
                         record["processed_at"] = now()
                         if item_id is not None:
                             record["analysis_snapshot"] = snapshot
@@ -1041,10 +1270,8 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                             item,
                             "selection"
                             if outcome == "skipped"
-                            else "capture"
-                            if record.get("phase") == "capture"
-                            else "llm"
-                            if outcome == "failed" and record.get("phase") == "llm"
+                            else record.get("phase", "validation")
+                            if outcome == "failed"
                             else "validation",
                             outcome,
                             result=record,
@@ -1062,8 +1289,9 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
                             else "Flyer checks passed.",
                         )
                         record["category"] = analysis_category(config, item)
+                        checkpoints.seal(record, settings, catalog, clarification_revision)
                         atomic_json(directory / "items" / (item["key"] + ".json"), record)
-                        report["items"].append(record)
+                        retain(record)
                         settled += 1
                         emit(
                             "capture" if record.get("phase") == "capture" else "validation",
@@ -1126,6 +1354,15 @@ def _run_weekly(config, progress, *, cancelled, action, item_id=None, item_key=N
             if any(r["status"] == "failed" for r in report["items"])
             else "Weekly analysis finished. Verified details are saved; uncertain fields need review."
         )
+        if recovery and report["status"] in {"done", "partial"}:
+            target_result = next((record for record in report["items"] if record["item_id"] == target_id), {})
+            message = (
+                "This product still needs another attempt. Saved steps and the other products are kept."
+                if target_result.get("status") == "failed"
+                else "This product is no longer eligible. Other saved results are kept."
+                if target_result.get("status") == "skipped"
+                else "Product retry finished. Review the details; other saved results are kept."
+            )
         current_item = None
         emit(report["status"], message)
         return {

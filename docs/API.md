@@ -170,8 +170,11 @@ Additive `selectableFlyers` entries provide source `id`, `merchant`, `name`, sou
 `logoUrl`, validity dates, `recent` and `offersByCategory` for active product offers
 across all known categories. `latestFetch` identifies the latest source fetch with
 `flyers_fetched > 0`; its retained active flyers are the UI defaults. A missing
-fetch history leaves choices unchecked. The overview never captures offers, performs inference, or exposes raw OCR, runtime paths,
-snapshot identifiers or diagnostic settings. Like Browse, this metadata is public;
+fetch history leaves choices unchecked. Saved failed/reviewable products may add
+`phase`, `reason`, `code` and `recovery: {scope, snapshot}`. The snapshot is an
+opaque identifier for the originating saved run, never a client-supplied path.
+The overview never captures offers, performs inference, or exposes raw OCR,
+runtime paths or diagnostic settings. Like Browse, this metadata is public;
 responses are uncached. Concurrent inventory reads share one subprocess.
 
 `GET /api/enrichment` reads status. New activity events optionally include
@@ -195,3 +198,32 @@ actions; `/api/items/:id/reference-history` exposes the listing-reference timeli
 These contracts validate source identity and supported actions rather than
 accepting paths, URLs or arbitrary model settings. Read their route files before
 writing an external client. [Analysis](ANALYSIS.md) documents eligibility and limits.
+
+`GET /api/items/:id/analysis/recovery` reads the latest source-current recovery
+record. Optional paired `scope=weekly|item` and `snapshot` parameters select the
+originating latest run. It returns `recovery` (or null with a reason), capability
+and lock status. The record includes the offer `key`, current clarification
+`revision`, saved `clarification`, failed `phase` and `reason`. Additive outcome
+fields `clarification_applied`, `applied_fields` (changed or confirmed fields)
+and `review` describe whether the current saved clarification reached application
+and which checks remain unresolved.
+
+Protected `POST` to that route accepts
+`{key, scope, snapshot, revision, clarification}`. Clarification is at most 2,000
+characters; bodies retain the 8 KiB item-action limit. Current source identity,
+saved selection, active dates and optimistic clarification revisions are checked
+before writing. Python saves source-bound clarification revisions before queuing
+a targeted retry. Success returns 202 with `{job, saved:true}` and a sanitized
+job. If enqueue fails after saving, the error includes `saved:true`; GET returns
+the saved revision for a safe retry. Another analysis, stale source/revision or
+changed run prevents recovery. No URLs, filesystem paths or model settings are
+accepted. Existing individual Resume and Analyze again contracts are unchanged.
+
+Resume keeps completed product records and reuses independently saved OCR,
+extraction, reference and validation outputs. Interrupted operations restart at
+the unfinished step. Source/model/runtime/prompt changes still require a fresh
+run; catalog changes invalidate reference decisions without rerunning extraction.
+Reference or application errors remain failed/retryable; a valid abstention or
+no suitable reference is a terminal outcome. Item provenance may add explicit
+`automatic.stages`, and proposals may add separately labelled `clarification`.
+Compact downloads include phase, stage outcomes and any user clarification.

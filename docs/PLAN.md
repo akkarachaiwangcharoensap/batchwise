@@ -2,6 +2,340 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 86. Clarification precedence and recovery feedback — December 5, 2026
+
+**Phases 1–2 checkpoint for the requested revision.** Recovery already includes
+clarification in the extraction cache key and model input, but source-only
+reconciliation can restore the old title, and application rejects the clarified
+quantity/price against the original ambiguity. The panel reports a queued retry
+without identifying which fields actually changed. Existing uncommitted recovery
+work is retained.
+
+Implement explicit user-input precedence for bounded extracted values actually
+present in the clarification; retain normal source corroboration for other fields.
+Preserve raw OCR, original model output, manual edits and reference compatibility
+gates. Recompute warnings from the resolved fields, retain unresolved restrictions,
+and attribute applied corrections to user clarification. Add loading, distinct
+save/reanalysis and retry actions, and field-level completion feedback at mobile
+and desktop widths. Verify real overlay writes, ambiguous inputs, targeted retries,
+reload and queue failure offline. These are acceptance targets pending verification.
+
+### Delivered revision and measured verification
+
+Explicit, single quantities/prices and supported names copied from clarification
+now override conflicting source/OCR reconciliation for those fields. The worker
+merges these user-based proposals with independently corroborated fields and
+saves them through the existing atomic product overlay. Original OCR, source
+fields, model fields and correction reasons remain auditable. Fields not supplied
+by the user retain their normal evidence gates. Still ambiguous quantities,
+multiple prices and unresolved purchase restrictions stay for review. Existing
+manual edits remain protected at application time; references retain their
+independent compatibility checks. No source databases or schemas changed.
+
+Changed clarification revisions invalidate extraction and dependent work without
+repeating intact capture/OCR. The added precedence policy invalidates earlier
+clarified checkpoints; ordinary extraction prompt/settings and Resume identity
+contracts are preserved. Resolved field warnings are removed and clarification
+alone no longer forces an unresolved review warning. Actual application review
+notes remain visible. Recovery GET additively reports applied/confirmed fields,
+remaining review notes and whether the saved clarification reached application.
+Weekly result names follow current source-bound product corrections, and clarified
+successful products retain access to their clarification after reload.
+
+The panel now uses **Clarify this product**, a primary **Save & reanalyze** action,
+separate unfinished-step/saved-input retry actions, explicit loading/working/error
+states and a saved-field outcome with expandable remaining review notes. Blank
+submission and resubmission of an already applied unchanged clarification are
+disabled. The item summary labels clarified results separately from source-only
+evidence checks. Existing editor links, token mode, filters and focus return stay
+available. Screenshots at 320px and 1280px were visually inspected; browser cases
+also cover 390px.
+
+Measured offline checks on December 5, 2026:
+
+- Full Python suite: **376 passed**. A final **24/24 recovery tests passed** after
+  adding a current-name/retained-clarification assertion to the weekly overview.
+  Real weekly and individual overlay tests replace an ambiguous size with 500 g,
+  update the name and price, then change to 750 g with one additional extraction
+  and no additional OCR. Source database checksums remain unchanged.
+- Full Node suite: **167 passed**.
+- Production browser recovery suite: **5 passed**, covering 320/390/1280px,
+  completion feedback, disabled blank/unchanged saves, token authorization,
+  queue failure with saved-text retry, filters, reload, editor links and focus.
+- Production webpack build, standalone TypeScript, scoped source ESLint,
+  full configured Prettier check, Ruff lint/format, repository checks and
+  whitespace checks passed.
+
+Verification deviations: an initial full Python run caught an unnecessary
+`text_prompt: None` transport argument; ordinary extraction now retains the
+original transport shape. An initial simultaneous typecheck/build collided with
+regenerated build declarations; the standalone typecheck passed after the build.
+The sandbox initially blocked fixture-server loopback binding; approved local
+execution completed the browser tests. Inference/capture responses are mocked;
+these are behavior/persistence measurements, not live-model accuracy results.
+Existing uncommitted work was preserved; no deployment, external ingestion jobs,
+schedules or app databases were changed.
+
+## 85. AI Analysis resume and product clarification — December 3, 2026
+
+**Phases 1–2 investigation/design checkpoint.** The user requested a review of
+whether Resume continues the failed stage, and a correction/clarification button
+for failed products. The behavior below was inspected and reproduced offline.
+The interfaces in Phase 2 were proposals at that checkpoint. The user subsequently
+authorized implementation with **Proceed**; delivered behavior is recorded below.
+
+### Phase 1: Findings and measured baseline
+
+- `components/WeeklyAnalysis.tsx` sends `action: "resume"` and retains the saved
+  flyer/category selection. `grocery_pipeline/enrichment/weekly.py` rejects a
+  changed source/settings basis instead of silently starting another run. Preserve
+  these guarantees and the distinct fresh **Start Analysis** action.
+- Resume currently traverses every selected offer. Intact captures are reused
+  without launching Chromium; checksummed OCR and combined extraction caches
+  avoid most repeated inference. Successful records still pass through field
+  reconciliation, validation and `apply_analysis` again. It is cache-assisted
+  replay, rather than a durable checkpoint for every completed stage. Counters
+  also rebuild as the worker traverses the selection.
+- OCR is saved independently, but successful extraction is not persisted until
+  reference classification finishes. Cancellation between those operations loses
+  the extraction checkpoint. A model failure reuses OCR correctly, but an empty
+  or oversized OCR result is also reused, so retrying without better input may
+  repeat the same failure. Empty/oversized OCR is currently labelled an LLM
+  failure (`invalid_model_output`); general exceptions use `ocr_or_llm`, obscuring
+  the actual failed stage.
+- Reference exceptions are caught and stored as `unavailable`. They do not affect
+  the item's `checks_passed`/`needs_review` status or the run's failed count.
+  `apply_analysis` exceptions similarly become an application review note without
+  marking the item unfinished. A run can therefore finish `done`, hiding Resume,
+  despite either operation failing. Reference failures can be retried through a
+  direct resume request, but the normal completed-run UI does not offer it.
+  The item reference detail already distinguishes unavailable from no match;
+  that distinction needs to reach recovery controls and weekly summaries.
+- `overview.py` and `AnalysisResult` expose only item identity/display information,
+  aggregate status and time. Failure phase, reason, code and available recovery
+  actions do not reach `AnalysisResults.tsx`; rows only link to the item page.
+  The item page offers generic Resume/Analyze again and a failure reason, with no
+  correction-and-retry flow. Stage presentation infers progress from history and
+  proposals rather than consuming durable stage outcomes.
+- Weekly and individual snapshots are separate. Individual Resume does not locate
+  a failed weekly record; without an individual snapshot it returns
+  `resume_item_changed`. A recovery button cannot simply call the existing item
+  Resume action for every failed weekly product. Individual Analyze again starts
+  a fresh capture/extraction and has explicit manual-field/reference replacement
+  behavior, so it is also unsuitable as an implicit correction-retry action.
+- `ProductEditor`, `PriceEditor`, `CategoryEditor` and the reference editor already
+  support protected corrections. Product edits use a Python-owned, source-bound,
+  revision-checked overlay. The analysis model still reads original captured/OCR
+  evidence; changing the displayed product name or description does not provide
+  that clarification to extraction. Weekly analysis preserves manual edits;
+  explicit individual reanalysis can replace supported earlier edits. A new
+  recovery flow must preserve the corrections the user just supplied.
+
+Measured verification on isolated fixtures, with mocked browser/OCR/model
+operations and no live flyer requests or model downloads:
+
+- Existing Python recovery/capture/selection suites: **68 passed** via
+  `pytest -q tests/test_enrichment_weekly.py tests/test_enrichment_item.py
+  tests/test_enrichment_capture.py tests/test_analysis_selection.py`.
+- Existing Node analysis/API suites: **21 passed** via
+  `node --import tsx --test tests/enrichment.test.ts tests/item-actions.test.ts
+  tests/analysis-selection.test.ts`.
+- Five temporary fault-injection probes reused the existing nine-offer fixtures.
+  A successful-run resume called application **9 times**, while browser launches,
+  OCR and extraction calls were **0**. Nine injected reference exceptions yielded
+  **done / 9 checked / 0 errors**, with nine unavailable reference results. Nine
+  injected application exceptions also yielded **done / 9 checked / 0 errors**,
+  with nine unsaved-application notes. Cancellation after the first extraction
+  resulted in **10 total extractions for 9 products** after Resume. Individual
+  Resume after only a weekly run returned `resume_item_changed`.
+
+The probes ran in automatically removed temporary directories and were not added
+as permanent tests. Existing tests passing establishes the current baseline,
+not acceptance of the proposed fixes. No app databases or curated files changed.
+Reviewed the installed Next.js Server/Client Components and Route Handlers guides
+for the proposed UI/API work. No browser-layout or live-inference claim is made.
+
+### Phase 2: Proposed behavior and implementation boundaries
+
+1. **Resume from the earliest unfinished stage of each product.** Persist atomic,
+   checksummed outputs and explicit outcomes for capture, OCR, extraction,
+   reference classification, validation and application. Save extraction before
+   reference work. Keep completed products and their results in the report when
+   resuming; do not automatically reapply them or reset visible progress to zero.
+   An interrupted in-flight operation restarts that operation; it cannot continue
+   an HTTP generation or OCR process midway. Reuse every valid predecessor.
+2. **Invalidate only dependent work.** Bind capture to source identity and image
+   checksums, OCR to images/OCR settings, extraction to text/model/prompt and
+   clarification revision, reference work to extracted identity and catalog/rule
+   generation, and application to validated output and current overlay revision.
+   Name the exact stopped stage and a sanitized reason. Preserve successful
+   checkpoints across failures, retries and cancellation, with idempotent
+   application even if interruption occurs after an overlay save but before the
+   stage checkpoint. Read older reports conservatively; reuse only verifiable
+   outputs without deleting evidence or inventing completed stages.
+3. **Report unfinished work honestly.** Explicit reference/application errors
+   remain retryable and visible even when product extraction succeeded. Extend
+   current response fields additively with stage outcomes and recovery metadata;
+   retain existing counters and define any new retryable-stage counts clearly.
+   `no_candidates`, a valid abstention and an unsupported reference remain honest
+   no-match/review outcomes. Missing optional StatCan data must not prevent flyer
+   extraction or masquerade as an available benchmark. Do not retry valid
+   no-match decisions indefinitely. Distinguish invalid model responses from
+   intentional abstention when recording recoverability.
+4. **Add Correct / clarify to failed products and reviewable results.** Show the
+   stopped step and reason beside the product. Open a focused recovery panel from
+   both the results row and item analysis, keeping the original offer/evidence
+   available. Reuse existing structured product, price, quantity/basis and category
+   correction controls; include bounded clarification/transcribed offer text
+   where OCR or product identity is unclear. Show the relevant fields first.
+   Provide **Save & retry this product** and **Retry failed step**. For runtime,
+   storage or browser failures, explain the required repair and allow retry;
+   a text correction cannot repair the underlying worker environment.
+5. **Consume clarification as labelled user input.** Persist an immutable revision
+   bound to the source offer and originating analysis record. Keep original OCR,
+   capture evidence and model fields intact; user transcription is not verified
+   source OCR. Include clarification as data in the affected extraction/reference
+   input, never as model instructions. Preserve manually corrected fields and
+   selected references during recovery, including changes made while queued.
+   A user correction may resolve the product for manual use without establishing
+   independent AI verification. Conflicting evidence, ambiguous quantities or an
+   unsuitable reference still require review or no match; do not promise every
+   failure can be made into a successful automatic result.
+6. **Retry the originating record and reconcile its result.** Resolve the parent
+   weekly/individual snapshot on the server using a bounded opaque identifier
+   and the current offer identity. A targeted weekly recovery updates that one
+   product's checkpoints, summary, download and history in its original weekly
+   run; individual recovery updates its individual run. Keep earlier attempts
+   auditable. Reject stale source identities and revision conflicts before work
+   starts. Save the correction before enqueuing; if enqueue fails, clearly report
+   that the correction was saved and offer retry without duplicating it. Reuse
+   existing authorization, token mode, rate limits and the shared analysis lock;
+   no parallel worker may modify the same run. Keep retries limited to the saved
+   selection. Recheck eligibility when a correction changes category, explicitly
+   reporting a newly out-of-scope product rather than replacing the run's scope.
+7. **Preserve app contracts.** Keep Start Analysis and explicit Analyze again
+   behavior separate from recovery. Preserve existing URLs, editor hashes, result
+   filters, item tabs, saved preferences, return navigation and manual reference
+   replacement boundaries. Source databases stay read-only from the web; separate
+   workers own checkpoint/clarification/overlay writes. No source-schema changes,
+   database deletions, external ingest or schedule changes are planned.
+
+### Proposed authorized implementation phases and acceptance checks
+
+- **Phase 3 — worker recovery:** add durable stage checkpoints and truthful
+  outcomes; reproduce cancellation immediately after each stage, reference/model/
+  OCR/capture/application failures, and interruption after an overlay commit.
+  Assert exact operation counts on Resume, completed-product retention, stable
+  totals, checksum rejection, valid no-match termination and preservation of
+  manual edits. Test legacy report reuse and source/runtime/catalog invalidation.
+- **Phase 4 — correction and targeted retry:** add protected clarification storage,
+  bounded additive request/response metadata, and both UI entry points. Verify
+  that clarification actually changes the affected model input, remains separately
+  attributed, and retries only the originating product/run. Test stale offers,
+  concurrent edits/workers, save-success/enqueue-failure recovery, disabled/token
+  modes, selection eligibility and weekly-result reconciliation.
+- **Phase 5 — integrated verification and documentation:** run the relevant Python
+  and Node suites, TypeScript/lint/format/repository checks, and offline browser
+  scenarios for failure → correction → retry → reload at mobile and desktop
+  widths. Verify filters/pagination, keyboard focus, back navigation, downloads,
+  cancellation and both weekly/individual recovery. Update ANALYSIS/API/user guides
+  to the delivered behavior and record measured results/deviations here. These
+  are future acceptance targets, not tests already performed.
+
+### Delivered after authorization: Phases 3–5
+
+Resume now retains terminal product records and visible counters, verifies their
+source/settings/capture/extraction checksums, and bypasses completed products.
+Successful extraction is saved before reference classification; reference and
+validation outputs have their own checksummed checkpoints. A failed successor
+reuses its predecessors. Capture retries can target one product while keeping the
+original batch and other results. Application receipts commit with the product
+overlay so cancellation after a save cannot duplicate that application or replace
+later manual edits. Application receipts include the reference decision, allowing
+a newly confirmed reference to apply after an earlier attempt saved product fields
+but failed reference classification. Explicit stage outcomes reach item presentation
+and downloads.
+An interrupted retry still offers Resume when retained processed counts already
+equal the total. Progress counts processed offers, including failed attempts;
+failed-stage status determines whether work remains.
+
+Reference exceptions and malformed responses remain retryable, while a valid
+null-family abstention/no candidate remains terminal. Validation/application
+errors name the stopped stage and do not finish as passed products. Critical
+model startup errors during a reference-only resume stop the worker safely.
+Catalog/curated-rule publication invalidates reference decisions without repeating
+OCR/extraction. Existing source/model/runtime/prompt basis changes still require
+a fresh run, preserving the original Resume contract rather than silently moving
+an unfinished selection to different settings.
+
+Failed/reviewable results and item analysis now offer **Correct / clarify**.
+The panel links to the existing structured product editor and adds bounded
+clarification/transcribed offer text. **Save & retry this product** persists a
+source-bound, revision-checked clarification before enqueueing; **Retry failed
+step** uses the saved text. Clarification revisions are immutable in history.
+The Python-owned recovery action resolves the original latest weekly/individual
+run and retries only that product, retaining siblings, selection, manual fields
+and saved reference choices. Worker jobs carry the recovery scope durably.
+New protected recovery requests reject paths, arbitrary fields, stale source/run
+identities, conflicting revisions, concurrent work and newly ineligible products.
+If enqueue fails after a save, the response identifies that the input was saved;
+the panel reloads its revision and preserves it for retry. Polling refreshes the
+product's stage/reason after completion instead of retaining a stale failure.
+
+Original OCR/model evidence is retained. Clarification and existing manual product
+corrections are passed as separately labelled, unverified data to extraction and
+reference classification. They never replace source-only evidence checks. A
+clarified result remains for review, and a weak match can remain unavailable.
+Very long OCR stays saved for validation and is explicitly omitted from a model
+request that cannot accommodate it alongside the clarification. No text is
+silently promoted to independently verified flyer evidence.
+
+Implementation choice: reuse structured editing through its existing editor
+entry point rather than duplicate separate price/category/reference save flows in
+the recovery panel. Users save those edits in the editor, then return to retry.
+This preserves the existing editor contracts and reference replacement boundaries.
+Only clarification is saved by the panel's Save & retry action. Previously saved
+legacy records without the new final checkpoint are replayed conservatively,
+reusing valid existing extraction/OCR instead of claiming every old stage passed.
+
+Measured verification:
+
+- **368/368 Python tests passed**, including the full existing suite and new
+  recovery fault injection: exact resume operation counts, cancellation after
+  extraction and after an overlay commit, failed references/saves, source/image
+  integrity, catalog invalidation, immutable revisions, manual correction input
+  and preservation, original weekly-result reconciliation and durable worker scope.
+- **167/167 Node tests passed**, including real Node → Python recovery preparation
+  and enqueue with worker spawning stubbed, authorization/parameter rejection,
+  stale revisions, sanitized jobs, save-success/enqueue-failure recovery and stage
+  presentation after a failed save.
+- The final **24/24 selected production browser cases passed**, following an earlier
+  23-case pass and a five-case focused rerun after post-retry panel refresh. They cover
+  clarification/retry/reload at 320/390/1280px, token mode, enqueue failure,
+  retained result filters, focus, existing editor navigation and the existing
+  analysis selection/Resume/Cancel/download flows, plus interrupted retries with
+  all offers already counted as processed.
+- Production webpack build/TypeScript, source ESLint, Prettier, Python Ruff
+  lint/format, repository/link hygiene and whitespace checks passed. The broad
+  `npm run lint` command also scans the pre-existing ignored `.next-brand-review`
+  build artifacts and fails on generated JavaScript/type declarations. Source
+  lint was run explicitly over `app components lib tests/*.ts tests/e2e
+  tests/capture scripts` and passed; generated output was not edited/deleted.
+
+Verification deviations: the minimal reconciliation-only fixture lacks editable
+source columns, so that test now stubs application; application failure semantics
+and real overlay writes are checked separately. The first browser attempt was
+blocked by sandbox loopback binding; authorized execution used an isolated local
+fixture server. An initial new test used an exact label locator that also included
+select-option text; switching to the accessible combobox role repaired that test.
+Visual inspection then caught an overly narrow/clipped mobile recovery panel
+despite no page overflow. Recovery now occupies a full result row and expands its
+list while open; assertions enforce usable panel width/button height, and mobile
+and desktop screenshots were inspected. Browser analysis responses use fixtures;
+no live flyer capture, inference, downloads, app database changes, source-schema
+changes, external schedules or deployment were performed. Accuracy claims remain
+unchanged.
+
 ## 84. Automatic monthly averages and first-run recovery — November 26, 2026
 
 Investigation/design checkpoint for the user-authorized follow-up fix:

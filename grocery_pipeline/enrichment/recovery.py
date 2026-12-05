@@ -1,0 +1,206 @@
+"""Protected recovery preparation; all writes run in a separate Python process."""
+
+import json
+import re
+import sys
+
+from grocery_pipeline.common.config import Config
+from grocery_pipeline.common.db import atomic_json, digest, lock, now, read_json
+from grocery_pipeline.enrichment.capture import source_inventory
+from grocery_pipeline.enrichment.history import identity
+
+HASH = re.compile(r"[a-f0-9]{64}")
+
+
+class RecoveryConflict(ValueError):
+    pass
+
+
+def root_for(config, scope, item_id):
+    if scope not in {"weekly", "item"} or type(item_id) is not int or item_id < 1:
+        raise ValueError("Invalid analysis recovery scope.")
+    root = config.state / "enrichment"
+    return root / "item-runs" / str(item_id) if scope == "item" else root
+
+
+def locate(config, item_id, scope=None, snapshot=None):
+    rows = source_inventory(config.flyer, [item_id])
+    if len(rows) != 1:
+        raise RecoveryConflict("This offer is no longer available. Reload before retrying.")
+    item = rows[0]
+    choices = []
+    for kind in [scope] if scope is not None else ["item", "weekly"]:
+        root = root_for(config, kind, item_id)
+        latest = read_json(root / "latest.json", {}).get("snapshot", "")
+        if not isinstance(latest, str) or not HASH.fullmatch(latest):
+            continue
+        if snapshot is not None and snapshot != latest:
+            continue
+        directory = root / latest
+        report = read_json(directory / "report.json", {})
+        record = read_json(directory / "items" / (item["key"] + ".json"), {})
+        if not record:
+            record = next((value for value in report.get("items", []) if value.get("item_id") == item_id), {})
+        if record.get("fingerprint") != item["fingerprint"]:
+            continue
+        clarification = read_json(directory / "clarifications" / (item["key"] + ".json"), {})
+        choices.append(
+            (record.get("processed_at", ""), kind, latest, directory, report, record, clarification)
+        )
+    if not choices:
+        raise RecoveryConflict("No current saved analysis exists for this offer. Start a fresh analysis.")
+    _at, scope, snapshot, directory, report, record, clarification = max(choices, key=lambda value: value[0])
+    return item, scope, snapshot, directory, report, record, clarification
+
+
+def manual_context(config, item):
+    entry = read_json(config.state / "product-details.json", {}).get("offers", {}).get(identity(item), {})
+    fields = entry.get("manual", {}) if entry.get("source_hash") == item["content_hash"] else {}
+    context = {
+        key: value
+        for key, value in fields.items()
+        if key in {"name", "brand", "description", "quantity", "price", "category"}
+    }
+    from grocery_pipeline.product_details import source_row, seed_entry
+    import sqlite3
+
+    try:
+        row = source_row(config, item["item_id"])
+        if row:
+            for field, key in (("price", row["price_key"]), ("category", row["key"])):
+                seed = seed_entry(field, key)
+                if seed and entry.get("replaced", {}).get(field) != seed:
+                    context[field] = seed[field]
+    except sqlite3.OperationalError:
+        # Minimal legacy source schemas have no editable product details.
+        pass
+    return context
+
+
+def inspect(config, item_id, scope=None, snapshot=None):
+    item, scope, snapshot, _directory, _report, record, clarification = locate(
+        config, item_id, scope, snapshot
+    )
+    applied = record.get("application", {})
+    current = bool(clarification.get("revision")) and record.get("clarification", {}).get(
+        "revision"
+    ) == clarification.get("revision")
+    return {
+        "scope": scope,
+        "snapshot": snapshot,
+        "item_id": item_id,
+        "key": identity(item),
+        "status": record["status"],
+        "phase": record.get("phase"),
+        "reason": record.get("reason"),
+        "revision": clarification.get("revision", ""),
+        "clarification": clarification.get("text", ""),
+        "applied_fields": list(
+            dict.fromkeys(
+                [change["field"] for change in applied.get("changes", [])] + applied.get("confirmed", [])
+            )
+        )
+        if current
+        else [],
+        "review": list(dict.fromkeys(record.get("issues", []) + applied.get("review", []))),
+        "clarification_applied": current and record.get("stages", {}).get("application") == "done",
+    }
+
+
+def prepare(config, request):
+    allowed = {"action", "item_id", "key", "scope", "snapshot", "revision", "clarification"}
+    if set(request) != allowed or request["action"] != "retry":
+        raise ValueError("Invalid analysis recovery request.")
+    if not isinstance(request["snapshot"], str) or not HASH.fullmatch(request["snapshot"]):
+        raise ValueError("Invalid saved analysis.")
+    text = request["clarification"]
+    if not isinstance(text, str) or len(text) > 2000:
+        raise ValueError("Clarification must be at most 2,000 characters.")
+    root_for(config, request["scope"], request["item_id"])
+    with lock(config.state / "enrichment" / "weekly.lock", blocking=False):
+        item, scope, snapshot, directory, report, record, previous = locate(
+            config, request["item_id"], request["scope"], request["snapshot"]
+        )
+        if request["key"] != identity(item) or request["revision"] != previous.get("revision", ""):
+            raise RecoveryConflict("This offer or clarification changed. Reload before saving.")
+        from grocery_pipeline.enrichment.weekly import analysis_exclusion, ANALYSIS_CATEGORIES
+
+        categories = frozenset(report.get("selection", {}).get("categories", ANALYSIS_CATEGORIES))
+        if analysis_exclusion(config, item, allowed_categories=categories):
+            raise RecoveryConflict(
+                "This offer is outside the saved analysis selection or is no longer active."
+            )
+        manual = manual_context(config, item)
+        text = text.strip()
+        revision = digest([item["fingerprint"], text, manual]) if text or manual else ""
+        if revision != previous.get("revision", ""):
+            saved = {
+                "revision": revision,
+                "text": text,
+                "manual": manual,
+                "at": now(),
+                "source_fingerprint": item["fingerprint"],
+            }
+            if revision:
+                history_file = directory / "clarifications" / "history" / (revision + ".json")
+                if not history_file.exists():
+                    atomic_json(history_file, saved)
+            atomic_json(directory / "clarifications" / (item["key"] + ".json"), saved)
+        return {"scope": scope, "snapshot": snapshot, "item_id": item["item_id"], "revision": revision}
+
+
+def main():
+    saved = False
+    try:
+        raw = sys.stdin.read(8193)
+        if len(raw) > 8192:
+            raise ValueError("The analysis clarification is too large.")
+        request = json.loads(raw)
+        config = Config.env()
+        if request.get("action") == "inspect":
+            result = {
+                "recovery": inspect(config, request["item_id"], request.get("scope"), request.get("snapshot"))
+            }
+        else:
+            recovery = prepare(config, request)
+            saved = True
+            from grocery_pipeline.jobs import enqueue
+
+            item = source_inventory(config.flyer, [request["item_id"]])[0]
+            job = enqueue(
+                config,
+                "enrichment",
+                analysis_action="resume",
+                analysis_recovery=recovery,
+                **(
+                    {"item_id": item["item_id"], "item_key": identity(item)}
+                    if recovery["scope"] == "item"
+                    else {}
+                ),
+            )
+            result = {"job": job, "saved": True}
+    except RecoveryConflict as error:
+        result = {"status": 409, "error": str(error), "saved": saved}
+    except (ValueError, TypeError, KeyError) as error:
+        result = {
+            "status": 409 if saved else 400,
+            "error": "Clarification saved, but analysis could not be queued. Retry after other analysis has stopped."
+            if saved
+            else str(error)
+            if isinstance(error, ValueError)
+            else "Invalid recovery request.",
+            "saved": saved,
+        }
+    except Exception:
+        result = {
+            "status": 409 if saved else 503,
+            "saved": saved,
+            "error": "Clarification saved. Retry when the other analysis has stopped."
+            if saved
+            else "Recovery is unavailable. Wait for analysis to stop, then reload.",
+        }
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()

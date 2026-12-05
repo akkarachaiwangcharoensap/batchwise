@@ -348,6 +348,16 @@ def apply_analysis(
             or row["price"] != item["price"]
         ):
             raise CategoryConflict("The source offer changed during analysis. Analyze the refreshed offer.")
+        application_key = result.get("application_key")
+        receipt = entry.get("analysis_receipts", {}).get(application_key) if application_key else None
+        if receipt:
+            if receipt["revision"] == entry["revision"]:
+                return receipt["result"]
+            return {
+                "changes": [],
+                "confirmed": [],
+                "review": ["The listing was edited after this result was saved. Saved edits were kept."],
+            }
         initial = deepcopy(entry)
         manual_seeds = {
             "price": seed_entry("price", row["price_key"]),
@@ -462,12 +472,17 @@ def apply_analysis(
                 reference_state = "review"
         if changes:
             add_history(entry, "ai", changes, analysis_at=result["extracted_at"])
-        return {
+        applied = {
             "changes": changes,
             "review": review,
             "confirmed": confirmed,
             "reference_status": reference_state,
         }
+        if application_key:
+            receipts = entry.setdefault("analysis_receipts", {})
+            receipts[application_key] = {"revision": entry["revision"], "result": applied}
+            entry["analysis_receipts"] = dict(list(receipts.items())[-32:])
+        return applied
 
 
 def main() -> int:

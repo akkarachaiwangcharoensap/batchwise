@@ -117,7 +117,7 @@ def test_reference_family_restricts_model_output_and_checks_series(monkeypatch):
     for family, expected, status in [
         ("Potatoes", selected, "confirmed"),
         ("Potatoes", None, "review"),
-        ("46", selected, "abstained"),
+        ("46", selected, "unavailable"),
         (None, selected, "abstained"),
     ]:
 

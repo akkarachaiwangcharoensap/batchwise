@@ -205,6 +205,7 @@ def capture(
     selected: list[dict] | None = None,
     progress: Callable[[dict], None] = lambda _: None,
     log_events: bool = True,
+    only_ids: set[int] | None = None,
 ) -> dict:
     def log(value):
         if log_events:
@@ -255,6 +256,8 @@ def capture(
         current = {it["key"]: it["fingerprint"] for it in fresh}
         pending = []
         for item in manifest["items"]:
+            if only_ids is not None and item["item_id"] not in only_ids:
+                continue
             if current.get(item["key"]) != item["fingerprint"]:
                 item.update(
                     status="failed", code="source_changed", message="Source item changed; start a new run."

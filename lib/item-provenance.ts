@@ -187,6 +187,8 @@ export function withItemProvenance<T extends FlyerItem>(
             >["application"];
             detail_evidence?: Proposal["evidence"];
             reference_classification?: Proposal["reference"];
+            stages?: Record<string, "done" | "failed">;
+            clarification?: Proposal["clarification"];
           }
         | undefined;
       const outcome = String(audit.outcome);
@@ -247,12 +249,43 @@ export function withItemProvenance<T extends FlyerItem>(
           ? { analysis_snapshot: result.analysis_snapshot }
           : {}),
         issues_count: result?.issues?.length ?? 0,
+        ...(result?.stages ? { stages: result.stages } : {}),
         ...(referenceEligible ? { reference_eligible: true } : {}),
       };
       if (detailed) {
         const reason =
           outcome === "failed"
-            ? captureMessages.get(result?.code ?? "")
+            ? (captureMessages.get(result?.code ?? "") ??
+              new Map<string, string>([
+                [
+                  "reference_unavailable",
+                  "Reference classification could not finish. Extracted details are saved; retry this step.",
+                ],
+                [
+                  "application_failed",
+                  "Verified details could not be saved. Retry this step.",
+                ],
+                [
+                  "validation_failed",
+                  "Evidence checks could not finish. Saved extraction is kept; retry this step.",
+                ],
+                [
+                  "inference_timeout",
+                  "The model timed out. Saved earlier steps are kept.",
+                ],
+                [
+                  "invalid_model_output",
+                  "The offer text or model output needs correction or another attempt.",
+                ],
+                [
+                  "ocr_timeout",
+                  "Reading the offer text timed out. Retry this step.",
+                ],
+                [
+                  "extraction_error",
+                  "This analysis step could not finish. Saved earlier steps are kept.",
+                ],
+              ]).get(result?.code ?? ""))
             : undefined;
         if (reason) provenance.automatic.reason = reason;
         provenance.history = (
@@ -288,6 +321,9 @@ export function withItemProvenance<T extends FlyerItem>(
               result.extracted_at,
             );
           provenance.proposal = {
+            ...(result.clarification
+              ? { clarification: result.clarification }
+              : {}),
             ...(result.field_origins
               ? { field_origins: result.field_origins }
               : {}),

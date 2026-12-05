@@ -20,6 +20,7 @@ import { currentFlyerWeek } from "@/lib/flyer-history";
 import CategoryLabel from "./CategoryLabel";
 import { categoryLabel } from "@/lib/categories";
 import { flyerDates } from "./FlyerSelection";
+import { DATA_CHANGED } from "./useDatasetRefresh";
 
 interface AnalysisStatus {
   enabled: boolean;
@@ -92,6 +93,8 @@ export default function WeeklyAnalysis({
     hasRun &&
     outcome !== "done" &&
     (["paused", "partial", "cancelled", "failed"].includes(outcome ?? "") ||
+      job?.status === "failed" ||
+      currentRun?.status === "running" ||
       (!!progress && progress.completed < progress.total));
   useEffect(() => {
     if (!visible) return;
@@ -125,11 +128,13 @@ export default function WeeklyAnalysis({
       running ? 6000 : 30000,
     );
     window.addEventListener("focus", load);
+    window.addEventListener(DATA_CHANGED, load);
     return () => {
       stopped = true;
       abort.abort();
       window.clearInterval(interval);
       window.removeEventListener("focus", load);
+      window.removeEventListener(DATA_CHANGED, load);
     };
   }, [visible, running, overviewRetry]);
   const candidates = overview?.selectableFlyers;
@@ -194,9 +199,11 @@ export default function WeeklyAnalysis({
       running ? 2000 : 30000,
     );
     window.addEventListener("focus", update);
+    window.addEventListener(DATA_CHANGED, update);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", update);
+      window.removeEventListener(DATA_CHANGED, update);
       sequence.current++;
     };
   }, [running, update]);
@@ -640,7 +647,7 @@ export default function WeeklyAnalysis({
           {running
             ? "Analysis is running. Cancel keeps completed work; wait for it to stop before starting or resuming."
             : resumable
-              ? "Resume Analysis keeps completed work and retries unfinished or failed offers. Start Analysis begins a fresh run using the currently stored offers and keeps previous results."
+              ? "Resume Analysis keeps completed work and continues each unfinished or failed offer from its saved step. An interrupted step starts again; earlier completed steps are reused. Start Analysis begins a fresh run using the currently stored offers and keeps previous results."
               : hasRun
                 ? "This week’s analysis is complete. Start Analysis creates a fresh run, including offers downloaded since the last run. Previous results and manual edits are kept."
                 : "Start Analysis checks eligible offers already stored for this week. You can keep browsing while it runs."}

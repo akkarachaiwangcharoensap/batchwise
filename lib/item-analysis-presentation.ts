@@ -211,12 +211,40 @@ export function analysisStages(
       icon: "check",
       output: !!proposal,
     },
+    ...(provenance?.automatic?.stages
+      ? [
+          {
+            stage: "application" as const,
+            title: "Save details",
+            icon: "check" as const,
+            output: !!proposal?.application,
+          },
+        ]
+      : []),
   ] as const;
   return definitions.map((step) => {
     const event = trace.find((event) => event.stage === step.stage);
     let state: CheckState = "waiting";
     if (running && (job?.stage ?? provenance?.automatic?.stage) === step.stage)
       state = "working";
+    else if (
+      !running &&
+      !hasNewerAttempt(provenance, job) &&
+      provenance?.automatic?.stages?.[step.stage] === "failed"
+    )
+      state = "stopped";
+    else if (
+      !running &&
+      !hasNewerAttempt(provenance, job) &&
+      provenance?.automatic?.stages?.[step.stage] === "done" &&
+      !!provenance.automatic.stages
+    )
+      state =
+        step.stage === "reference"
+          ? referenceOutcome(proposal, replacement).state
+          : step.stage === "validation" && reviewAreas(proposal).length
+            ? "review"
+            : "done";
     else if (completed && step.stage === "reference")
       state = referenceOutcome(proposal, replacement).state;
     else if (completed && step.stage === "validation")

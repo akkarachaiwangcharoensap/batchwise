@@ -109,6 +109,8 @@ def record(root, item, stage, outcome, *, result=None, message=None):
                     "detail_evidence",
                     "reference_classification",
                     "analysis_snapshot",
+                    "stages",
+                    "clarification",
                 ]
                 if k in result
             }

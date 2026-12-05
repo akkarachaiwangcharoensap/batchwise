@@ -290,6 +290,9 @@ def test_reconciliation_repairs_fresh_and_legacy_cached_model_fields_without_rei
     fake_browser(monkeypatch)
     calls = hybrid(monkeypatch)
     config = config_for(source, tmp_path)
+    # This minimal capture fixture has no editable source columns. Verify
+    # reconciliation independently of the separately tested application worker.
+    monkeypatch.setattr(weekly, "apply_analysis", lambda *args, **kwargs: {"changes": [], "review": []})
     capture = weekly.capture
     date = "Valid Nov 12, 2026 — Nov 18, 2026"
     text = "Fixture Store\nApples 1 kg $2\n" + date

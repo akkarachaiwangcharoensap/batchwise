@@ -40,7 +40,33 @@ def enqueue(
     item_key=None,
     flyer_ids=None,
     analysis_selection=None,
+    analysis_recovery=None,
 ) -> dict:
+    if analysis_recovery is not None:
+        from grocery_pipeline.enrichment.recovery import root_for, HASH
+
+        if dataset != "enrichment" or analysis_action != "resume" or analysis_selection is not None:
+            raise ValueError("Recovery requires resuming a saved analysis.")
+        if not isinstance(analysis_recovery, dict) or set(analysis_recovery) != {
+            "scope",
+            "snapshot",
+            "item_id",
+            "revision",
+        }:
+            raise ValueError("Invalid recovery scope.")
+        root_for(config, analysis_recovery["scope"], analysis_recovery["item_id"])
+        if not isinstance(analysis_recovery["snapshot"], str) or not HASH.fullmatch(
+            analysis_recovery["snapshot"]
+        ):
+            raise ValueError("Invalid recovery snapshot.")
+        if not isinstance(analysis_recovery["revision"], str) or (
+            analysis_recovery["revision"] and not HASH.fullmatch(analysis_recovery["revision"])
+        ):
+            raise ValueError("Invalid clarification revision.")
+        if (analysis_recovery["scope"] == "item" and item_id != analysis_recovery["item_id"]) or (
+            analysis_recovery["scope"] == "weekly" and item_id is not None
+        ):
+            raise ValueError("Recovery scope differs from the selected item.")
     if analysis_selection is not None:
         from grocery_pipeline.enrichment.selection import validate_selection
 
@@ -75,6 +101,10 @@ def enqueue(
         if active:
             job = read_json(config.state / "jobs" / (active["id"] + ".json"), {})
             if job.get("status") in ["queued", "running"] and alive(job.get("pid")):
+                if dataset == "enrichment" and (
+                    analysis_recovery is not None or job.get("analysis_recovery") is not None
+                ):
+                    raise ValueError("Another analysis is running. Wait for it to finish or cancel it first.")
                 if dataset == "enrichment" and job.get("analysis_item_id") != item_id:
                     raise ValueError("Another analysis is running. Wait for it to finish or cancel it first.")
                 if (
@@ -118,6 +148,8 @@ def enqueue(
         }
         if dataset == "enrichment":
             job["analysis_action"] = analysis_action
+            if analysis_recovery is not None:
+                job["analysis_recovery"] = analysis_recovery
             if analysis_selection is not None:
                 job["analysis_selection"] = analysis_selection
             if item_id is not None:
@@ -175,6 +207,7 @@ def execute(
     item_key=None,
     flyer_ids=None,
     analysis_selection=None,
+    analysis_recovery=None,
 ) -> dict:
     from grocery_pipeline.statscan.load import refresh, source_loaded
     from grocery_pipeline.matcher.persist import rebuild
@@ -189,6 +222,7 @@ def execute(
             action=analysis_action,
             **({"item_id": item_id, "item_key": item_key} if item_id is not None else {}),
             **({"selection": analysis_selection} if analysis_selection is not None else {}),
+            **({"recovery": analysis_recovery} if analysis_recovery is not None else {}),
         )
     if dataset == "matcher":
         with lock(Path(str(config.benchmark) + ".lock")):
@@ -336,6 +370,7 @@ def worker(config: Config, identifier: str) -> dict:
             **(
                 {"cancelled": cancelled, "analysis_action": job.get("analysis_action", "auto")}
                 | ({"analysis_selection": job["analysis_selection"]} if "analysis_selection" in job else {})
+                | ({"analysis_recovery": job["analysis_recovery"]} if "analysis_recovery" in job else {})
                 | (
                     {"item_id": job["analysis_item_id"], "item_key": job.get("analysis_item_key")}
                     if job.get("analysis_item_id") is not None

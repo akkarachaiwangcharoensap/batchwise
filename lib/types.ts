@@ -112,9 +112,15 @@ export interface ItemProvenance {
     issues_count: number;
     reason?: string;
     reference_eligible?: boolean;
+    stages?: Record<string, "done" | "failed">;
   } | null;
   history?: ItemHistoryEvent[];
   proposal?: {
+    clarification?: {
+      text: string;
+      manual?: Record<string, unknown>;
+      at: string;
+    };
     field_origins?: Record<string, string>;
     fields: Record<string, unknown>;
     issues: string[];

@@ -16,6 +16,7 @@ import ItemAnalysisSummary, { ItemAnalysisStages } from "./ItemAnalysisSummary";
 import ItemAnalysisEvidence from "./ItemAnalysisEvidence";
 import Thumb from "./Thumb";
 import Icon from "./ui/Icon";
+import AnalysisRecovery from "./AnalysisRecovery";
 import {
   choiceKey,
   loadChoice,
@@ -212,9 +213,11 @@ export default function ItemExtractionHistory({
   const currentActivityPage = Math.min(activityPage, lastActivityPage);
   const resumable =
     !running &&
-    ["failed", "cancelled", "partial", "paused"].includes(
-      job?.analysis?.outcome ?? status?.run?.status ?? "",
-    );
+    (job?.status === "failed" ||
+      status?.run?.status === "running" ||
+      ["failed", "cancelled", "partial", "paused"].includes(
+        job?.analysis?.outcome ?? status?.run?.status ?? "",
+      ));
   async function act(action: "restart" | "resume" | "cancel" | "clear") {
     if (inFlight.current) return;
     if (status?.mode === "token" && !token) {
@@ -491,6 +494,7 @@ export default function ItemExtractionHistory({
           <p className="fineprint">{automatic.reason}</p>
         </details>
       )}
+      {automatic && <AnalysisRecovery itemId={item.item_id} onItem />}
       {(running || automatic || job) && (
         <ItemAnalysisStages
           item={current}

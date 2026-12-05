@@ -212,6 +212,27 @@ for unfinished or cancelled current-week work and keeps completed results.
 While analysis runs, you can cancel it; wait for confirmation before resuming.
 Data updates and analysis cannot be started together.
 
+Resume keeps completed products and continues unfinished products from their saved
+step. An interrupted operation starts again, reusing earlier saved steps. Reference
+and save errors remain retryable even if extraction succeeded. A missing suitable
+reference can be a completed result.
+
+For a failed or flagged product, choose **Clarify this product** in the results or
+item analysis. Check its stopped step and reason. **Edit product details** opens
+the existing name, description, price, quantity and category controls. Return to
+the correction panel to add clarification or corrected offer text, then choose
+**Save & reanalyze**. Explicit product names, quantities and prices in your
+clarification override conflicting flyer/OCR values. Include the units and offer
+price, such as “Apples, one 500 g package for $2.99.” The panel shows saved or
+confirmed fields and any remaining review notes. **Retry failed step** repeats an
+unfinished step; **Retry saved clarification** retries an input saved before a
+queue failure.
+Only that product is retried in its original run. User clarification is shared
+for that offer and labelled separately from original OCR; uncertain evidence and
+unsuitable references can still need review. A browser, runtime or storage problem
+requires repairing that problem before retrying. If saving succeeds but queuing
+fails, the saved clarification remains available for the next attempt.
+
 Update progress separates fetched flyers, saved offers, removed listings and
 download errors. Saved counts include updated listings as well as new ones.
 The outcome distinguishes saved flyers from price-comparison failures. Expand

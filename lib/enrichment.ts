@@ -172,6 +172,9 @@ export function enrichmentDownload(evidence = false): string {
               "issues",
               "code",
               "reason",
+              "phase",
+              "stages",
+              "clarification",
             ]
               .filter((key) => item[key] !== undefined)
               .map((key) => [key, item[key]]),

@@ -5039,6 +5039,7 @@ details[open] > summary > .disclosure-state > .ui-icon {
 }
 .analysis-result-list li {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   padding: 14px 0;
@@ -6218,4 +6219,56 @@ details[open] > summary > .disclosure-state > .ui-icon {
   .benchmark-badge__track
   > span {
   background: #287bad;
+}
+
+.analysis-recovery > .btn {
+  justify-self: start;
+  margin-top: 4px;
+}
+.analysis-result-list li > .analysis-recovery {
+  flex: 0 0 100%;
+  width: 100%;
+  display: block;
+}
+.offer-analysis .analysis-result-list:has(.analysis-recovery-panel) {
+  max-height: none;
+  overflow: visible;
+}
+.analysis-recovery-panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+.analysis-recovery-panel p {
+  margin: 0;
+}
+.analysis-recovery-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.analysis-recovery-context,
+.analysis-recovery-outcome {
+  padding: 10px;
+  border-left: 3px solid var(--line);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.analysis-recovery-outcome {
+  display: grid;
+  gap: 6px;
+}
+.analysis-recovery-panel .input {
+  width: 100%;
+  min-width: 0;
+}
+.analysis-recovery-panel .actions {
+  flex-wrap: wrap;
+}
+.analysis-recovery-panel .btn {
+  white-space: normal;
 }

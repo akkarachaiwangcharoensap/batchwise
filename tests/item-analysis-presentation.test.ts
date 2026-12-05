@@ -142,3 +142,28 @@ test("unavailable and absent reference evidence is not treated as a completed ma
   delete proposal.reference;
   assert.equal(referenceOutcome(proposal).label, "Not checked");
 });
+
+test("a failed save retains explicit completed predecessor stages", () => {
+  const failed = structuredClone(result);
+  failed.automatic!.status = "failed";
+  failed.automatic!.stage = "application";
+  failed.automatic!.stages = {
+    capture: "done",
+    ocr: "done",
+    llm: "done",
+    reference: "done",
+    validation: "done",
+    application: "failed",
+  };
+  assert.deepEqual(
+    analysisStages(failed).map((step) => [step.stage, step.state]),
+    [
+      ["capture", "done"],
+      ["ocr", "done"],
+      ["llm", "done"],
+      ["reference", "review"],
+      ["validation", "review"],
+      ["application", "stopped"],
+    ],
+  );
+});

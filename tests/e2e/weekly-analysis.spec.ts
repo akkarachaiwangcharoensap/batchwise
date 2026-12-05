@@ -534,3 +534,39 @@ test("offer failures keep progress running and a partial finish offers Resume", 
   await expect(panel.getByRole("progressbar")).toHaveAttribute("value", "9");
   await expect(panel).toContainText("finished with 4 failed offers");
 });
+
+test("an interrupted retry still offers Resume when retained processed counts equal the total", async ({
+  page,
+}) => {
+  await page.route("**/api/enrichment", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        mode: "local",
+        reason: "",
+        job: {
+          ...base,
+          status: "failed",
+          stage: "failed",
+          analysis: {
+            ...base.analysis!,
+            completed: 121,
+            errors: 1,
+            outcome: "llm",
+          },
+        },
+        run: {
+          week: currentFlyerWeek(),
+          status: "running",
+          total: 121,
+          completed: 121,
+          skipped_count: 0,
+        },
+      },
+    }),
+  );
+  await page.goto("/data?tab=analysis");
+  await expect(
+    page.getByRole("button", { name: "Resume Analysis", exact: true }),
+  ).toBeEnabled();
+});

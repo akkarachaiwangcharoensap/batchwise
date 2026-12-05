@@ -9,6 +9,7 @@ from grocery_pipeline.common.config import Config
 from grocery_pipeline.common.db import readonly, read_json
 from grocery_pipeline.enrichment.capture import source_inventory
 from grocery_pipeline.enrichment.eligibility import active_dates, exclusion
+from grocery_pipeline.enrichment.history import identity
 from grocery_pipeline.enrichment.weekly import analysis_category, analysis_exclusion, scope_categories
 
 
@@ -106,6 +107,7 @@ def overview(config):
             else report.get("items", [])
         )
     source = {item["item_id"]: item for item in inventory}
+    details = read_json(config.state / "product-details.json", {}).get("offers", {})
     results = []
     seen = set()
     for item in [*items, *report.get("skipped", [])]:
@@ -114,17 +116,33 @@ def overview(config):
             continue
         seen.add(identifier)
         original = source.get(identifier, {})
+        entry = details.get(identity(original), {}) if original else {}
+        corrected_name = (
+            entry.get("manual", {}).get("name") or entry.get("ai", {}).get("name")
+            if original and entry.get("source_hash") == original.get("content_hash")
+            else None
+        )
         status = item.get("status", "skipped")
         results.append(
             dict(
                 item_id=identifier,
-                name=item.get("name", "Offer"),
+                name=corrected_name or item.get("name", "Offer"),
                 merchant=item.get("merchant", "Store"),
                 category=item.get("category", original.get("analysis_category", "uncategorized")),
                 status=status
                 if status in {"checks_passed", "needs_review", "failed", "skipped"}
                 else "needs_review",
                 at=item.get("processed_at", item.get("extracted_at")),
+                phase=item.get("phase"),
+                reason=item.get("reason"),
+                code=item.get("code"),
+                recovery={"scope": "weekly", "snapshot": snapshot}
+                if item.get("fingerprint") == original.get("fingerprint")
+                and (
+                    status in {"failed", "needs_review"}
+                    or bool(item.get("clarification", {}).get("revision"))
+                )
+                else None,
             )
         )
     return dict(

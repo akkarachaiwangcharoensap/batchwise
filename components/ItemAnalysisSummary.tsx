@@ -61,6 +61,7 @@ export default function ItemAnalysisSummary({
 }) {
   const automatic = item.provenance?.automatic;
   const proposal = item.provenance?.proposal;
+  const clarified = !!proposal?.clarification;
   const running =
     (!!job && ["queued", "running"].includes(job.status)) ||
     automatic?.status === "running";
@@ -79,7 +80,9 @@ export default function ItemAnalysisSummary({
     : hasResult
       ? review
         ? "Needs your review"
-        : "Evidence checks passed"
+        : clarified
+          ? "Details clarified"
+          : "Evidence checks passed"
       : failed
         ? "Analysis couldn’t finish"
         : stopped
@@ -113,7 +116,9 @@ export default function ItemAnalysisSummary({
               : hasResult
                 ? review
                   ? `${reviewCount || "Some"} ${reviewCount === 1 ? "area" : "areas"} to review.`
-                  : "Extracted details met the recorded evidence checks."
+                  : clarified
+                    ? "Your clarification resolved the recorded detail checks."
+                    : "Extracted details met the recorded evidence checks."
                 : failed
                   ? "Saved work is kept. Try Resume or analyze again."
                   : stopped
@@ -141,13 +146,15 @@ export default function ItemAnalysisSummary({
             <article data-state={review ? "review" : "done"}>
               <span className="item-ai-card-label">
                 <Icon name="check" />
-                Flyer evidence
+                {clarified ? "Detail checks" : "Flyer evidence"}
               </span>
               <strong>{review ? "Needs review" : "Checks passed"}</strong>
               <small>
                 {review
                   ? `${reviewCount || "Some"} review ${reviewCount === 1 ? "area" : "areas"}`
-                  : "Recorded checks passed"}
+                  : clarified
+                    ? "Includes user clarification"
+                    : "Recorded checks passed"}
               </small>
             </article>
             <article data-state="waiting">

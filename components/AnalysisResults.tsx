@@ -8,6 +8,7 @@ import { categoryLabel } from "@/lib/categories";
 import CategoryLabel from "./CategoryLabel";
 import StoreLogo from "./StoreLogo";
 import Button from "./ui/Button";
+import AnalysisRecovery, { recoveryStageLabels } from "./AnalysisRecovery";
 
 export default function AnalysisResults({
   overview,
@@ -173,10 +174,23 @@ export default function AnalysisResults({
                   </Link>
                   <small>{item.merchant}</small>
                   <CategoryLabel category={item.category} />
+                  {item.phase && (
+                    <small>
+                      Stopped at:{" "}
+                      {recoveryStageLabels[item.phase] ?? "Analysis"}
+                    </small>
+                  )}
+                  {item.reason && <small>{item.reason}</small>}
                 </div>
                 <span className="analysis-status" data-status={item.status}>
                   {resultLabels[item.status]}
                 </span>
+                {item.recovery && (
+                  <AnalysisRecovery
+                    itemId={item.item_id}
+                    origin={item.recovery}
+                  />
+                )}
               </li>
             ))}
         </ul>

@@ -164,6 +164,38 @@ tab. **Cancel analysis** stops the job's owned browser/OCR/model operations; com
 results remain saved. The page shows **Cancelling…** until the worker confirms it,
 then **Resume Analysis**. Cancellation errors never imply the job has stopped.
 
+Resume keeps completed products and their counts, then continues each unfinished
+product from its saved step. Capture, OCR, extraction, reference and validation
+outputs are reused when intact and current. An interrupted operation restarts
+that operation. Extraction is saved before reference classification, so a later
+reference failure does not repeat extraction. Reference and save failures remain
+retryable, with the stopped step and reason; a valid no-match decision does not
+require repeated attempts. Older reports reuse only verifiable saved outputs.
+
+Failed and flagged products offer **Clarify this product** from results and item
+analysis. Use **Edit product details** for structured name, description, price,
+quantity/basis or category corrections, and return to the panel to supply up to
+2,000 characters of clarification or corrected offer text. **Save & reanalyze** saves the input before queuing a retry of that product in its original
+weekly or individual run. **Retry failed step** repeats an unfinished step; **Retry saved clarification**
+reuses input saved before a queue failure. Recovery
+keeps manual corrections and reference selections. Other products and the saved
+flyer/category selection are retained. Stale sources, changed run settings and
+out-of-scope products require a fresh analysis or a corrected selection.
+
+Clarification is shared for the offer, source-bound, and separately labelled user
+input. Original OCR and model output remain available; the model receives the
+clarification as data. A long original OCR result that cannot fit alongside the
+clarification is retained for checks but omitted from that model request, with an
+explicit omission marker. User input does not independently verify a price,
+quantity or reference. Explicit, single product names, quantities and prices
+copied from clarification take precedence over conflicting source/OCR values
+and can update the shared product overlay. Correction reasons retain the user
+clarification basis. Guessed or still ambiguous values and unresolved purchase
+conditions remain for review; the presence of clarification alone no longer adds
+a review warning. Reference assignment retains its independent compatibility gates. Text changes do
+not repair model setup, browser or storage failures. When queuing fails after a
+successful save, the panel retains the saved clarification/revision for retry.
+
 **Download results & log** is a compact summary of extracted fields, checks and
 activity. It omits repeated counters/settings/hashes and raw OCR from log events.
 **Results & downloads → Download evidence (larger)** retains the original diagnostic

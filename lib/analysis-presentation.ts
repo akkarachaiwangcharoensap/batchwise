@@ -7,6 +7,10 @@ export interface AnalysisResult {
   category: string;
   status: "checks_passed" | "needs_review" | "failed" | "skipped";
   at?: string | null;
+  phase?: string | null;
+  reason?: string | null;
+  code?: string | null;
+  recovery?: { scope: "weekly" | "item"; snapshot: string } | null;
 }
 export interface AnalysisFlyer {
   id: string;

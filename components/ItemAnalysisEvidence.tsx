@@ -76,6 +76,19 @@ export default function ItemAnalysisEvidence({
           </dd>
         </div>
       </dl>
+      {proposal.clarification && (
+        <details className="quiet-details item-ai-evidence-section">
+          <summary>User clarification</summary>
+          <p className="fineprint">
+            User input was supplied for this attempt. It is separate from
+            verified flyer evidence.
+          </p>
+          <p className="whitespace-pre-line">
+            {proposal.clarification.text ||
+              "Saved manual product corrections were supplied."}
+          </p>
+        </details>
+      )}
       <details className="quiet-details item-ai-evidence-section">
         <summary>Flyer evidence &amp; OCR</summary>
         <dl className="item-ai-fields">
