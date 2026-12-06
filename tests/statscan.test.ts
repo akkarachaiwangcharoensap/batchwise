@@ -8,6 +8,8 @@ import { getStatscanDb, DbUnavailable } from "../lib/db";
 import { statscanCatalog, statscanSeries, statscanPage } from "../lib/statscan";
 import { calendarYear } from "../lib/price-trend";
 import { observationFlags, usableObservation } from "../lib/statscan-display";
+import { GET as listGET } from "../app/api/statscan/list/route";
+import { statscanListText } from "../lib/statscan-list";
 import { GET as productsGET } from "../app/api/statscan/products/route";
 import { GET as seriesGET } from "../app/api/statscan/products/[id]/route";
 
@@ -37,7 +39,7 @@ function fixture(file: string) {
       id === 1 ? "kg" : "l",
       id === 1 ? 10 : 20,
       id === 1 ? "per_100g" : "per_100ml",
-      "produce",
+      id === 1 ? "produce" : "dairy_eggs",
       "high",
       "source",
       "tokens",
@@ -108,6 +110,23 @@ test("source-only catalog searches literal tokens and package sizes before stabl
   );
   assert.equal(first.geographies[2].kind, "city");
   assert.equal(statscanCatalog(new URLSearchParams("q=L milk 2")).total, 34);
+  assert.equal(first.productLabels, undefined);
+  const filtered = statscanCatalog(
+    new URLSearchParams("category=dairy_eggs&limit=1&offset=1"),
+  );
+  assert.equal(filtered.total, 34);
+  assert.equal(filtered.products[0].category, "dairy_eggs");
+  assert.deepEqual(
+    new Set(filtered.categories),
+    new Set(["produce", "dairy_eggs"]),
+  );
+  assert.equal(
+    statscanCatalog(new URLSearchParams("category=produce&q=milk")).total,
+    0,
+  );
+  const labelled = statscanCatalog(new URLSearchParams("q=Apples&labels=1"));
+  assert.equal(labelled.total, 1);
+  assert.equal(labelled.productLabels?.["2"], "Milk 2, 2 L");
   for (const q of ["%", "_", "' OR 1=1 --"])
     assert.equal(statscanCatalog(new URLSearchParams({ q })).total, 0);
   assert.equal(fs.existsSync(process.env.FLYER_DB!), false);
@@ -158,6 +177,7 @@ test("new GET contracts validate parameters and never cache success or error res
   );
   for (const query of [
     "limit=0",
+    "category=unknown",
     "offset=-1",
     "limit=NaN",
     "offset=1.5",
@@ -188,6 +208,85 @@ test("new GET contracts validate parameters and never cache success or error res
     );
     assert.equal(result.status, status);
   }
+});
+
+test("shopping references use one source snapshot, preserve selection order and keep unavailable regions explicit", async () => {
+  const response = listGET(
+    new Request(
+      "http://localhost/api/statscan/list?products=2,1,999&geography=6",
+    ),
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  const list = await response.json();
+  assert.deepEqual(
+    list.entries.map((e: { product_id: string }) => e.product_id),
+    ["2", "1", "999"],
+  );
+  assert.equal(list.source.generation, "generation-a");
+  assert.equal(list.entries[0].latest, null);
+  assert.equal(list.entries[1].latest.month, "2025-01");
+  assert.equal(list.entries[1].newest.status, "x");
+  assert.equal(list.entries[2].product, null);
+  const text = statscanListText(list);
+  assert.match(text, /\$6.00 per kg/);
+  assert.match(text, /\$2.72 per lb/);
+  assert.match(text, /January 2025 · Older reference/);
+
+  assert.match(text, /Unavailable product 999/);
+  assert.doesNotMatch(text, /\$7.00/);
+  assert.equal(fs.existsSync(process.env.FLYER_DB!), false);
+  const national = await listGET(
+    new Request("http://localhost/api/statscan/list?products=1&geography=11"),
+  ).json();
+  assert.match(statscanListText(national), /E \(use with caution\)/);
+  const exact = await listGET(
+    new Request(
+      "http://localhost/api/statscan/list?products=1&geography=6&month=2025-01",
+    ),
+  ).json();
+  assert.equal(exact.month, "2025-01");
+  assert.equal(exact.entries[0].latest.value, 6);
+  assert.equal(exact.entries[0].newest.month, "2025-01");
+  assert.match(statscanListText(exact), /Ontario · January 2025 · CAD/);
+  assert.doesNotMatch(statscanListText(exact), /Older reference/);
+  const withheld = await listGET(
+    new Request(
+      "http://localhost/api/statscan/list?products=1&geography=6&month=2025-03",
+    ),
+  ).json();
+  assert.equal(withheld.entries[0].latest, null);
+  assert.equal(withheld.entries[0].newest.status, "x");
+  assert.match(statscanListText(withheld), /Price unavailable · Source flag x/);
+  assert.doesNotMatch(statscanListText(withheld), /\$6.00|\$7.00/);
+  assert.deepEqual(statscanCatalog(new URLSearchParams()).referenceMonths, [
+    "2025-03",
+    "2025-02",
+    "2025-01",
+  ]);
+  for (const query of [
+    "",
+    "products=1",
+    "products=1&geography=bad",
+    "products=1,1&geography=6",
+    "products=1&geography=6&month=2025-13",
+    "products=1,no&geography=6",
+    `products=${Array.from({ length: 101 }, (_, i) => i + 1).join(",")}&geography=6`,
+  ]) {
+    const invalid = listGET(
+      new Request(`http://localhost/api/statscan/list?${query}`),
+    );
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.headers.get("Cache-Control"), "no-store");
+  }
+  assert.equal(
+    listGET(
+      new Request(
+        "http://localhost/api/statscan/list?products=1&geography=999",
+      ),
+    ).status,
+    404,
+  );
 });
 
 test("atomic replacement reconnects source exploration; empty and unavailable sources are distinct", () => {

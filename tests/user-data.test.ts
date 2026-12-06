@@ -1,3 +1,4 @@
+import { STATSCAN_LIST_KEY } from "../lib/statscan-selection";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -99,6 +100,48 @@ test("flyer selections persist privately across connections and personal-data sn
     value,
   );
   db.close();
+});
+
+test("Statistics Canada selections are private, survive snapshot restoration and reject invalid records", () => {
+  const db = openUserDb();
+  try {
+    const profile = profileHash(newProfile(db));
+    const other = profileHash(newProfile(db));
+    const value = JSON.stringify(["21", "3"]);
+    writeUserData(db, profile, [{ key: STATSCAN_LIST_KEY, value, version: 0 }]);
+    assert.deepEqual(readUserData(db, other).records, []);
+    const snapshot = readUserData(db, profile);
+    assert.equal(
+      snapshot.records.find((row) => row.key === STATSCAN_LIST_KEY)?.value,
+      value,
+    );
+    writeUserData(
+      db,
+      other,
+      snapshot.records.map((row) => ({ ...row, version: 0 })),
+    );
+    assert.equal(
+      readUserData(db, other).records.find(
+        (row) => row.key === STATSCAN_LIST_KEY,
+      )?.value,
+      value,
+    );
+    for (const invalid of [
+      '["21","21"]',
+      '["bad"]',
+      "{}",
+      JSON.stringify(Array.from({ length: 101 }, (_, i) => String(i + 1))),
+    ])
+      assert.throws(
+        () =>
+          writeUserData(db, profile, [
+            { key: STATSCAN_LIST_KEY, value: invalid, version: 1 },
+          ]),
+        UserDataError,
+      );
+  } finally {
+    db.close();
+  }
 });
 
 test("migration is atomic, imports once and never replaces saved values or tombstones", () => {

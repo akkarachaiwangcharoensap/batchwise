@@ -226,7 +226,7 @@ export default function ShoppingListShare({ state }: { state: PlannerState }) {
               >
                 Print / PDF
               </button>
-              {mailto && count && !checking ? (
+              {count > 0 && !checking ? (
                 <a className="reference-action" href={mailto}>
                   Email list
                 </a>
@@ -263,12 +263,6 @@ export default function ShoppingListShare({ state }: { state: PlannerState }) {
               Print / PDF opens the print dialog. Email list opens a draft in
               your email app.
             </p>
-            {!mailto ? (
-              <p>
-                This list is too long for a reliable email link. Copy it or
-                download the text and attach it in your email service.
-              </p>
-            ) : null}
             {message ? <p role="status">{message}</p> : null}
             <details>
               <summary>Preview shopping list</summary>

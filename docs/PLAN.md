@@ -2,6 +2,380 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 96. Keep Email list available for long lists — December 5, 2026
+
+### Phases 1–2 checkpoint
+
+Shopping references and Watchlist share an app-defined 1,800-character
+email URL cap that hides Email list for longer content. Remove that gate
+from the shared helper and both screens. Pass the full list into the
+native email link and retain Copy list and Download text. Verify the
+complete body above the previous cap in offline tests without sending mail.
+
+### Delivered changes and verification
+
+Both screens now keep Email list available for non-empty, ready lists and
+encode the entire body without an app-defined length cap. Copy and Download
+remain available. The app hands off a native draft link, so the browser or
+mail app still controls whether it accepts the link.
+
+All seven focused Node cases passed, including an encoded Watchlist with
+100 rows. Both Watchlist email/PDF browser checks and all seven Shopping
+references browser checks passed. The long-list browser case confirmed
+that the link exceeded 1,800 characters and its decoded body exactly
+matched the text download. One broader Watchlist comparison case hit the
+development suite's 30-second timeout while waiting for reference data.
+It passed in 57.4 seconds on an isolated retry with a 90-second budget.
+TypeScript, targeted lint, formatting, repository and whitespace checks
+passed. No email was sent.
+
+## 95. Match Watchlist email sharing — December 5, 2026
+
+### Phases 1–2 checkpoint
+
+Watchlist uses a native Email list link that opens the default mail app with
+the subject and complete list filled in. The recipient is chosen in that app.
+Shopping references added a recipient form and a separate file workflow, so
+its first click does something different.
+
+Use a native email link for Shopping references and share the existing
+Watchlist URL length check. For lists too long to fit, offer the complete
+text through the existing copy and download actions as Watchlist does.
+Retain the current reference content and illustrations. Verify both screens
+with offline browser fixtures, including a long list and complete draft
+contents, without sending email.
+
+### Delivered changes and verification
+
+Shopping references now uses the same native email link and length check as
+Watchlist. The draft contains the reference subject and complete list, and the
+recipient is chosen in the email app. Long lists keep the complete copy and
+text download actions. The separate recipient form and MIME download were
+removed as part of matching the Watchlist flow.
+
+All 10 production browser tests for Shopping references and Watchlist sharing,
+and 12 focused Node tests, passed. Browser checks verified the direct mailto
+target, its unaddressed subject and full body, and the long-list text download.
+The production build, TypeScript, targeted ESLint and Prettier, repository and
+whitespace checks passed. No email was sent during verification.
+
+## 94. Addressed email and illustrated shopping references — December 5, 2026
+
+### Phases 1–2 checkpoint
+
+The current email link opens a draft with an empty recipient and switches
+to an unaddressed .eml file for long lists. The app has no configured mail
+delivery service. Add an Email list action with one recipient field. A short
+list opens a draft addressed to that person in the user's email app. A longer
+list downloads a complete addressed draft. The user sends it from their email
+app. Keep the address in the form for the current interaction only.
+
+Reuse the catalogue's category illustrations in the shopping review. Move
+shared attribution to one short Source details disclosure. Keep geographic
+scope and reference dates by the prices, along with quality warnings, and show
+individual source notes only when they add information. Verify addressed drafts,
+including encoded recipient characters and long-list downloads, with offline
+fixtures. Do not send test email.
+
+### Delivered changes and verification
+
+Email list opens a recipient form. A short list launches the user's email app
+with the recipient, subject and complete text. A long list downloads the same
+content with an addressed To header. The form validates a single address,
+encodes the URI recipient and uses CRLF in its body. The address stays in the
+browser form and is cleared when the form closes. See
+[RFC 6068](https://www.rfc-editor.org/rfc/rfc6068#section-2).
+
+Shopping cards show existing category art. The common Source details section
+contains the short price caveat, table link and licence. Relevant explanatory
+product notes retain their own disclosure. Numeric footnote references and
+technical member IDs no longer appear in the shopping cards. Price, period,
+geography and material flags remain visible.
+
+- All 15 production browser cases and 10 focused Node tests passed. Verified
+  the complete addressed short draft without opening an email app and decoded
+  the downloaded addressed long draft. Checked invalid or multiple recipients,
+  Unicode list text, source links, illustrations and unchanged export formats.
+- Inspected the email form and meat and produce cards on the running app at
+  320 px using a mocked profile. The page had no horizontal overflow. The
+  production build, TypeScript, targeted lint, formatting, repository and
+  whitespace checks passed. The first parallel typecheck raced the build's
+  generated route types and passed on retry after the build completed.
+
+## 93. Reference month and concise shopping list — December 5, 2026
+
+### Phases 1–2 checkpoint
+
+Price trends already exposes country, province and city selection through
+Region. The chart year affects history only, and the shopping list currently
+always uses each product's latest usable observation. The text preview also
+repeats source and technical details for every item.
+
+Add a bookmarkable Reference month beside Region using months actually present
+in the imported dataset. Keep Latest available as the default. An explicit
+month applies to the chart's headline and every shopping reference, with no
+substitution for missing or withheld prices. The chart remains an annual
+history. Keep the profile selection independent of the chosen period.
+
+Use a short preview with one line per product and compact print, text and email
+exports. Preserve place, period, package basis, calculated units, material
+quality warnings and attribution. Keep product notes and series identifiers
+under Source details. Check the exact month and province, missing observations,
+export consistency and the phone layout in offline fixtures.
+
+### Delivered changes and verification
+
+Region and Month are adjacent in the toolbar. The imported catalogue supplies
+the month options in descending order. The list route accepts a validated
+optional month and queries that exact period and geography. The chosen month
+also updates the chart headline and initial inspected point when that year is
+available. Exact-month lookups retain quality flags for unusable observations
+and leave their prices unavailable.
+
+Preview list, text download, clipboard and email share the compact format.
+Print uses the same price summaries in a table with space for store prices.
+Entries retain the published basis and labelled conversions. Exact periods and
+regions appear once above the list. Latest available shows each product's month
+and any older-reference warning. Attribution and licence links remain in all
+formats, while import timestamps, series identifiers and product notes stay in
+the on-screen source details.
+
+- All 14 production browser checks passed at phone and desktop widths.
+  The exact-month case checked an available Ontario price, a missing
+  Ontario month, the same month's Canadian price, reload persistence,
+  and a return to Latest available. Other cases verified text, clipboard,
+  email, PDF and manual reload behavior.
+- The running app returned four Ontario chicken prices for August 2026
+  with all four observations dated in the requested month.
+- Eight focused Node tests passed, including withheld observations and
+  invalid months. The final webpack build, TypeScript, targeted ESLint,
+  Prettier, repository and whitespace checks passed. The first development
+  run exposed a chart prop shadowing the month formatter. Renaming the prop
+  resolved the issue before the final build and browser run.
+
+## 92. Simpler and stable Price trends — December 5, 2026
+
+### Phases 1–2 checkpoint
+
+Price trends increments its reload revision every 60 seconds, on browser
+focus and on dataset-change events. This clears the visible catalogue,
+series and shopping prices while requests run, which explains the recurring
+layout movement. Product searches also temporarily hide an unrelated chart.
+
+Remove those automatic price reloads and offer a manual reload beside the
+shared region control. Keep the chart and list available while changing only
+the product search or category. Exact geography and source-generation checks
+still govern price and export availability. Profile saving and sync retain
+their existing behavior.
+
+The stored source contains 110 products across 14 categories, so add one
+category filter that works with text search before pagination. Use the
+existing category artwork, chart illustration and palette. Simplify the
+shopping review into compact rows with a prominent price, date, clear source
+warnings and a disclosure for supporting details. Preserve full provenance
+and existing output formats in downloaded, printed and email lists. Verify
+the filter and exports at phone and desktop widths, and check that advancing
+the clock, changing focus and emitting a dataset-change event leave prices in
+place until a user requests a reload.
+
+### Delivered changes and verification
+
+Price trends now keeps the current view on idle, focus and dataset-change
+events. The shared toolbar exposes Region, Reload prices and the selected
+product count with a link to the review. The category filter combines with
+search before pagination and is included in the URL. Search-only changes
+retain the current chart and shopping prices when the source generation
+stays the same. Selecting a different region or explicitly reloading still
+checks the prices before enabling exports.
+
+The catalogue uses existing grocery illustrations and a mint background for
+checked products. The history panel and review emphasize price, unit and
+month. Source warnings use text and color. Technical details and the full
+preview are folded into disclosures. Print/PDF, text, clipboard and email
+retain the complete source attribution and details.
+
+- All 13 offline Price trends and shopping browser checks passed. The
+  regression advanced the clock by 65 seconds, emitted focus and dataset
+  events, and observed no price requests. Category selection fetched only
+  the catalogue. Manual reload fetched the catalogue, chart and list.
+- All five shopping browser checks passed again after the mobile layout
+  refinements. Reviewed 320 px and 1280 px screenshots and checked for
+  horizontal overflow. Export content, clipboard, email draft and PDF
+  generation passed in the browser.
+- The running app returned four chicken products for the meat category
+  search and reported 14 available categories. Eight focused Node tests,
+  the webpack production build, TypeScript, targeted lint and formatting,
+  repository and whitespace checks passed.
+
+## 91. Shopping reference lookup and selection recovery — December 5, 2026
+
+### Phases 1–2 checkpoint
+
+The local development endpoint returned HTTP 503 for the reported nine
+chicken and beef product IDs. Its Turbopack log shows a missing runtime export
+for `hasStatscanPriceBasis`. Direct reads of the same stored series succeeded
+for Ontario and Canada. The active development bundle and current source code
+therefore disagree. Move the pure basis check into its own module so the route
+uses a new module dependency, then check both the running and clean dev builds.
+
+The shopping panel currently depends on the active search response for source
+metadata. Changing the search temporarily discards that metadata, aborts price
+loading and replaces names with raw IDs. Retain the latest source metadata while
+searching and let the explorer request a compact catalogue label index. Show
+product names and clearly labelled removal controls during price lookup or
+failure. Keep the saved ID format and existing URL and export contracts. Hide
+exports during region and source changes until the current prices are verified.
+Verify the complete chicken-to-beef path with the stored source and test a
+deliberate list failure independently of product search.
+
+### Delivered fix and measured checks
+
+The shared reference-price check now lives in a dedicated module used by the
+list route and the export formatter. The running development server returned
+HTTP 200 after the code update for the same nine IDs that returned 503 before
+it. The UI keeps the last catalogue metadata during searches, and the optional
+catalogue label index identifies saved products outside the current search.
+While price lookup is pending or fails, the review shows product names and
+removal controls with a single status message. Unresolved names are grouped in
+the status area until the source becomes available.
+
+- The browser reproduced the reported four chicken and five beef selections on
+  the running app using the stored source and intercepted profile writes. At
+  320 px, all nine exports became available. A forced 503 after reload preserved
+  names across the search, hid the export actions, and recovered on retry.
+  The run measured no horizontal overflow or browser exceptions.
+- All 12 offline development browser tests for Price trends and shopping
+  references passed, including the error and reload regression. All 19 focused
+  Node tests passed. TypeScript, targeted ESLint and Prettier, repository and
+  whitespace checks passed.
+
+## 90. Offline Statistics Canada shopping references — December 5, 2026
+
+### Phases 1–2 investigation and design checkpoint
+
+The requested workflow belongs in the existing `/trends` explorer: its catalogue
+already supports source product IDs, pagination, exact geography and shareable
+navigation. The Watchlist has print/PDF, text download/copy and email-draft
+patterns, but requires flyer offers or shopping needs. Reuse those interaction
+patterns for a separate source-product selection, without making shoppers find a
+flyer offer first. A standalone text download works offline without installing a
+service worker or depending on access to the running application.
+
+Use labelled catalogue checkboxes to build a private selection across searches
+and result pages, with removal in a review panel. Save up to 100 product IDs under
+one additive personal-data key using the existing profile, validation, conflict,
+export and restore infrastructure. Retain existing URL parameters and region
+selection. Request the selected prices together through a bounded read-only
+endpoint, within one source transaction, to avoid per-product HTTP requests and
+mixed source generations. Region changes must hide superseded values while the
+new list loads; unavailable products/regions must stay explicit rather than
+silently substituting Canada or dropping a selected product.
+
+Show each selected product's latest usable monthly observation, the published
+package basis plus calculated standard-unit comparison prices (kg/lb, L or each),
+region, reference month, older-period warning, quality flags and product notes.
+Use the same complete content in printable output, text downloads, copy and
+email drafts, with source attribution, table/licence links and the caveat that
+averages include promotions and are not current store offers. Source quality is
+not a flyer-match confidence rating: this list involves no automatic product
+matching. Unknown units and withheld observations must not become numeric
+shopping references.
+
+Prefer the browser print dialog and the app's existing email-draft approach over
+server PDF rendering or an email delivery service: both fit the current local
+hosting model and need no new dependencies, credentials or recipient storage.
+[MDN documents browser printing](https://developer.mozilla.org/en-US/docs/Web/API/Window/print).
+Email drafts require an email app; long encoded links should fall back to the
+complete downloadable/copyable text, never silently truncate. No email will be
+sent by the application or during verification.
+
+Implementation is included in the user's explicit request to investigate and
+implement this workflow. Present this checkpoint before code changes, then build
+and verify it in that authorized scope. Acceptance targets: selection survives
+navigation/reload and personal-data restore; all output includes actual prices
+and provenance; empty/missing/flagged data and request failures have clear states;
+phone/desktop selection, download, print/PDF and email fallback work in offline
+browser fixtures. Run relevant Node tests, TypeScript, lint, format, repository
+checks and a production build; record measured results below. No source schema,
+ingestion job, refresh policy or external schedule needs changing.
+
+### Delivered workflow and verification
+
+Added labelled catalogue checkboxes and a shopping-reference review panel to
+`/trends`. A private, validated 100-product selection uses the existing profile
+store and personal-data export/restore. Search/page/selected-series URL contracts
+are unchanged. Added `GET /api/statscan/list` to load all selected products in one
+read-only source transaction, retaining request order and explicit missing-product
+entries. One indexed history query reuses the existing quality rules; it does not
+make per-product requests or query flyer/matcher files. Unknown/incompatible
+package bases, withheld values and unusable source observations cannot become
+numeric shopping references.
+
+The review, print/PDF, complete UTF-8 text and email contents share one reference
+model, including published prices, calculated standard units, source quality,
+region, month, notes, older-month caveats and attribution. Text/PDF files work
+without the app. Short email links prefill the whole list; longer lists offer a
+complete MIME `.eml` draft instead of truncation, plus copy/text fallbacks. `.eml`
+editing varies by mail client, so the guide explicitly explains copying the text
+when a client opens the file as a received message. No recipient is stored and
+no email delivery service is introduced. Superseded geography/selection responses
+cannot enable exports from stale values. Loading/errors retain removal controls.
+
+Read-only timings on the stored 110-product/142,740-observation source, Ontario,
+one warm-up discarded and 20 in-process DAL calls including JSON serialization:
+
+| Selected products | Median | Nearest-rank p95 | JSON bytes |
+| --- | ---: | ---: | ---: |
+| 1 | 504 ms | 707 ms | 929 |
+| 25 | 610 ms | 1,106 ms | 16,246 |
+| 100 | 1,163 ms | 1,947 ms | 63,577 |
+
+These are measured on this run's unusually slow filesystem, not HTTP/production
+host promises; Next also reported slow-filesystem startup. EXPLAIN uses
+`prices_geo_product_month (geography_id=? AND product_id=?)` with a temporary sort
+for newest-first traversal. Existing Browse endpoint behavior and matcher
+coverage/precision are unchanged and were not remeasured.
+
+Final verification:
+
+- **172 distinct Node cases passed across runs.** The final full suite passed
+  171/172; its existing fresh-project worker enqueue exceeded its execution
+  budget (503 instead of 202). The unchanged fresh-project file then passed
+  2/2 in isolation. All eight existing item-action checks passed on isolated
+  retry after earlier concurrent worker timeouts. All 19 focused source,
+  selection/export and personal-data tests passed. The initial new selection
+  isolation failure was corrected by placing it before the existing shared
+  quota-population test; it passes in the final full run.
+- **15 distinct production browser scenarios passed across runs; final new
+  shopping-reference suite 4/4 passed.** Checked selection across search, paging
+  and reload, private persistence, keyboard input, explicit missing products,
+  exact regional prices and calculated kg/lb units, clipboard and downloaded
+  UTF-8 contents, complete short email links and long `.eml` draft contents,
+  actual PDF generation, print-only contents, empty selections, retries and
+  superseded/generation-mismatched requests. Existing Price trends search,
+  geography, chart/year, URL/back behavior and Watchlist sharing checks passed.
+  The first paging test accidentally checked the still-visible old checkbox
+  before navigation completed; targeting the next product by its accessible
+  name fixes the test. No application paging workaround was needed.
+- Reviewed final 320 px and 1280 px screenshots; measured no horizontal overflow.
+  Existing explorer checks also passed at 390 and 768 px. Printing hides the
+  catalogue, controls and navigation and retains source/caveat text and space
+  for handwritten store prices.
+- Final webpack production build, TypeScript, ESLint, full Prettier plus final
+  changed-file checks, repository checks and whitespace checks passed. The
+  retry path was refined to reload catalogue metadata as well as selected prices
+  after a generation change, then rebuilt and verified in the browser.
+
+Initial browser startup was sandbox-denied, then development startup exceeded
+120 seconds on the slow filesystem. Verification used an authorized loopback
+production server with temporary offline fixtures and a temporary configuration
+allowing 300 seconds for server startup and 90 seconds per test. These temporary
+host allowances do not change repository test defaults. The server was stopped
+automatically after the tests. No live upstream calls or email sends were used.
+
+No source schemas/data, ingestion invocation, refresh job, external schedule,
+recipient data, dependency or public deployment was changed.
+
 ## 89. Project structure and Docker deployment — December 5, 2026
 
 ### Investigation and design checkpoint

@@ -1,3 +1,7 @@
+import {
+  STATSCAN_LIST_KEY,
+  parseStatscanSelection,
+} from "../statscan-selection";
 import { parsePlan } from "../planner";
 import {
   FLYER_SELECTION_PREFIX,
@@ -37,6 +41,8 @@ export function validateUserValue(
     if (value.length > 200000)
       throw new Error("Custom references are too large.");
     parseCustomReferences(value);
+  } else if (key === STATSCAN_LIST_KEY) {
+    parseStatscanSelection(value);
   } else if (key === PLAN_KEY) {
     parsePlan(value);
   } else if (key === FILTERS_KEY) {

@@ -14,6 +14,9 @@ export const REFERENCE_AREAS = [
 export function referenceArea(value: string): string {
   return REFERENCE_AREAS.some((a) => a.code === value) ? value : "";
 }
+export function isReferenceMonth(value: string | null): value is string {
+  return value !== null && /^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(value);
+}
 export function referenceMonth(month: string | null): string {
   return month
     ? new Intl.DateTimeFormat("en-CA", {

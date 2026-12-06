@@ -48,26 +48,26 @@ test("shopping checklist honors group and completion choices without leaking pri
   assert.ok(text.includes("Farm <Fresh>"));
   assert.ok(!text.includes("$5"));
   assert.ok(!text.includes("/item/"));
-  const url = checklistMailto(groups)!;
+  const url = checklistMailto(groups);
   assert.ok(url.startsWith("mailto:?subject="));
   assert.equal(new URL(url).searchParams.get("body"), text);
   assert.equal(state.lists[0].entries[1].checked, true);
 });
 test("email export never truncates a large shopping list or accepts line breaks in names as headers", () => {
-  assert.equal(
-    checklistMailto([
-      {
-        name: "Large",
-        rows: Array.from({ length: 100 }, () => ({
-          name: "Long grocery name".repeat(10),
-          quantity: "1 kg",
-          store: "",
-          checked: false,
-        })),
-      },
-    ]),
-    null,
-  );
+  const groups = [
+    {
+      name: "Large",
+      rows: Array.from({ length: 100 }, (_, index) => ({
+        name: `Grocery ${index + 1} ${"long name ".repeat(15)}`,
+        quantity: "1 kg",
+        store: "",
+        checked: false,
+      })),
+    },
+  ];
+  const url = checklistMailto(groups);
+  assert.ok(url.length > 1800);
+  assert.equal(new URL(url).searchParams.get("body"), checklistText(groups));
   assert.ok(checklistText([{ name: "A\nB", rows: [] }]).includes("A B"));
 });
 

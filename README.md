@@ -9,6 +9,7 @@ uses Next.js, React, TypeScript and SQLite, with a separate Python data pipeline
 - Browse retained offers by shopping week and return to the same filters and scroll position.
 - Compare similar offers across stores and view prices for the same quantity.
 - Compare suitable products with Statistics Canada monthly averages and inspect their price history.
+- Select Statistics Canada products for an offline reference list: print/PDF, text download, copy or email draft.
 - Save offers or grocery needs in watchlist groups, check off purchases, and print or share lists.
 - Correct product details, price, package size and category, or choose a reference for a listing.
 - Keep a private library of custom reference prices and export or restore personal data.

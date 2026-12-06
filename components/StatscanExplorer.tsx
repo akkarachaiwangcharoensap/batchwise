@@ -2,11 +2,19 @@
 
 import PageHeader from "./ui/PageHeader";
 import Button from "./ui/Button";
+import Icon from "./ui/Icon";
+import CategoryIllustration from "./CategoryIllustration";
+import Illustration from "./Illustration";
+import { CATEGORIES } from "@/lib/categories";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { readUserValue } from "@/lib/user-data/client";
-import { PROVINCE_PREF, referenceMonth } from "@/lib/reference-geography";
+import {
+  PROVINCE_PREF,
+  isReferenceMonth,
+  referenceMonth,
+} from "@/lib/reference-geography";
 import { formatDateTime } from "@/lib/format";
 import {
   displayedPrice,
@@ -18,6 +26,10 @@ import type { StatscanCatalog, StatscanSeries } from "@/lib/statscan-types";
 import ReferenceTrend from "./ReferenceTrend";
 import DisclosureTitle from "./DisclosureTitle";
 
+import StatscanShoppingList, {
+  useStatscanSelection,
+} from "./StatscanShoppingList";
+
 const PAGE = 25;
 async function readJson<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, cache: "no-store" });
@@ -28,17 +40,24 @@ async function readJson<T>(url: string, signal: AbortSignal): Promise<T> {
 }
 
 export default function StatscanExplorer() {
+  const selection = useStatscanSelection();
   const params = useSearchParams();
   const router = useRouter();
   const q = params.get("q") ?? "";
+  const requestedCategory = params.get("category");
+  const category =
+    CATEGORIES.find(({ key }) => key === requestedCategory)?.key ?? "";
   const product = params.get("product") ?? "";
   const requestedGeo = params.get("geography");
+  const requestedMonth = params.get("month");
+  const month = isReferenceMonth(requestedMonth) ? requestedMonth : null;
   const offset = params.get("offset") ?? "0";
   const yearText = params.get("year");
   const year = yearText && /^\d{4}$/.test(yearText) ? Number(yearText) : null;
   const [catalogState, setCatalog] = useState<{
     key: string;
     data: StatscanCatalog;
+    revision: number;
   } | null>(null);
   const [seriesState, setSeries] = useState<{
     key: string;
@@ -53,52 +72,47 @@ export default function StatscanExplorer() {
   }>({ key: "", value: "series" });
   const [preferredArea] = useState(() => readUserValue(PROVINCE_PREF) ?? "CA");
   const reload = useCallback(() => setRevision((n) => n + 1), []);
-  useEffect(() => {
-    window.addEventListener("focus", reload);
-    window.addEventListener("flyer:datasets-changed", reload);
-    const timer = window.setInterval(reload, 60_000);
-    return () => {
-      window.removeEventListener("focus", reload);
-      window.removeEventListener("flyer:datasets-changed", reload);
-      window.clearInterval(timer);
-    };
-  }, [reload]);
-  const catalogKey = JSON.stringify([q, offset, revision]);
+  const catalogKey = JSON.stringify([q, category, offset, revision]);
   const catalog = catalogState?.key === catalogKey ? catalogState.data : null;
   useEffect(() => {
     const ac = new AbortController();
     setCatalogError("");
-    const search = new URLSearchParams({ q, limit: String(PAGE), offset });
+    const search = new URLSearchParams({
+      q,
+      limit: String(PAGE),
+      offset,
+      labels: "1",
+    });
+    if (category) search.set("category", category);
     readJson<StatscanCatalog>(`/api/statscan/products?${search}`, ac.signal)
       .then((data) => {
-        if (!ac.signal.aborted) setCatalog({ key: catalogKey, data });
+        if (!ac.signal.aborted) setCatalog({ key: catalogKey, data, revision });
       })
       .catch((error) => {
         if (!ac.signal.aborted) setCatalogError(error.message);
       });
     return () => ac.abort();
-  }, [q, offset, catalogKey]);
+  }, [q, category, offset, catalogKey, revision]);
+  const sourceCatalog = catalogState?.data;
   const geography =
     requestedGeo ??
-    catalog?.geographies.find(
+    sourceCatalog?.geographies.find(
       (g) => g.kind !== "city" && g.province_code === preferredArea,
     )?.geography_id ??
-    catalog?.geographies.find((g) => g.kind === "country")?.geography_id;
-  const seriesKey = JSON.stringify([
-    product,
-    geography,
-    catalog?.source.generation,
-    revision,
-  ]);
+    sourceCatalog?.geographies.find((g) => g.kind === "country")?.geography_id;
+  const generation =
+    catalogState?.revision === revision
+      ? sourceCatalog?.source.generation
+      : undefined;
+  const seriesKey = JSON.stringify([product, geography, generation, revision]);
   const unitKey = `${product}:${geography}`;
   const unit = unitChoice.key === unitKey ? unitChoice.value : "series";
   const setUnit = (value: "series" | "kg" | "lb") =>
     setUnitChoice({ key: unitKey, value });
-  const series =
-    seriesState?.key === seriesKey && catalog ? seriesState.data : null;
+  const series = seriesState?.key === seriesKey ? seriesState.data : null;
   useEffect(() => {
     setSeriesError("");
-    if (!product || !geography || !catalog) return;
+    if (!product || !geography || !generation) return;
     const ac = new AbortController();
     readJson<StatscanSeries>(
       `/api/statscan/products/${encodeURIComponent(product)}?${new URLSearchParams({ geography })}`,
@@ -106,7 +120,7 @@ export default function StatscanExplorer() {
     )
       .then((data) => {
         if (ac.signal.aborted) return;
-        if (data.source.generation !== catalog.source.generation) {
+        if (data.source.generation !== generation) {
           setSeriesError(
             "The source changed while loading. Retry to load the current prices.",
           );
@@ -118,7 +132,7 @@ export default function StatscanExplorer() {
         if (!ac.signal.aborted) setSeriesError(error.message);
       });
     return () => ac.abort();
-  }, [product, geography, seriesKey, catalog]);
+  }, [product, geography, seriesKey, generation]);
   function href(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());
     for (const [key, value] of Object.entries(changes)) {
@@ -140,6 +154,92 @@ export default function StatscanExplorer() {
         icon="trends"
         eyebrow="Statistics Canada"
       />
+      <div className="trends-toolbar">
+        <div className="trends-region-controls">
+          {sourceCatalog && (
+            <label className="trends-geography">
+              <span>
+                <Icon name="location" /> Region
+              </span>
+              <select
+                className="select"
+                aria-label="Price geography"
+                value={geography ?? ""}
+                onChange={(event) => {
+                  setUnit("series");
+                  navigate({ geography: event.target.value, year: null });
+                }}
+              >
+                {requestedGeo &&
+                  !sourceCatalog.geographies.some(
+                    (g) => g.geography_id === requestedGeo,
+                  ) && (
+                    <option value={requestedGeo}>Unavailable geography</option>
+                  )}
+                {!sourceCatalog.geographies.length && (
+                  <option value="">No geographies loaded</option>
+                )}
+                {sourceCatalog.geographies.map((g) => (
+                  <option key={g.geography_id} value={g.geography_id}>
+                    {g.original_label}
+                    {g.kind === "city" ? " (city)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {sourceCatalog && (
+            <label className="trends-geography trends-month">
+              <span>
+                <Icon name="calendar" /> Month
+              </span>
+              <select
+                className="select"
+                aria-label="Reference month"
+                value={month ?? ""}
+                onChange={(event) =>
+                  navigate({ month: event.target.value || null, year: null })
+                }
+              >
+                <option value="">Latest available</option>
+                {month && !sourceCatalog.referenceMonths?.includes(month) && (
+                  <option value={month}>
+                    {referenceMonth(month)} (unavailable)
+                  </option>
+                )}
+                {sourceCatalog.referenceMonths?.map((period) => (
+                  <option key={period} value={period}>
+                    {referenceMonth(period)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {sourceCatalog && (
+            <Button
+              type="button"
+              icon="refresh"
+              onClick={reload}
+              disabled={!catalog && !catalogError}
+            >
+              Reload prices
+            </Button>
+          )}
+        </div>
+        <a
+          className="btn btn--primary trends-review-link"
+          href="#shopping-references"
+        >
+          <Icon name="bookmark" />
+          Review list{" "}
+          <span aria-label={`${selection.ids.length} selected`}>
+            {selection.ids.length}
+          </span>
+        </a>
+      </div>
+      {(selection.error || selection.message) && (
+        <p role="alert">{selection.error || selection.message}</p>
+      )}
       <div className="trends-workspace">
         <section
           className="trends-catalog"
@@ -157,7 +257,7 @@ export default function StatscanExplorer() {
               navigate({ q: value, offset: null });
             }}
           >
-            <label htmlFor="statscan-search">
+            <label className="sr-only" htmlFor="statscan-search">
               Search Statistics Canada products
             </label>
             <div className="trends-search-row">
@@ -168,21 +268,52 @@ export default function StatscanExplorer() {
                 name="q"
                 defaultValue={q}
                 maxLength={100}
-                placeholder="E.g. apples or milk 2 L"
+                placeholder="Search products"
               />
               <Button type="submit" variant="primary">
                 Search
               </Button>
             </div>
-            {q && (
-              <Link
-                className="link-btn"
-                href={href({ q: null, offset: null })}
-                scroll={false}
-              >
-                Clear search
-              </Link>
-            )}
+            <div className="trends-filters">
+              {sourceCatalog && (
+                <label className="trends-category">
+                  <Icon name="filter" />
+                  <select
+                    className="select"
+                    aria-label="Product category"
+                    value={category}
+                    onChange={(event) =>
+                      navigate({
+                        category: event.target.value || null,
+                        offset: null,
+                      })
+                    }
+                  >
+                    <option value="">All categories</option>
+                    {category &&
+                      !sourceCatalog.categories?.includes(category) && (
+                        <option value={category}>Unavailable category</option>
+                      )}
+                    {CATEGORIES.filter(({ key }) =>
+                      sourceCatalog.categories?.includes(key),
+                    ).map(({ key, label }) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {q && (
+                <Link
+                  className="link-btn"
+                  href={href({ q: null, offset: null })}
+                  scroll={false}
+                >
+                  Clear search
+                </Link>
+              )}
+            </div>
           </form>
           {catalogError ? (
             <div className="notice" role="alert">
@@ -204,12 +335,23 @@ export default function StatscanExplorer() {
             <>
               <p role="status" className="trends-count">
                 {catalog.total} product{catalog.total === 1 ? "" : "s"}
-                {q ? ` matching “${q}”` : " in the imported data"}
               </p>
               {catalog.products.length ? (
                 <ul className="trends-products">
                   {catalog.products.map((item) => (
-                    <li key={item.product_id}>
+                    <li
+                      key={item.product_id}
+                      data-saved={selection.ids.includes(item.product_id)}
+                    >
+                      <label className="trends-product-check">
+                        <input
+                          type="checkbox"
+                          checked={selection.ids.includes(item.product_id)}
+                          disabled={!selection.editable}
+                          onChange={() => selection.toggle(item.product_id)}
+                          aria-label={`Add ${item.original_label} to shopping references`}
+                        />
+                      </label>
                       <Link
                         href={href({ product: item.product_id, year: null })}
                         scroll={false}
@@ -217,21 +359,18 @@ export default function StatscanExplorer() {
                           product === item.product_id ? "true" : undefined
                         }
                       >
+                        <CategoryIllustration category={item.category} />
                         <span>{item.original_label}</span>
-                        <small>
-                          {product === item.product_id
-                            ? "Selected"
-                            : "View prices →"}
-                        </small>
+                        <Icon name="chevronRight" size="sm" />
                       </Link>
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p className="notice">
-                  {q
-                    ? "No products match this search. Try a different name or package size."
-                    : "No price records are available on this page."}
+                  {q || category
+                    ? "No products match this search."
+                    : "No products available."}
                 </p>
               )}
               {catalog.source.observations === 0 && (
@@ -291,46 +430,13 @@ export default function StatscanExplorer() {
           aria-label="Selected product prices"
           aria-busy={!!product && !series && !seriesError && !catalogError}
         >
-          {catalog && (
-            <label className="trends-geography">
-              Geography
-              <select
-                className="select"
-                aria-label="Price geography"
-                value={geography ?? ""}
-                onChange={(event) => {
-                  setUnit("series");
-                  navigate({ geography: event.target.value, year: null });
-                }}
-              >
-                {requestedGeo &&
-                  !catalog.geographies.some(
-                    (g) => g.geography_id === requestedGeo,
-                  ) && (
-                    <option value={requestedGeo}>Unavailable geography</option>
-                  )}
-                {!catalog.geographies.length && (
-                  <option value="">No geographies loaded</option>
-                )}
-                {catalog.geographies.map((g) => (
-                  <option key={g.geography_id} value={g.geography_id}>
-                    {g.original_label}
-                    {g.kind === "city" ? " (city)" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           {!product ? (
             <div className="trends-placeholder">
-              <h2>Explore monthly averages</h2>
-              <p>
-                Choose a product to see its published price, package size and
-                monthly history.
-              </p>
-              <p className="fineprint">
-                These are historical averages, not current store offers.
-              </p>
+              <Illustration name="compare" loading="eager" />
+              <div>
+                <h2>See how prices change</h2>
+                <p>Open a product for its monthly history.</p>
+              </div>
             </div>
           ) : seriesError ? (
             <div className="notice" role="alert">
@@ -345,7 +451,8 @@ export default function StatscanExplorer() {
               series={series}
               unit={unit}
               setUnit={setUnit}
-              year={year}
+              month={month}
+              year={year ?? (month ? Number(month.slice(0, 4)) : null)}
               onYearChange={(value) => navigate({ year: String(value) })}
             />
           ) : (
@@ -359,12 +466,20 @@ export default function StatscanExplorer() {
           )}
         </section>
       </div>
+      <StatscanShoppingList
+        ids={selection.ids}
+        geography={geography}
+        month={month}
+        generation={generation}
+        productLabels={sourceCatalog?.productLabels}
+        catalogProducts={sourceCatalog?.products}
+        revision={revision}
+        onRemove={selection.toggle}
+        onReload={reload}
+        editable={selection.editable}
+      />
       <section className="trends-context" aria-label="About these prices">
-        <p>
-          Monthly averages include sales and promotions. Changes in brands,
-          package sizes and the mix of products sold can affect averages over
-          time and across regions. This history is not an inflation index.
-        </p>
+        <p>Monthly averages include sales and promotions.</p>
         <p className="fineprint">
           Adapted from Statistics Canada,{" "}
           <em>Monthly average retail prices for selected products</em>
@@ -382,29 +497,30 @@ export default function StatscanExplorer() {
             Statistics Canada Open Licence
           </a>
         </p>
-        {catalog && (
+        {sourceCatalog && (
           <details className="quiet-details">
             <summary className="disclosure-trigger">
               <DisclosureTitle>Source coverage &amp; import</DisclosureTitle>
             </summary>
             <p>
-              {catalog.source.observations.toLocaleString()} retained
+              {sourceCatalog.source.observations.toLocaleString()} retained
               observations
-              {catalog.source.firstMonth && catalog.source.latestMonth
-                ? ` · ${referenceMonth(catalog.source.firstMonth)}–${referenceMonth(catalog.source.latestMonth)}`
+              {sourceCatalog.source.firstMonth &&
+              sourceCatalog.source.latestMonth
+                ? ` · ${referenceMonth(sourceCatalog.source.firstMonth)}–${referenceMonth(sourceCatalog.source.latestMonth)}`
                 : ""}
               .
             </p>
             <p>
-              Source release: {catalog.source.releaseDate ?? "Not recorded"}.
-              Imported:{" "}
-              {catalog.source.importedAt
-                ? formatDateTime(catalog.source.importedAt)
+              Source release:{" "}
+              {sourceCatalog.source.releaseDate ?? "Not recorded"}. Imported:{" "}
+              {sourceCatalog.source.importedAt
+                ? formatDateTime(sourceCatalog.source.importedAt)
                 : "Not recorded"}
               .
             </p>
             <p>
-              Showing already imported data.{" "}
+              Manage imports in{" "}
               <Link href="/data#sources">Flyers &amp; analysis</Link>.
             </p>
           </details>
@@ -418,16 +534,24 @@ function SeriesDetail({
   series,
   unit,
   setUnit,
+  month,
   year,
   onYearChange,
 }: {
   series: StatscanSeries;
   unit: "series" | "kg" | "lb";
   setUnit: (unit: "series" | "kg" | "lb") => void;
+  month: string | null;
   year: number | null;
   onYearChange: (year: number) => void;
 }) {
-  const { product, geography, latest, source } = series;
+  const { product, geography, source } = series;
+  const observation = month
+    ? series.history.find((row) => row.month === month)
+    : series.latest;
+  const price =
+    observation && usableObservation(observation) ? observation : null;
+  const flags = observation ? observationFlags(observation) : "";
   const nativeBasis = seriesBasis(
     product.canonical_unit,
     product.unit_quantity,
@@ -467,26 +591,21 @@ function SeriesDetail({
         </p>
       </div>
       <div className="trends-latest">
-        <span>Latest available average</span>
+        <span>
+          {month ? referenceMonth(month) : "Latest available average"}
+        </span>
         <strong>
-          {latest
-            ? displayedPrice(latest.canonical_price, basis)
+          {price
+            ? displayedPrice(price.canonical_price, basis)
             : "No usable price"}
         </strong>
-        <span>
-          {latest
-            ? referenceMonth(latest.month)
-            : "No comparable observation for this product and geography."}
-        </span>
-        {latest && observationFlags(latest) && (
-          <p className="notice">Source flag: {observationFlags(latest)}</p>
-        )}
+        {!month && price && <span>{referenceMonth(price.month)}</span>}
+        {flags && <p className="notice">Source flag: {flags}</p>}
       </div>
-      {latest && latest.month !== source.latestMonth && (
+      {!month && price && price.month !== source.latestMonth && (
         <p className="notice">
-          This series has no usable price for{" "}
-          {referenceMonth(source.latestMonth)}. The latest available average
-          above is dated {referenceMonth(latest.month)}.
+          <Icon name="calendar" /> Older reference. No usable price for{" "}
+          {referenceMonth(source.latestMonth)}.
         </p>
       )}
       {mass && (
@@ -509,12 +628,13 @@ function SeriesDetail({
       )}
       <p className="fineprint">
         {unit === "series"
-          ? "Prices use the published package size. Chart values are converted from stored canonical prices (calculated)."
-          : "Unit conversion is calculated; the source package stays the same."}
+          ? "Chart uses the published size."
+          : "Unit conversion calculated."}
       </p>
       {product.canonical_unit ? (
         <ReferenceTrend
-          key={`${year ?? "latest"}`}
+          key={`${year ?? "latest"}:${month ?? ""}`}
+          pinnedMonth={month}
           history={history}
           basis={basis}
           flyerPrice={null}
@@ -573,7 +693,7 @@ function SeriesDetail({
         <p>
           Product member: {product.product_id}. Geography member:{" "}
           {geography.geography_id}.{" "}
-          {latest ? `Series vector: ${latest.vector}.` : ""}
+          {observation ? `Series vector: ${observation.vector}.` : ""}
         </p>
       </details>
     </>

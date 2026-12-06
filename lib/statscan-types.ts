@@ -19,6 +19,9 @@ export interface StatscanSource {
 }
 export interface StatscanCatalog {
   products: StatscanProduct[];
+  productLabels?: Record<string, string>;
+  categories: string[];
+  referenceMonths: string[];
   geographies: StatscanGeography[];
   total: number;
   offset: number;
@@ -42,5 +45,17 @@ export interface StatscanSeries {
   geography: StatscanGeography;
   history: StatscanObservation[];
   latest: StatscanObservation | null;
+  source: StatscanSource;
+}
+
+export interface StatscanReferenceList {
+  month?: string;
+  entries: {
+    product_id: string;
+    product: StatscanProduct | null;
+    latest: StatscanObservation | null;
+    newest: StatscanObservation | null;
+  }[];
+  geography: StatscanGeography;
   source: StatscanSource;
 }

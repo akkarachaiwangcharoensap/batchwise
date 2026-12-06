@@ -1,3 +1,4 @@
+import { emailDraftLink } from "./email-draft";
 import type { ListEntry, PlannerState } from "./planner";
 import type { Benchmark, FlyerItem } from "./types";
 import { displayedPrice, standardBasis, matchKind } from "./benchmark-display";
@@ -112,8 +113,6 @@ export function shoppingProductDetails(
   if (notes.length) details.push(notes.join(" · "));
   return details;
 }
-export function checklistMailto(groups: ChecklistGroup[]): string | null {
-  const url = `mailto:?subject=${encodeURIComponent("Grocery shopping list")}&body=${encodeURIComponent(checklistText(groups))}`;
-  // Email-client URL limits vary. Offer the complete text rather than silently truncating.
-  return url.length <= 1800 ? url : null;
+export function checklistMailto(groups: ChecklistGroup[]): string {
+  return emailDraftLink("Grocery shopping list", checklistText(groups));
 }

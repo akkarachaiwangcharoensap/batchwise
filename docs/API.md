@@ -78,13 +78,31 @@ contract. These reads do not ingest flyers or change saved lists.
 
 - `GET /api/statscan/products?q=apples&limit=25&offset=0`: product page, total,
   geographies and source metadata. Search is capped at 100 characters; default
-  page size 25, maximum 100; offset is bounded to one billion.
+  page size 25, maximum 100, and the offset is bounded to one billion.
+  Use `labels=1` to include `productLabels`, a map of source IDs to display
+  labels independent of the current search and page. The response also includes
+  available `categories`. Pass a category key such as `category=produce` to
+  filter before pagination. The response lists imported `referenceMonths`
+  in descending order.
 - `GET /api/statscan/products/:id?geography=6`: exact product/geography history,
   latest usable value and source metadata. Geography defaults to Canada. IDs
   are source member IDs, not province codes. History retains raw/canonical prices,
   flags, comparability reasons, vectors and coordinates.
 
-Invalid explorer input returns 400, unknown members 404 and unavailable sources 503. An empty loaded source returns an empty catalog. Missing values remain gaps.
+- `GET /api/statscan/list?products=21,3&geography=6`: one source snapshot for
+  1–100 distinct source product IDs in the requested order, with exact geography
+  and source metadata. Each `entries` row contains `product_id`, `product`,
+  `latest` usable observation and `newest` observation (including withheld flags).
+  Unknown products remain entries with a null product; missing/unsafe prices
+  remain null. Optional `month=YYYY-MM` restricts the lookup to that exact
+  period and is echoed in the response. Missing or unusable observations stay
+  unavailable for that period. Geography is required; no regional substitution occurs. The read
+  is independent of flyer and matcher databases and returns `Cache-Control: no-store`.
+
+Invalid explorer input returns 400 and unavailable sources return 503. History
+lookups return 404 for unknown members; list lookups return 404 for an unknown
+geography and retain unavailable product IDs explicitly. An empty loaded source
+returns an empty catalog. Missing values remain gaps.
 
 ## Personal data and shared reference records
 
@@ -92,6 +110,11 @@ Invalid explorer input returns 400, unknown members 404 and unavailable sources 
 `{records:[{key,value,version}], migrated}`. `POST` imports legacy values once;
 `PATCH` saves `{changes:[{key,value,version,itemEdit?}]}` transactionally. A null
 value is a versioned deletion tombstone. No profile ID is accepted from clients.
+
+The additive `flyer:statscan-list:v1` record stores a JSON array of up to 100
+unique numeric source product IDs. It is private to the profile and included in
+personal-data export/restore. It stores selections; reference prices are read
+from the current source when preparing an export.
 
 Writes require the profile cookie, JSON and same-origin access. Unsupported media
 types return 415, oversized requests 413, conflicts 409, malformed values 400 and

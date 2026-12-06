@@ -28,6 +28,7 @@ export default function ReferenceTrend({
   year: controlledYear,
   onYearChange,
   publishedThrough,
+  pinnedMonth,
 }: {
   history: TrendObservation[];
   basis: PriceBasis;
@@ -35,6 +36,7 @@ export default function ReferenceTrend({
   year?: number | null;
   onYearChange?: (year: number) => void;
   publishedThrough?: string | null;
+  pinnedMonth?: string | null;
 }) {
   const helpId = useId();
   const years = trendYears(history);
@@ -68,7 +70,11 @@ export default function ReferenceTrend({
     (last, p, index) => (p.value != null ? index : last),
     lastObservedIndex,
   );
-  const active = selectedMonth ?? latestIndex;
+  const referenceIndex = points.findIndex(
+    (point) => point.month === pinnedMonth,
+  );
+  const active =
+    selectedMonth ?? (referenceIndex >= 0 ? referenceIndex : latestIndex);
   const current = points[active];
   const plottedValues = [
     ...values,

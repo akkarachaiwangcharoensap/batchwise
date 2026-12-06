@@ -1,3 +1,4 @@
+import { STATSCAN_LIST_KEY } from "../statscan-selection";
 import { CUSTOM_REFERENCES_KEY } from "../custom-references";
 import { FLYER_SELECTION_PREFIX, FLYER_POSTAL_KEY } from "../flyer-selection";
 
@@ -15,6 +16,7 @@ export function isUserKey(key: string): boolean {
       FILTERS_KEY,
       PROVINCE_KEY,
       PLAN_KEY,
+      STATSCAN_LIST_KEY,
       CUSTOM_REFERENCES_KEY,
       FLYER_POSTAL_KEY,
     ].includes(key) ||

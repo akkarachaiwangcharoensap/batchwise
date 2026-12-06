@@ -110,13 +110,28 @@ reload after external source changes made while this view is idle.
 ## Monthly price trends
 
 Open **Price trends** (`/trends`) to search imported products by name or size,
-then choose a product, geography and year. Missing observations stay gaps. Hover,
+filter by category, and choose a region, product and year. Missing observations stay gaps. Hover,
 tap, use month controls, or focus the chart and use arrow keys. Compatible weight
 series support per kg/per lb; fixed packages retain their published basis.
 
-Search, product, geography, year and result page are bookmarkable. The explorer
-does not silently replace an unavailable region. Whitehorse and Yellowknife are
-city series. Visiting the page reads stored data and never starts a download.
+Search, category, product, region, year and result page are bookmarkable.
+Whitehorse and Yellowknife are city series. **Reload prices** rereads the
+stored data when you want an update. Price trends leaves prices in place
+while the page is idle or you return to the tab.
+
+### Take reference prices shopping
+
+In **More → Price trends** (`/trends`), choose a **Region** and **Month**, then check the products you want. **Latest available** uses the newest
+usable price for each product. Missing prices for a chosen month are marked unavailable.
+Region and month stay in the URL, and your product selection stays in your
+private profile.
+
+Open **Review list → Preview list** for a short, selectable list of prices and
+units. **Source details** links to the Statistics Canada table and licence.
+**Product note** appears when a product has an explanatory note. **Print / PDF**,
+**Download text**, **Copy list** and **Email list** include the same prices
+and source information. **Email list** opens a draft in your email app, where
+you choose the recipient and send it. Copy and text download are also available.
 
 ## Watchlist and shopping lists
 
