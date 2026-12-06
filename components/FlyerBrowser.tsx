@@ -34,6 +34,8 @@ import CategoryIllustration from "./CategoryIllustration";
 import Illustration from "./Illustration";
 import StoreLogo from "./StoreLogo";
 import FlyerArchive from "./FlyerArchive";
+import FlyerItemSearch from "./FlyerItemSearch";
+import { FROM_LIST_FLAG } from "./BackLink";
 
 import ProvinceSelect from "./ProvinceSelect";
 import {
@@ -93,6 +95,8 @@ export default function FlyerBrowser() {
   const week = past ? archiveWeek(searchParams.get("week")) : "";
   const month = past && !week ? archiveMonth(searchParams.get("month")) : "";
   const q = searchParams.get("q") ?? "";
+  const [searchText, setSearchText] = useState(q);
+  useEffect(() => setSearchText(q), [q]);
   const sort = searchParams.get("sort") ?? (past ? "recent" : "name");
   const unit = searchParams.get("unit") ?? "per_100g";
 
@@ -469,46 +473,45 @@ export default function FlyerBrowser() {
           />
         ) : null}
 
-        <form
-          className="browse-product-filter"
-          role="search"
-          aria-label="Filter flyer products"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const value =
-              new FormData(event.currentTarget).get("q")?.toString().trim() ??
-              "";
-            setParams({ q: value || null, offset: null, limit: null });
-          }}
-        >
-          <label htmlFor="browse-product-filter">Filter flyer products</label>
-          <div>
-            <input
-              key={q}
-              id="browse-product-filter"
-              type="search"
-              name="q"
-              defaultValue={q}
-              maxLength={100}
-              placeholder="Product name, e.g. apples"
-            />
-            <Button type="submit" icon="filter">
-              Filter
-            </Button>
-            {q && (
-              <button
-                type="button"
-                className="link-btn"
-                aria-label="Clear product filter"
-                onClick={() =>
-                  setParams({ q: null, offset: null, limit: null })
-                }
-              >
-                Clear
-              </button>
-            )}
-          </div>
-        </form>
+        <div className="browse-product-filter">
+          <FlyerItemSearch
+            label="Filter flyer products"
+            showLabel
+            placeholder="Product name, e.g. apples"
+            value={searchText}
+            onChange={setSearchText}
+            context={filterKey}
+            onSubmit={(value) =>
+              setParams({ q: value || null, offset: null, limit: null })
+            }
+            onSelect={(item) => {
+              const params = new URLSearchParams();
+              if (state.postal) params.set("postal", state.postal);
+              if (province) params.set("province", province);
+              try {
+                sessionStorage.setItem(FROM_LIST_FLAG, "1");
+              } catch {
+                /* Browser back still works when storage is unavailable. */
+              }
+              router.push(
+                `/item/${item.item_id}${params.size ? `?${params}` : ""}`,
+              );
+            }}
+          />
+          {q && (
+            <button
+              type="button"
+              className="link-btn"
+              aria-label="Clear product filter"
+              onClick={() => {
+                setSearchText("");
+                setParams({ q: null, offset: null, limit: null });
+              }}
+            >
+              Clear
+            </button>
+          )}
+        </div>
 
         <details className="browse-reference quiet-details">
           <summary className="disclosure-trigger">

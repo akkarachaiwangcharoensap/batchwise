@@ -174,7 +174,7 @@ test("open suggestions refresh on dataset changes, focus and the shared five-min
 });
 
 for (const width of [320, 1280]) {
-  test(`Browse has a separate grid filter that preserves context at ${width}px`, async ({
+  test(`Browse search shares header suggestions and preserves context at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -184,7 +184,7 @@ for (const width of [320, 1280]) {
       name: "Filter flyer products",
       exact: true,
     });
-    const input = form.getByRole("searchbox", {
+    const input = form.getByRole("combobox", {
       name: "Filter flyer products",
       exact: true,
     });
@@ -194,8 +194,14 @@ for (const width of [320, 1280]) {
     await input.fill("no-such-product");
     await expect(page.locator(".tile")).toHaveCount(48);
     await expect(page).not.toHaveURL(/q=/);
-    await expect(page.getByRole("listbox")).toHaveCount(0);
-    await form.getByRole("button", { name: "Filter", exact: true }).click();
+    const list = page.getByRole("listbox", {
+      name: "Filter flyer products suggestions",
+    });
+    await expect(list.getByRole("option")).toHaveCount(0);
+    await expect(form.getByRole("status")).toHaveText(
+      "No current flyer items found.",
+    );
+    await form.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page).toHaveURL(/q=no-such-product/);
     await expect(page).toHaveURL(/category=produce/);
     await expect(page).toHaveURL(/province=ON/);
@@ -203,16 +209,49 @@ for (const width of [320, 1280]) {
     await expect(page).toHaveURL(/sort=price/);
     await expect(page.locator(".tile")).toHaveCount(0);
     await input.fill("Apples");
+    await expect(list.getByRole("option")).toHaveCount(8);
+    const suggestions = await list.getByRole("option").allTextContents();
+    await expect(page).toHaveURL(/q=no-such-product/);
+    await input.press("ArrowDown");
+    await expect(input).toHaveAttribute("aria-activedescendant", /.+/);
+    await input.press("Escape");
+    await expect(list).toHaveCount(0);
     await input.press("Enter");
     await expect(page.locator(".tile")).toHaveCount(48);
-    await page.locator(".tile__link").first().click();
+    const browseUrl = page.url();
+    const header = page.getByRole("combobox", {
+      name: "Search products",
+      exact: true,
+    });
+    await header.click();
+    const headerList = page.getByRole("listbox", {
+      name: "Search products suggestions",
+    });
+    await expect(headerList.getByRole("option")).toHaveCount(8);
+    expect(await headerList.getByRole("option").allTextContents()).toEqual(
+      suggestions,
+    );
+    await header.press("Escape");
+    await input.click();
+    await expect(list.getByRole("option")).toHaveCount(8);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    await page.screenshot({ path: `test-results/browse-search-${width}.png` });
+    if (width === 320) await list.getByRole("option").first().click();
+    else {
+      await input.press("ArrowDown");
+      await input.press("Enter");
+    }
+    await expect(page).toHaveURL(/\/item\/\d+\?postal=K1N7K8&province=ON/);
     await page
       .getByRole("link", { name: "Browse", exact: true })
       .first()
       .click();
     await expect(input).toHaveValue("Apples");
-    await expect(page).toHaveURL(/q=Apples/);
-    await form
+    await expect(page).toHaveURL(browseUrl);
+    await page
+      .locator(".browse-product-filter")
       .getByRole("button", { name: "Clear product filter", exact: true })
       .click();
     await expect(input).toHaveValue("");

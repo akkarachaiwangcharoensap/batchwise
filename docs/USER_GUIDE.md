@@ -14,8 +14,9 @@ Keyboard users can use **Skip to content** to pass the persistent navigation.
 Browse is `/`. Use **Search products** on any page. Typing shows suggestions;
 choose an offer to open it, or press Enter/Search to apply the search with your
 browsing filters retained. Arrow keys select suggestions and Escape closes them.
-Press `/` to focus search. **Filter flyer products** on Browse narrows the grid
-without changing the selected store, category or reference province.
+Press `/` to focus the header search. **Filter flyer products** on Browse uses
+the same suggestions: choose an offer to open it, or press Enter/Search to narrow
+the grid without changing the selected store, category or reference province.
 
 Categories allow multiple selections. Filters appear beside the grid on desktop
 and in a bottom sheet on phones. Store search narrows the store list; selected
@@ -109,8 +110,12 @@ reload after external source changes made while this view is idle.
 
 ## Monthly price trends
 
-Open **Price trends** (`/trends`) to search imported products by name or size,
-filter by category, and choose a region, product and year. Missing observations stay gaps. Hover,
+Open **Price trends** (`/trends`) to search imported Statistics Canada products
+by name or published size. Typing shows product suggestions within the selected
+category. Use arrow keys and Enter, or select a suggestion, to open its price
+history for the current region and month. Escape closes suggestions; Enter/Search
+without a highlighted suggestion filters the catalogue. Choose a region, product
+and year. Missing observations stay gaps. Hover,
 tap, use month controls, or focus the chart and use arrow keys. Compatible weight
 series support per kg/per lb; fixed packages retain their published basis.
 

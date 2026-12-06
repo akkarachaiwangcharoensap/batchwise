@@ -25,6 +25,7 @@ import { observationFlags, usableObservation } from "@/lib/statscan-display";
 import type { StatscanCatalog, StatscanSeries } from "@/lib/statscan-types";
 import ReferenceTrend from "./ReferenceTrend";
 import DisclosureTitle from "./DisclosureTitle";
+import StatscanProductSearch from "./StatscanProductSearch";
 
 import StatscanShoppingList, {
   useStatscanSelection,
@@ -246,34 +247,15 @@ export default function StatscanExplorer() {
           aria-labelledby="trends-search-title"
         >
           <h2 id="trends-search-title">Find a product</h2>
-          <form
-            role="search"
-            aria-label="Search Statistics Canada"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const value =
-                new FormData(event.currentTarget).get("q")?.toString().trim() ??
-                "";
-              navigate({ q: value, offset: null });
-            }}
+          <StatscanProductSearch
+            value={q}
+            category={category}
+            revision={revision}
+            onSubmit={(value) => navigate({ q: value, offset: null })}
+            onSelect={(item) =>
+              navigate({ product: item.product_id, year: null })
+            }
           >
-            <label className="sr-only" htmlFor="statscan-search">
-              Search Statistics Canada products
-            </label>
-            <div className="trends-search-row">
-              <input
-                key={q}
-                id="statscan-search"
-                type="search"
-                name="q"
-                defaultValue={q}
-                maxLength={100}
-                placeholder="Search products"
-              />
-              <Button type="submit" variant="primary">
-                Search
-              </Button>
-            </div>
             <div className="trends-filters">
               {sourceCatalog && (
                 <label className="trends-category">
@@ -314,7 +296,7 @@ export default function StatscanExplorer() {
                 </Link>
               )}
             </div>
-          </form>
+          </StatscanProductSearch>
           {catalogError ? (
             <div className="notice" role="alert">
               <p>{catalogError}</p>

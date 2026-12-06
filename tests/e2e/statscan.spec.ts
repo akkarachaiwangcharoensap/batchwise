@@ -1,5 +1,176 @@
 import { test, expect, navigateViaHeader } from "./fixtures";
 
+for (const width of [320, 1280]) {
+  test(`StatCan suggestions open source-product history and retain context at ${width}px`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const catalog = await (await request.get("/api/statscan/products")).json();
+    const month = catalog.referenceMonths[0];
+    const flyerRequests: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/items")
+        flyerRequests.push(request.url());
+    });
+    await page.goto(
+      `/trends?geography=6&month=${month}&category=produce&q=apple`,
+    );
+    const previous = page.url();
+    const field = page.getByRole("combobox", {
+      name: "Search Statistics Canada products",
+      exact: true,
+    });
+    const list = page.getByRole("listbox", {
+      name: "Statistics Canada product suggestions",
+    });
+    const lookup = page.waitForRequest((request) => {
+      const url = new URL(request.url());
+      return (
+        url.pathname === "/api/statscan/products" &&
+        url.searchParams.get("q") === "Apples" &&
+        url.searchParams.get("limit") === "8"
+      );
+    });
+    await field.fill("Apples");
+    const lookupUrl = new URL((await lookup).url());
+    expect(lookupUrl.searchParams.get("category")).toBe("produce");
+    expect(lookupUrl.searchParams.get("offset")).toBe("0");
+    await expect(list.getByRole("option")).toHaveCount(1);
+    await expect(list.getByRole("option").first()).toContainText(
+      "Apples, per kilogram",
+    );
+    await expect(list).toContainText("Statistics Canada");
+    await expect(list).not.toContainText("Fixture Store");
+    await expect(page).toHaveURL(previous);
+    await field.press("ArrowUp");
+    await expect(field).toHaveAttribute("aria-activedescendant", /.+/);
+    await expect(list.getByRole("option").first()).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await field.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(field).toHaveAttribute("aria-expanded", "false");
+    await field.click();
+    await expect(list.getByRole("option")).toHaveCount(1);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    await page.screenshot({
+      path: `test-results/statscan-suggestions-${width}.png`,
+    });
+    if (width === 320) await list.getByRole("option").first().click();
+    else {
+      await field.press("ArrowDown");
+      await field.press("Enter");
+    }
+    await expect(page).toHaveURL(
+      new RegExp(`product=${catalog.products[0].product_id}`),
+    );
+    await expect(page).toHaveURL(/geography=6/);
+    await expect(page).toHaveURL(new RegExp(`month=${month}`));
+    await expect(page).toHaveURL(/category=produce/);
+    await expect(page).toHaveURL(/q=apple/);
+    await expect(list).toHaveCount(0);
+    await expect(page.locator(".trends-series-heading")).toContainText(
+      "Apples, per kilogram",
+    );
+    await expect(page.locator(".trends-latest strong")).toHaveText(
+      "$4.00 per kg",
+    );
+    await page.goBack();
+    await expect(page).toHaveURL(previous);
+    await expect(page.locator(".trends-series-heading")).toHaveCount(0);
+    await field.fill("no-such-product");
+    await expect(
+      page.getByText("No Statistics Canada products found.", { exact: true }),
+    ).toBeVisible();
+    await field.press("Enter");
+    await expect(page).toHaveURL(/q=no-such-product/);
+    await expect(page).toHaveURL(/geography=6/);
+    await expect(page).toHaveURL(new RegExp(`month=${month}`));
+    await expect(
+      page.getByText("No products match this search.", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Clear search", exact: true }).click();
+    await expect(field).toHaveValue("");
+    expect(flyerRequests).toEqual([]);
+  });
+}
+
+test("StatCan suggestions recover from failure and discard superseded lookups", async ({
+  page,
+  request,
+}) => {
+  const catalog = await (await request.get("/api/statscan/products")).json();
+  let failed = true;
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let finishSlow: (() => void) | undefined;
+  const finishedSlow = new Promise<void>((resolve) => {
+    finishSlow = resolve;
+  });
+  await page.route("**/api/statscan/products?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("limit") !== "8") return route.continue();
+    if (failed)
+      return route.fulfill({
+        status: 503,
+        json: { error: "StatCan product lookup unavailable" },
+      });
+    if (params.get("q") === "slow") {
+      await held;
+      try {
+        await route.fulfill({ json: catalog });
+      } catch {
+        /* Superseded request was cancelled. */
+      } finally {
+        finishSlow!();
+      }
+      return;
+    }
+    return route.continue();
+  });
+  await page.goto("/trends");
+  const form = page.getByRole("search", {
+    name: "Search Statistics Canada",
+    exact: true,
+  });
+  const field = form.getByRole("combobox", {
+    name: "Search Statistics Canada products",
+    exact: true,
+  });
+  const list = page.getByRole("listbox", {
+    name: "Statistics Canada product suggestions",
+  });
+  await field.fill("Apples");
+  await expect(form.getByRole("alert")).toContainText(
+    "StatCan product lookup unavailable",
+  );
+  failed = false;
+  await form
+    .getByRole("button", { name: "Retry products", exact: true })
+    .click();
+  await expect(list.getByRole("option")).toHaveCount(1);
+  const slowRequest = page.waitForRequest(
+    (request) => new URL(request.url()).searchParams.get("q") === "slow",
+  );
+  await field.fill("slow");
+  await slowRequest;
+  await expect(list.getByRole("option")).toHaveCount(0);
+  await field.fill("no-such-product");
+  await expect(form.getByRole("status")).toHaveText(
+    "No Statistics Canada products found.",
+  );
+  release!();
+  await finishedSlow;
+  await expect(list.getByRole("option")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/trends$/);
+});
+
 for (const width of [320, 390, 768, 1280]) {
   test(`StatCan search, geography, monthly values and shareable years at ${width}px`, async ({
     page,
@@ -12,7 +183,7 @@ for (const width of [320, 390, 768, 1280]) {
     await expect(
       page.getByRole("heading", { name: "Price trends", exact: true }),
     ).toBeVisible();
-    const field = page.getByRole("searchbox", {
+    const field = page.getByRole("combobox", {
       name: "Search Statistics Canada products",
     });
     await field.fill("Apples");

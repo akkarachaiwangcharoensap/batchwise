@@ -45,7 +45,7 @@ for (const width of [320, 1280]) {
       })
       .toBe('["21"]');
     await page
-      .getByRole("searchbox", { name: "Search Statistics Canada products" })
+      .getByRole("combobox", { name: "Search Statistics Canada products" })
       .fill("no-such-product");
     await page
       .getByRole("search", { name: "Search Statistics Canada", exact: true })
@@ -238,7 +238,7 @@ test("list failures, source changes and superseded geography requests never expo
   ).toBeVisible();
 
   await page
-    .getByRole("searchbox", { name: "Search Statistics Canada products" })
+    .getByRole("combobox", { name: "Search Statistics Canada products" })
     .fill("beef");
   await page
     .getByRole("search", { name: "Search Statistics Canada", exact: true })

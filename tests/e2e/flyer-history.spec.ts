@@ -106,10 +106,17 @@ for (const width of [390, 1280]) {
       page.getByRole("button", { name: "Previous flyers", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     const search = page.getByRole("combobox", {
-      name: "Search products",
+      name: "Filter flyer products",
       exact: true,
     });
     await search.fill("historical apples");
+    const suggestions = page.getByRole("listbox", {
+      name: "Filter flyer products suggestions",
+    });
+    await expect(suggestions.getByRole("option")).toHaveCount(8);
+    await expect(suggestions.getByRole("option").first()).toContainText(
+      "Past price · Ended",
+    );
     await search.press("Enter");
     await expect(page).toHaveURL(/period=past/);
     await expect(page).toHaveURL(new RegExp(`month=${older}`));

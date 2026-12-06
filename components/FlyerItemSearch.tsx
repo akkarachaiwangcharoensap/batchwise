@@ -24,6 +24,7 @@ export default function FlyerItemSearch({
   savedIds = [],
   className = "",
   inputRef,
+  showLabel = false,
 }: {
   label: string;
   placeholder: string;
@@ -36,6 +37,7 @@ export default function FlyerItemSearch({
   savedIds?: number[];
   className?: string;
   inputRef?: React.RefObject<HTMLInputElement | null>;
+  showLabel?: boolean;
 }) {
   const id = useId(),
     listId = `flyer-suggestions-${id}`,
@@ -94,6 +96,7 @@ export default function FlyerItemSearch({
   return (
     <form
       role="search"
+      aria-label={label}
       className={`flyer-item-search ${className}`}
       onSubmit={(event) => {
         event.preventDefault();
@@ -104,11 +107,20 @@ export default function FlyerItemSearch({
       }}
     >
       <div className="flyer-item-search__field">
+        {showLabel && (
+          <label
+            className="flyer-item-search__label"
+            htmlFor={`flyer-search-${id}`}
+          >
+            {label}
+          </label>
+        )}
         <label className="nav__search">
-          <span className="sr-only">{label}</span>
+          {!showLabel && <span className="sr-only">{label}</span>}
           <Icon name="search" />
           <input
             ref={input}
+            id={`flyer-search-${id}`}
             role="combobox"
             type="search"
             aria-autocomplete="list"

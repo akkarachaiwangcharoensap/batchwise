@@ -2,6 +2,56 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 97. Statistics Canada product suggestions — December 6, 2026
+
+### Phases 1–2 checkpoint
+
+The user requests the same search interaction on Price trends using Statistics
+Canada products. The existing `/api/statscan/products` endpoint already supports
+bounded, token-based source-product search and category filtering independently
+of flyers. `StatscanExplorer` currently submits a plain input; selecting a
+catalogue link opens the product's history using the current region and month.
+
+Add a debounced, eight-result product dropdown using that source-only endpoint.
+Reuse the existing search/dropdown presentation and keyboard conventions, with
+original product labels (including published sizes) and category illustrations.
+Select a suggestion to open its price history; Enter/Search without a highlighted
+suggestion still submits the text. Retain category filtering, geography, reference
+month, selection/list state, URL history and existing manual Reload prices behavior.
+Provide loading, empty, error/retry and stale-request protection. Suggestion rows
+identify products; prices and their source context remain in the existing detail
+view. No flyer lookup, ingestion, schema change or live source refresh is needed.
+
+This is the requested UI follow-up to the delivered explorer, authorized by the
+user's instruction to apply the same change. Verify source-only requests,
+keyboard/pointer behavior and retained URL/list state with offline fixtures,
+then record measured results here.
+
+### Delivered changes and verification
+
+Added `StatscanProductSearch` to the existing explorer search form. It requests
+only `/api/statscan/products`, debounces drafts by 250 ms, limits suggestions to
+eight and applies the selected category. Original labels retain published sizes;
+decorative category artwork and a Statistics Canada label identify each result.
+Arrow keys/Enter and pointer selection open the existing history view. Escape,
+ordinary submission, Clear, saved shopping references and browser history retain
+their existing roles. Aborted/superseded requests cannot repopulate a newer query;
+errors offer Retry products. Manual Reload prices invalidates suggestions too.
+The dropdown is bounded to the search row within the catalogue panel.
+
+Measured checks: all 18 Price trends/shopping-reference browser tests passed,
+including two new mobile/desktop suggestion-selection cases and failure/retry/
+superseded-response coverage. Those cases assert no `/api/items` requests from
+the StatCan search and verify category, geography, reference month and Back
+behavior. All 10 focused StatCan Node tests passed. Typecheck, targeted ESLint,
+Prettier, repository checks and whitespace checks passed. Reviewed dropdown
+captures at 320px and 1280px. The first run exposed a one-pixel narrow-screen
+overflow, fixed by anchoring the dropdown to its search row, and an ambiguous
+test locator, corrected to use the input's accessible name. Final browser run:
+18 passed in 31.1 seconds. No source data was fetched or modified; browser checks
+used generated offline fixtures and local-server permission. The full browser
+suite and production build were not run for this UI change.
+
 ## 96. Keep Email list available for long lists — December 5, 2026
 
 ### Phases 1–2 checkpoint
@@ -7216,3 +7266,35 @@ security guidance to describe local validation, and removed the empty `.github`
 directory from the Prettier input list. No hosted workflow was run or remote
 account setting changed. Verified repository links/hygiene, formatting and Git
 whitespace after removal; application behavior is unchanged.
+
+## 69. Align Browse search with Search products (2026-12-06)
+
+The Browse product filter used a plain search input, while the header's
+**Search products** used `FlyerItemSearch` with live offer suggestions. Reused
+that component in Browse, adding an optional visible label and named search
+landmarks. Browse now shares the same debounce, previews, loading/error/retry
+states, arrow-key navigation, Escape dismissal and offer selection. Enter or
+**Search** applies the typed query to the grid; selecting an offer opens its item
+page with postal/reference context and the existing Back behavior. Kept Clear,
+URL filters, saved preferences and archived-period context. Updated the user
+guide. No data pipeline or source schema changes were needed.
+
+Measured verification:
+
+- `npm test`: 173 passed.
+- `npm run typecheck`: passed.
+- ESLint and Prettier checks for all changed TypeScript/CSS/user-guide files:
+  passed.
+- `npx playwright test tests/e2e/flyer-search.spec.ts tests/e2e/flyer-history.spec.ts`:
+  11 passed. Covers matching header/Browse previews, pointer and keyboard
+  selection, explicit submission, Clear, filter and Back preservation, archived
+  suggestions, recovery and refresh behavior. Reviewed Browse dropdown captures
+  at 320px and 1280px; no horizontal page overflow at either width.
+- `npm run check:repo` and `git diff --check`: passed.
+
+The sandbox initially blocked the fixture server's local port; browser tests
+ran successfully with elevated local-server permission. The first parity test
+flow tried to click Browse through the open header dropdown and timed out; it
+now dismisses that dropdown with Escape before switching search controls.
+The full browser suite was not run; its previously documented limitation still
+applies.
