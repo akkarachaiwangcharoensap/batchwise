@@ -52,3 +52,10 @@ Cached comparisons remain withheld until source freshness is verified. Internal
 canonical price fields remain backward compatible; display uses the published
 series quantity or compatible per-kg/per-lb units. See the
 [user guide](USER_GUIDE.md#price-comparisons) and [API reference](API.md).
+
+The separate Price trends shopping-reference list selects published Statistics
+Canada products directly. It does not run the flyer matcher or imply a
+high-confidence match to a product in a store. Its prices use the exact selected
+region and month, with unavailable or unusable observations left empty; **Latest
+available** may use different reference months for different products. Check the
+product, package basis and date when comparing a store price yourself.

@@ -28,18 +28,24 @@ Before the first push:
    considering a separately authorized history rewrite.
 6. Keep the application unlicensed as requested. Third-party notices remain.
 
-Create an empty GitHub repository in the intended account. This checkout has no
-remote configured at the time of this review. After selecting the destination,
-review and commit your changes, then use your actual URL and branch:
+Inspect the checkout before configuring a destination:
+
+```sh
+git remote -v
+git branch --show-current
+```
+
+If the intended remote already exists, keep it and use the project's normal push
+workflow. For a new destination, create an empty GitHub repository, review and
+commit your changes, then use your actual URL and branch:
 
 ```sh
 git remote add origin https://github.com/OWNER/REPOSITORY.git
 git push -u origin YOUR_BRANCH
 ```
 
-Replace all placeholders. The existing branch is `master`; no branch rename or
-history rewrite is required. If `origin` already exists, inspect it before making
-changes. Run the local checks before pushing. Publishing the source does not
+Replace all placeholders. No branch rename or history rewrite is required.
+Run the local checks before pushing. Publishing the source does not
 deploy the app, ingest production data or change external schedules.
 
 ## Host requirements

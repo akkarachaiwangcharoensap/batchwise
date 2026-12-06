@@ -5,11 +5,11 @@ uses Next.js, React, TypeScript and SQLite, with a separate Python data pipeline
 
 ## Features
 
-- Search current offers by product, store, category, freshness and location.
+- Search flyer offers with product suggestions, then filter by store, category, freshness and location.
 - Browse retained offers by shopping week and return to the same filters and scroll position.
 - Compare similar offers across stores and view prices for the same quantity.
 - Compare suitable products with Statistics Canada monthly averages and inspect their price history.
-- Select Statistics Canada products for an offline reference list: print/PDF, text download, copy or email draft.
+- Search Statistics Canada products separately in Price trends, inspect monthly history, and select an offline reference list: print/PDF, text download, copy or email draft.
 - Save offers or grocery needs in watchlist groups, check off purchases, and print or share lists.
 - Correct product details, price, package size and category, or choose a reference for a listing.
 - Keep a private library of custom reference prices and export or restore personal data.
@@ -21,16 +21,22 @@ the page.
 
 ## Screenshots
 
-Captured November 26, 2026 from stored flyer and monthly-average data, with a
-sample watchlist. Prices shown are historical snapshots.
+Captured December 6, 2026 from stored flyer and monthly-average data, with sample
+watchlist and shopping-reference selections. Browse shows a retained shopping
+week; offer dates and reference months remain visible. Prices are historical
+snapshots, not current shopping prices.
 
-| Browse and filter offers                                                                                                   | Compare prices for the same quantity                                                                                                               |
-| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ![Desktop Browse with store filters, product images and calculated price comparisons](docs/screenshots/browse-desktop.png) | ![An offer compared with a Statistics Canada average, including its region, month and confidence](docs/screenshots/price-comparison.png)           |
-| **Build a shopping watchlist**                                                                                             | **Fetch flyers through the app**                                                                                                                   |
-| ![Saved flyer offers and a typed grocery need in the shopping watchlist](docs/screenshots/watchlist-desktop.png)           | ![The guided flyer download workflow starts with a postal code and continues through stores, flyers and review](docs/screenshots/fetch-flyers.png) |
+| Browse and filter offers                                                                                                   | Compare prices for the same quantity                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Desktop Browse with store filters, product images and calculated price comparisons](docs/screenshots/browse-desktop.png) | ![An offer compared with a Statistics Canada average, including its region, month and confidence](docs/screenshots/price-comparison.png)            |
+| **Build a shopping watchlist**                                                                                             | **Fetch flyers through the app**                                                                                                                    |
+| ![A saved flyer offer and a typed grocery need in the shopping watchlist](docs/screenshots/watchlist-desktop.png)          | ![The guided flyer download workflow starts with a postal code and continues through stores, flyers and review](docs/screenshots/fetch-flyers.png)  |
+| **Explore monthly price trends**                                                                                           | **Take reference prices shopping**                                                                                                                  |
+| ![Statistics Canada product catalogue and monthly apple price history for Ontario](docs/screenshots/trends-desktop.png)    | ![Selected Statistics Canada products with prices, units, region and print, text, copy and email actions](docs/screenshots/shopping-references.png) |
 
-View the [mobile watchlist](docs/screenshots/watchlist-mobile.png) or
+View [flyer search suggestions](docs/screenshots/browse-search.png),
+[Statistics Canada search suggestions](docs/screenshots/trends-search.png),
+the [mobile watchlist](docs/screenshots/watchlist-mobile.png), or
 [reproduce these captures](docs/screenshots/README.md).
 
 ## Quick start

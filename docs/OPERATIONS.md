@@ -64,6 +64,10 @@ transient. A successful source load with failed matching reports those outcomes
 separately; use **Sources & tools → Rebuild comparisons** to retry matching.
 The standalone `flyer_ingest.py` invocation and external schedules are unchanged.
 
+**Reload prices** in Price trends rereads the published local source. It does not
+check upstream for a release. Source-product searches and shopping-reference
+exports also read stored observations without starting workers.
+
 The worker applies selected flyer IDs before product requests and processing;
 the displayed count is selected flyers, not an estimate of product counts or API
 costs. Metadata is checked again during ingestion, so expired or removed flyers

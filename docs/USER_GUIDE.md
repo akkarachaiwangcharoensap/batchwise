@@ -14,9 +14,13 @@ Keyboard users can use **Skip to content** to pass the persistent navigation.
 Browse is `/`. Use **Search products** on any page. Typing shows suggestions;
 choose an offer to open it, or press Enter/Search to apply the search with your
 browsing filters retained. Arrow keys select suggestions and Escape closes them.
-Press `/` to focus the header search. **Filter flyer products** on Browse uses
+Press `/` outside an editable field to focus the header search. **Filter flyer products** on Browse uses
 the same suggestions: choose an offer to open it, or press Enter/Search to narrow
 the grid without changing the selected store, category or reference province.
+Suggestions use stored flyer offers within the current browsing context; they do
+not download products. Price trends has a separate Statistics Canada search.
+
+![Browse search suggestions within a retained flyer week](screenshots/browse-search.png)
 
 Categories allow multiple selections. Filters appear beside the grid on desktop
 and in a bottom sheet on phones. Store search narrows the store list; selected
@@ -86,6 +90,8 @@ same amount, their calculated difference, region, month and confidence. Bars giv
 a visual comparison with numeric amounts and labels. Unknown quantities,
 incompatible units and unsuitable matches have no numeric result.
 
+![Item comparison with a shared quantity, reference month, region and confidence](screenshots/price-comparison.png)
+
 Statistics Canada averages include sales and promotions. They are monthly
 observations, not current offers or an inflation index. A below-average price
 does not guarantee savings. Source flags and match confidence describe different
@@ -114,8 +120,9 @@ Open **Price trends** (`/trends`) to search imported Statistics Canada products
 by name or published size. Typing shows product suggestions within the selected
 category. Use arrow keys and Enter, or select a suggestion, to open its price
 history for the current region and month. Escape closes suggestions; Enter/Search
-without a highlighted suggestion filters the catalogue. Choose a region, product
-and year. Missing observations stay gaps. Hover,
+without a highlighted suggestion filters the catalogue. Choosing a suggestion
+opens history without adding the product to your shopping references. Choose a
+region, product and year. Missing observations stay gaps. Hover,
 tap, use month controls, or focus the chart and use arrow keys. Compatible weight
 series support per kg/per lb; fixed packages retain their published basis.
 
@@ -123,13 +130,19 @@ Search, category, product, region, year and result page are bookmarkable.
 Whitehorse and Yellowknife are city series. **Reload prices** rereads the
 stored data when you want an update. Price trends leaves prices in place
 while the page is idle or you return to the tab.
+Reload prices does not download a new source release. Use **Flyers & analysis →
+Fetch Flyers → Update Statistics Canada data** for that.
+
+![Source-product suggestions in Price trends, alongside the selected monthly history](screenshots/trends-search.png)
 
 ### Take reference prices shopping
 
 In **More → Price trends** (`/trends`), choose a **Region** and **Month**, then check the products you want. **Latest available** uses the newest
 usable price for each product. Missing prices for a chosen month are marked unavailable.
 Region and month stay in the URL, and your product selection stays in your
-private profile.
+private profile. Select up to 100 products. Selections remain when you search,
+change category or move to another result page. Use a checkbox or the list's
+remove button to remove a product.
 
 Open **Review list → Preview list** for a short, selectable list of prices and
 units. **Source details** links to the Statistics Canada table and licence.
@@ -137,6 +150,12 @@ units. **Source details** links to the Statistics Canada table and licence.
 **Download text**, **Copy list** and **Email list** include the same prices
 and source information. **Email list** opens a draft in your email app, where
 you choose the recipient and send it. Copy and text download are also available.
+The full list is passed to the email app; browser and mail-app limits can vary.
+If a draft does not open, use **Copy list** or **Download text**. This list uses
+published monthly averages and does not require flyer offers or create Watchlist
+entries.
+
+![Shopping references with monthly prices, source information and sharing controls](screenshots/shopping-references.png)
 
 ## Watchlist and shopping lists
 

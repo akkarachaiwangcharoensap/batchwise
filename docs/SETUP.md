@@ -25,6 +25,9 @@ If the module does not load, check the upstream package's platform/build
 instructions and install or build a compatible binary on the target host. Do not
 copy `node_modules` from another OS or architecture.
 
+Copy environment examples only for a new setup. When updating an existing
+installation, keep its environment files and review new settings individually.
+
 ## macOS and Linux
 
 ```sh
@@ -79,6 +82,11 @@ data**. Once loaded, that button becomes **Update Statistics Canada data**.
 Follow the progress there. A failed reference load does not undo saved flyers;
 unsuitable comparisons remain unavailable. Advanced refresh and comparison
 rebuild controls remain in **Sources & tools**.
+
+Once monthly averages are loaded, **More → Price trends** works independently of
+flyer offers. Search source products, open their history, or check products and
+use **Review list** to print, copy, download or open an email draft of reference
+prices. **Reload prices** rereads the stored data; it does not fetch a release.
 
 For optional command-line administration, export the database paths used by the
 app and run:

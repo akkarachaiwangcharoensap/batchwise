@@ -1,18 +1,148 @@
 {
-  "captured_at": "2026-11-26T21:58:07.085Z",
+  "captured_at": "2026-12-06T14:06:43.698Z",
   "timezone": "America/Toronto",
   "source": "Existing local flyer and monthly-average data; no source downloads during capture.",
-  "browse": "/?period=current&category=produce&benchmark=1",
+  "browse": "/?period=past&category=produce&benchmark=1&province=ON&week=2026-11-19",
+  "flyer_period": "past",
+  "flyer_week": "2026-11-19",
   "comparison_item": {
-    "id": 158251,
-    "name": "Ambrosia or Red Delicious Apples Product of Ontario Extra Fancy Grade 3.95/kg"
+    "id": 138194,
+    "name": "FARMER'S MARKET™ ORANGES, 3 LB BAG",
+    "offer_status": "ended",
+    "valid_from": "2026-11-19T05:00:00Z",
+    "valid_to": "2026-11-26T04:59:59Z",
+    "confidence": "high",
+    "reference_month": "2026-09"
   },
-  "personal_data": "Sample watchlist saved to a new browser profile in isolated USER_DB.",
+  "statscan": {
+    "product": {
+      "id": "21",
+      "label": "Apples, per kilogram"
+    },
+    "geography": {
+      "id": "6",
+      "label": "Ontario"
+    },
+    "source": {
+      "firstMonth": "2017-01",
+      "latestMonth": "2026-09",
+      "observations": 142740,
+      "generation": "438240b2-b52c-407a-a1cc-830707ea3540",
+      "releaseDate": "2026-11-04",
+      "importedAt": "2026-11-11T21:59:26.047648+00:00"
+    },
+    "selected_products": [
+      {
+        "id": "21",
+        "label": "Apples, per kilogram"
+      },
+      {
+        "id": "29",
+        "label": "Avocado, unit"
+      },
+      {
+        "id": "24",
+        "label": "Bananas, per kilogram"
+      }
+    ]
+  },
+  "search_queries": {
+    "flyers": "Oranges",
+    "statscan": "Apples"
+  },
+  "personal_data": "Sample watchlist and shopping references saved to a new browser profile in isolated USER_DB.",
   "files": [
     "browse-desktop.png",
+    "browse-search.png",
     "price-comparison.png",
     "watchlist-desktop.png",
     "fetch-flyers.png",
-    "watchlist-mobile.png"
+    "watchlist-mobile.png",
+    "trends-desktop.png",
+    "trends-search.png",
+    "shopping-references.png"
+  ],
+  "captures": [
+    {
+      "file": "browse-desktop.png",
+      "route": "/?period=past&category=produce&benchmark=1&province=ON&week=2026-11-19",
+      "viewport": {
+        "width": 1440,
+        "height": 1800
+      },
+      "full_page": false
+    },
+    {
+      "file": "browse-search.png",
+      "route": "/?period=past&category=produce&benchmark=1&province=ON&week=2026-11-19",
+      "viewport": {
+        "width": 1440,
+        "height": 1800
+      },
+      "full_page": false
+    },
+    {
+      "file": "price-comparison.png",
+      "route": "/item/138194?province=ON",
+      "viewport": {
+        "width": 1440,
+        "height": 1100
+      },
+      "full_page": false
+    },
+    {
+      "file": "watchlist-desktop.png",
+      "route": "/plan",
+      "viewport": {
+        "width": 1440,
+        "height": 1100
+      },
+      "full_page": true
+    },
+    {
+      "file": "fetch-flyers.png",
+      "route": "/data#update",
+      "viewport": {
+        "width": 1440,
+        "height": 1100
+      },
+      "full_page": false
+    },
+    {
+      "file": "watchlist-mobile.png",
+      "route": "/plan",
+      "viewport": {
+        "width": 390,
+        "height": 1100
+      },
+      "full_page": true
+    },
+    {
+      "file": "trends-desktop.png",
+      "route": "/trends?category=produce&geography=6&product=21",
+      "viewport": {
+        "width": 1440,
+        "height": 1350
+      },
+      "full_page": false
+    },
+    {
+      "file": "trends-search.png",
+      "route": "/trends?category=produce&geography=6&product=21",
+      "viewport": {
+        "width": 1440,
+        "height": 1350
+      },
+      "full_page": false
+    },
+    {
+      "file": "shopping-references.png",
+      "route": "/trends?category=produce&geography=6&product=21#shopping-references",
+      "viewport": {
+        "width": 1440,
+        "height": 1100
+      },
+      "full_page": false
+    }
   ]
 }

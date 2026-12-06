@@ -2,6 +2,66 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 98. Documentation and screenshot review — December 6, 2026
+
+### Phases 1–2 checkpoint
+
+The requested work is a documentation review and screenshot refresh. Current
+guides already cover the new Browse and Statistics Canada search suggestions,
+shopping references and native email drafts, but the November 26 screenshots
+predate those changes. The capture script assumes current matched produce and
+an active Watchlist offer, so it cannot reproduce the gallery once stored offers
+expire. The release guide also embeds checkout-specific remote/branch claims.
+
+Revise current instructions against the routes, components and local launchers;
+keep historical plans and the supplied benchmark brief as historical evidence.
+Refresh the existing five browser captures and add Price trends, search
+suggestions and shopping-reference views. Extend the capture script to select
+an explicitly labelled retained week when no current comparable offers exist,
+and record the actual routes, source period and viewport sizes. Use an isolated
+personal database and worker/overlay paths; read existing sources without
+downloading, analyzing or editing them. Verify the production preview, capture
+assertions, local links, formatting and repository hygiene. This is authorized
+documentation/capture maintenance; no benchmark implementation is proposed.
+
+### Delivered changes and verification
+
+Reviewed current guides against the routes, components, launchers and deployment
+configuration. Revised the README, documentation index, setup/user/API guides,
+architecture, matching, analysis, operations and release instructions. Clarified
+flyer versus source-product search, selecting history versus saving reference
+products, the 100-product list limit, complete email drafts, and rereading local
+prices versus refreshing upstream. Corrected analysis download button names and
+weekly experimental-category versus individual-item eligibility. Replaced stale
+remote/branch assumptions with checkout inspection commands and noted that
+environment examples are for new setups. Historical plans and the original brief
+retain their dated evidence.
+
+Refreshed all five existing screenshots and added four: flyer suggestions,
+Price trends, source-product suggestions and shopping references. The capture
+script now requires an actual numeric comparison, chooses a retained week when
+the current week has none, uses unambiguous input/listbox locators, checks
+horizontal overflow and records all nine routes/viewports and source provenance.
+The measured capture uses November 19–25, 2026 flyers and September 2026 Ontario
+averages. Dates and expired-offer labels remain visible. Reproduction instructions
+isolate personal data, state, raw-output and correction paths and include a
+temporary-output review command.
+
+Measured checks: the production Webpack build passed with TypeScript checking.
+All nine Chromium captures completed against that build with their browser
+assertions and no page errors; reviewed all nine views and adjusted framing for
+complete comparison bars, the chart and sharing controls. PNG signatures and
+dimensions agree with capture metadata, including the 390px mobile Watchlist.
+Repository/local Markdown destination checks, the full configured Prettier check,
+targeted capture-script ESLint, Node syntax and whitespace checks passed. Early
+capture attempts exposed native-select/input locator ambiguity; the final run
+uses explicit combobox and suggestion-listbox roles. Build-generated additions
+to tsconfig were removed after verification. Source databases were read-only;
+sample saves used a new browser profile in isolated temporary storage. No live
+source refresh, analysis, email delivery, external scheduling or application/API
+implementation change was made. The full unit/browser suites, live upstream
+checks and deployment-host acceptance were not run for this documentation task.
+
 ## 97. Statistics Canada product suggestions — December 6, 2026
 
 ### Phases 1–2 checkpoint

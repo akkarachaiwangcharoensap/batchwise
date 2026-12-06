@@ -84,6 +84,9 @@ contract. These reads do not ingest flyers or change saved lists.
   available `categories`. Pass a category key such as `category=produce` to
   filter before pagination. The response lists imported `referenceMonths`
   in descending order.
+  Price trends suggestions use the same read with `limit=8` and the active
+  category. The endpoint searches only imported Statistics Canada products;
+  it does not query flyer offers or start a source refresh.
 - `GET /api/statscan/products/:id?geography=6`: exact product/geography history,
   latest usable value and source metadata. Geography defaults to Canada. IDs
   are source member IDs, not province codes. History retains raw/canonical prices,
@@ -115,6 +118,8 @@ The additive `flyer:statscan-list:v1` record stores a JSON array of up to 100
 unique numeric source product IDs. It is private to the profile and included in
 personal-data export/restore. It stores selections; reference prices are read
 from the current source when preparing an export.
+Print, text download, copy and email drafts are prepared in the browser from
+`/api/statscan/list`; the app has no email-delivery endpoint.
 
 Writes require the profile cookie, JSON and same-origin access. Unsupported media
 types return 415, oversized requests 413, conflicts 409, malformed values 400 and

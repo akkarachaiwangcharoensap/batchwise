@@ -24,6 +24,7 @@ flowchart LR
   API --> Browser
   Browser --> Jobs[Protected refresh routes]
   Jobs --> Worker[Detached Python worker]
+  Worker --> Flyer
   Worker --> Pipeline
   Worker --> Matcher
   Browser --> PersonalAPI[Cookie-scoped personal-data API]
@@ -42,7 +43,7 @@ The flyer DB remains in its existing WAL mode and uses existing upserts. Source 
 
 The client cache uses a new response namespace and withholds cached benchmark values until freshness is checked. Status polling, focus revalidation and successful jobs expose generation changes; in-memory and session caches are invalidated while loaded counts/preferences remain. Filters and sort restore from the hydrated personal database with URL precedence; search and scroll restoration remain session/browser based. Requests beyond 200 loaded items are split into offset pages without increasing the API cap.
 
-The public dataset registry in `lib/datasets/registry.ts` declares names, sources, refresh actions and suggested check intervals; status derives last-success/next-check timestamps from provenance. Dataset jobs use atomic JSON records and process-held OS locks, shared between CLI and UI processes; the DB helper uses `flock` on POSIX and the Windows locking implementation on Windows. Enqueue returns immediately, identical concurrent active requests attach to one job, and workers survive Node restarts. Process death releases locks; orphan jobs are detected and retryable. Logs and completed job records are retained for seven days. There is no network requirement for matching. Refresh endpoints accept fixed dataset names, a boolean force and an optional flyer postal code, and spawn Python without a shell or user paths.
+The public dataset registry in `lib/datasets/registry.ts` declares names, sources, refresh actions and suggested check intervals; status derives last-success/next-check timestamps from provenance. Dataset jobs use atomic JSON records and process-held OS locks, shared between CLI and UI processes; the DB helper uses `flock` on POSIX and the Windows locking implementation on Windows. Enqueue returns immediately, identical concurrent active requests attach to one job, and workers survive Node restarts. Process death releases locks; orphan jobs are detected and retryable. Logs and completed job records are retained for seven days. There is no network requirement for matching. Refresh endpoints accept fixed dataset names, a boolean force, an optional flyer postal code and selected flyer IDs, and spawn Python without a shell or user paths. See [API contracts](API.md#datasets-and-workers) for validation and selection limits.
 
 Local refresh requires the provided launcher to bind the process to loopback. Behind a proxy or for remote access use explicit token mode. Do not expose the loopback service through a tunnel/reverse proxy while treating its refresh capability as local-only. This project requires a persistent writable disk and a Python executable; workers do not run on a stateless serverless host.
 
@@ -85,3 +86,19 @@ Optional analysis captures the exact source offer, runs OCR and installed local
 CPU inference, validates evidence and applies corroborated fields. Weekly runs
 preserve manual edits; explicit item reanalysis can replace supported fields
 while preserving edits made during the run. See [analysis](ANALYSIS.md).
+
+## Standalone monthly prices
+
+`lib/statscan.ts` reads `statscan.db` directly through the read-only
+`getStatscanDb` connection. Product search, series history and shopping-reference
+reads do not require `flyers.db` or `benchmark.db`. Search suggestions use the
+same bounded catalogue endpoint with the selected category. The explorer reads
+stored data for searches, product/region selections and explicit **Reload prices** actions; it does not poll or
+download a new source release while idle.
+
+Shopping-reference selections use the profile-scoped
+`flyer:statscan-list:v1` record in `USER_DB`. Prices come from a generation-checked
+source snapshot for the exact selected region and optional month. Missing or
+unsafe observations remain unavailable. Browser-side print, copy, text download
+and native email drafts share that snapshot and its attribution. These selections
+do not create flyer matches, change shared listing references or send email.

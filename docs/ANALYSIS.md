@@ -130,8 +130,8 @@ which offers the selected categories will cover. Changes apply to a fresh start;
 Weekly and individual item analysis use the same worker:
 open the original offer, capture its title/text and screenshots, run English/French
 OCR, extract details with a small local model, verify the reference family against
-the current catalog, and apply only corroborated fields. Weekly analysis covers
-eligible offers in Produce, Meat and poultry, Seafood, Dairy and eggs, and
+the current catalog, and apply only corroborated fields. Weekly analysis defaults
+to eligible offers in Produce, Meat and poultry, Seafood, Dairy and eggs, and
 Canned and jarred whose own dates and parent flyer dates are active now.
 Expired, upcoming and undated offers are excluded from weekly and individual
 analysis, even when they appear in Browse’s shopping-week grouping. Saved
@@ -196,9 +196,9 @@ a review warning. Reference assignment retains its independent compatibility gat
 not repair model setup, browser or storage failures. When queuing fails after a
 successful save, the panel retains the saved clarification/revision for retry.
 
-**Download results & log** is a compact summary of extracted fields, checks and
+**Download Results & Activity** is a compact summary of extracted fields, checks and
 activity. It omits repeated counters/settings/hashes and raw OCR from log events.
-**Results & downloads → Download evidence (larger)** retains the original diagnostic
+**Results & downloads → Download Detailed Evidence** retains the original diagnostic
 payload, including raw OCR and source fingerprints. Verified details are saved to
 the shared offer overlay; ambiguous quantities, unsupported changes and conflicting
 prices remain for review. Weekly processing preserves manual product edits and
@@ -206,7 +206,8 @@ reference selections. **Analyze again** on an individual item explicitly replace
 supported fields from original flyer evidence. It keeps any edits made after the
 run started and retains unsupported fields. If an eligible grocery offer is
 verified as non-food, explicit reanalysis removes its grocery reference. Offers
-classified outside the five supported categories cannot start or resume analysis. Evidence checks are not an
+classified outside the five default categories cannot start or resume individual
+analysis; weekly runs may explicitly include experimental categories. Evidence checks are not an
 independent accuracy measurement.
 
 Each parameter uses its own evidence checks. A specific electronic identity in
