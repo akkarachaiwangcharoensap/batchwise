@@ -386,11 +386,26 @@ def apply_analysis(
         stored_size = recorded_quantity(row)
         for field, value in candidates.items():
             seed = active_seed(field) if field in manual_seeds else None
-            if replacement is None and (field in entry["manual"] or seed):
+            clarified = field in result.get("clarified_updates", {}) and field in {
+                "name",
+                "quantity",
+                "price",
+            }
+            saved_manual = result.get("clarification", {}).get("manual", {})
+            current_manual = seed[field] if seed else entry["manual"].get(field)
+            if clarified and current_manual != saved_manual.get(field):
+                if effective(entry, row, field) == value or seed and seed[field] == value:
+                    confirmed.append(field)
+                else:
+                    review.append(
+                        f"Kept your newer manual {field} correction. Save the clarification again to replace it."
+                    )
+                continue
+            if replacement is None and not clarified and (field in entry["manual"] or seed):
                 review.append(f"Kept your manual {field} correction.")
                 continue
             before_values[field] = seed[field] if seed else effective(entry, row, field)
-            if replacement is not None:
+            if replacement is not None or clarified:
                 entry["manual"].pop(field, None)
                 if seed:
                     entry.setdefault("replaced", {})[field] = seed

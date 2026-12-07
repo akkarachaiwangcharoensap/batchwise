@@ -3,38 +3,140 @@
 from copy import deepcopy
 import re
 
-from grocery_pipeline.enrichment.application import (
-    AMBIGUOUS,
-    PRICE_FIELD,
-    RATE,
-    RESTRICTION,
-    prices,
-    quantity_options,
-)
+from grocery_pipeline.enrichment.application import AMBIGUOUS, RESTRICTION
 from grocery_pipeline.enrichment.extract import fold_text
 from grocery_pipeline.prices import valid_price
-from grocery_pipeline.product_details import quantity
+from grocery_pipeline.product_details import AMOUNT, UNIT, quantity
 
-VERSION = "clarification-precedence-1"
+VERSION = "clarification-precedence-3"
 REASON = "Used your explicit clarification instead of the ambiguous flyer/OCR value."
+
+
+# A correction can contain a price and a different number for its denominator.
+# Consume currency before looking for quantities (e.g. "$2.30/100 g").
+MONEY_AMOUNT = r"\d{1,6}(?:[.,]\d{1,2})?"
+MONEY = re.compile(
+    rf"(?<![\d.,$-])(?:\$\s*(?P<prefix>{MONEY_AMOUNT})|(?P<suffix>{MONEY_AMOUNT})\s*\$|"
+    r"(?P<cents>\d{1,2})\s*¢)(?!\d|[.,]\d)"
+)
+SIZE = re.compile(
+    rf"(?:(?P<rate>/\s*|\b(?:per|par)\s+)(?P<denominator>(?:{AMOUNT}\s*)?{UNIT})"
+    rf"|(?<![\w.,-])(?P<package>{AMOUNT}\s*{UNIT}|dozen))\b",
+    re.I,
+)
+UNIT_WORDS = {
+    "pound": "lb",
+    "kilogram": "kg",
+    "gram": "g",
+    "ounce": "oz",
+    "litre": "L",
+    "liter": "L",
+    "millilitre": "mL",
+    "milliliter": "mL",
+}
+SPELLED_UNIT = re.compile(r"\b(" + "|".join(UNIT_WORDS) + r")s?\b", re.I)
+UNCERTAIN = re.compile(
+    r"\b(?:not|isn't|pas|either|or|ou|maybe|possibly|perhaps|unsure|approximately|about|at least|minimum|up to|between)\b"
+    r"|\d\s*(?:to|[-–—])\s*\$?\s*\d|[?~±+<>]",
+    re.I,
+)
+LABEL = re.compile(r"^(name|package size|pricing unit|price):\s*(.*)$", re.I)
 
 
 def contains(text: str, value: str | None) -> bool:
     if not value:
         return False
-    start = r"(?<!\w)" if value[0].isalnum() else ""
-    match = re.search(start + re.escape(fold_text(value)) + r"(?!\w)", fold_text(text))
-    return bool(match and not re.search(r"\b(?:not|isn't|is not|pas)\s*$", fold_text(text[: match.start()])))
+    return bool(re.search(r"(?<!\w)" + re.escape(fold_text(value)) + r"(?!\w)", fold_text(text)))
+
+
+def corrected_quantity(text: str, mode: str | None = None):
+    text = SPELLED_UNIT.sub(lambda match: UNIT_WORDS[match[1].lower()], text)
+    if UNCERTAIN.search(text) or AMBIGUOUS.search(text):
+        return None
+    try:
+        if mode:
+            value = quantity(text, mode)
+            return ("per " if mode == "rate" else "") + text, value
+        matches = list(SIZE.finditer(text))
+        if len(matches) == 1:
+            match = matches[0]
+            return match[0], quantity(
+                match["denominator"] or match["package"], "rate" if match["rate"] else "package"
+            )
+    except ValueError:
+        pass
+    return None
+
+
+def split_correction(text):
+    labels = {}
+    prose = []
+    for line in text.splitlines():
+        match = LABEL.fullmatch(line.strip())
+        if match:
+            label, value = match[1].lower(), match[2].strip()
+            if label == "price" and (amount := MONEY.match(value)):
+                suffix = re.fullmatch(r"(?:/\s*|(?:per|par)\s+)(.+)", value[amount.end() :].strip(), re.I)
+                if suffix:
+                    labels.setdefault("pricing unit", []).append(suffix[1])
+                    value = amount[0]
+            labels.setdefault(label, []).append(value)
+        else:
+            prose.append(line)
+    return labels, "\n".join(prose).strip()
+
+
+def money_value(match):
+    if match["cents"]:
+        return int(match["cents"]) / 100
+    return float((match["prefix"] or match["suffix"]).replace(",", "."))
+
+
+def validate_labels(text):
+    labels, _ = split_correction(text)
+    if (
+        any(len(values) > 1 for values in labels.values())
+        or {"pricing unit", "package size"} <= labels.keys()
+    ):
+        raise ValueError("Enter one value per field and choose either a pricing unit or a package size.")
+    for label, (value,) in labels.items():
+        if label == "name" and not 1 <= len(value) <= 300:
+            raise ValueError("Enter a product name of 1–300 characters.")
+        if label == "price":
+            amount = MONEY.fullmatch(value)
+            if not amount or not valid_price(money_value(amount)):
+                raise ValueError(
+                    "Enter a single price such as ‘Price: $2.30’. Put its pricing unit on a separate line."
+                )
+        if label in {"pricing unit", "package size"} and not corrected_quantity(
+            value, "rate" if label == "pricing unit" else "package"
+        ):
+            raise ValueError(
+                "Enter a single pricing unit such as ‘Pricing unit: lb’ or a size such as ‘Package size: 500 g’."
+            )
 
 
 def resolve(model: dict, reconciled: dict, clarification: dict) -> tuple[dict, dict, dict]:
-    """Only explicit, unambiguous values may override source-only reconciliation."""
-    text = clarification.get("text", "")
+    """Resolve explicit fields from the user's words, independently of OCR and model formatting."""
     fields, updates, origins = deepcopy(reconciled), {}, {}
-    name = model.get("product")
-    if contains(text, name) and not re.search(r"\b(?:either|or|ou|maybe|possibly|perhaps)\b", text, re.I):
-        fields["product"] = name
-        updates["name"] = name
+    labels, offer = split_correction(clarification.get("text", ""))
+    # Accept explicit replacement wording while excluding the rejected value.
+    # Keep the full offer for checking purchase conditions.
+    asserted = re.split(r"(?:,\s*not\b|\s+instead of\b)", offer, maxsplit=1, flags=re.I)[0]
+    asserted = re.sub(r"^not\b[^\n,]+,\s*use\s+", "", asserted, flags=re.I)
+    name = None
+    if "name" in labels:
+        if len(labels["name"]) == 1:
+            name = labels["name"][0]
+    elif asserted and not UNCERTAIN.search(asserted):
+        # Common corrected offer form: "Product name, $2.30 per lb".
+        heading = re.match(r"^([^,\n]+),\s*(?=\$|\d|one\b)", asserted, re.I)
+        if heading and not re.search(r"[$:;.!?\d]", heading[1]):
+            name = heading[1].strip()
+        elif contains(asserted, model.get("product")):
+            name = model["product"]
+    if name and len(name) <= 300:
+        fields["product"] = updates["name"] = name
         from flyer_ingest import categorize
 
         category = categorize(name, "", "", "")
@@ -42,27 +144,35 @@ def resolve(model: dict, reconciled: dict, clarification: dict) -> tuple[dict, d
             category["category_confidence"] in {"high", "medium"}
             and category["category"] == model["category"]
         ):
-            fields["category"] = model["category"]
-            updates["category"] = model["category"]
-    size = model.get("quantity_text")
-    if contains(text, size) and not AMBIGUOUS.search(text):
-        try:
-            rate = RATE.fullmatch(size.strip())
-            value = quantity(rate[1] if rate else size, "rate" if rate else "package")
-            options = quantity_options(text)
-            expected = {(value["unit"], round(value["divisor"], 8))}
-            if options == expected or rate and options <= expected:
-                fields["quantity_text"] = size
-                updates["quantity"] = value
-        except (TypeError, ValueError):
-            pass
-    price = model.get("price_text")
-    if contains(text, price) and PRICE_FIELD.fullmatch(price.strip()) and not RESTRICTION.search(text):
-        amounts = prices(price)
-        price_context = re.sub(r"(?<=\d)[.,](?!\d)", " ", text)
-        if len(amounts) == 1 and prices(price_context) == amounts and valid_price(next(iter(amounts))):
-            fields["price_text"] = price
-            updates["price"] = next(iter(amounts))
+            fields["category"] = updates["category"] = model["category"]
+
+    sizes = [
+        (value, mode)
+        for key, mode in (("package size", "package"), ("pricing unit", "rate"))
+        for value in labels.get(key, [])
+    ]
+    size = None
+    if len(sizes) == 1:
+        size = corrected_quantity(*sizes[0])
+    elif not sizes:
+        size = corrected_quantity(MONEY.sub(" ", asserted))
+    if size:
+        fields["quantity_text"], updates["quantity"] = size
+
+    price_text = asserted
+    terms = offer
+    if "price" in labels:
+        price_text = (
+            labels["price"][0] if len(labels["price"]) == 1 and MONEY.fullmatch(labels["price"][0]) else ""
+        )
+        terms = re.sub(r"\b(?:or|ou)\b", "", terms, flags=re.I)
+    matches = list(MONEY.finditer(price_text))
+    if len(matches) == 1 and not (RESTRICTION.search(terms) or UNCERTAIN.search(price_text)):
+        money = matches[0]
+        value = money_value(money)
+        if valid_price(value):
+            fields["price_text"] = money[0]
+            updates["price"] = value
     for field in updates:
         origins[{"name": "product", "quantity": "quantity_text", "price": "price_text"}.get(field, field)] = (
             REASON

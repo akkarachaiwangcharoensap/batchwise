@@ -22,11 +22,13 @@ from grocery_pipeline.enrichment.capture import (
     VERSION as CAPTURE_VERSION,
     capture,
     image_valid,
+    run_dir,
     source_inventory,
 )
 from grocery_pipeline.enrichment.control import Cancellation, check_cancelled
 from grocery_pipeline.enrichment import checkpoints
 from grocery_pipeline.enrichment import clarification as clarification_policy
+from grocery_pipeline.enrichment.recovery import RecoveryConflict, locate, saved_clarifications
 from grocery_pipeline.enrichment.application import candidates as application_candidates, verified_identity
 from grocery_pipeline.product_details import apply_analysis, replacement_start
 from grocery_pipeline.enrichment.reference import (
@@ -329,6 +331,7 @@ def _run_weekly(
                 "code": "resume_item_changed",
             }
         target_id = recovery["item_id"] if recovery else None
+        targeted_resume = recovery is not None and not fresh_clarification
         from grocery_pipeline.enrichment.selection import validate_selection
 
         if selection is None and action == "resume":
@@ -338,8 +341,29 @@ def _run_weekly(
                 raise ValueError("Selection applies only to weekly analysis.")
             selection = validate_selection(selection)
         allowed_categories = frozenset(selection["categories"]) if selection else ANALYSIS_CATEGORIES
-        week, inventory = weekly_inventory(config.flyer, item_id=item_id)
-        if selection is not None:
+        if targeted_resume:
+            try:
+                target, _, _, _, _, prior_record, draft = locate(
+                    config, target_id, recovery["scope"], old_snapshot
+                )
+            except RecoveryConflict:
+                target, prior_record, draft = {}, {}, {}
+            if (
+                not target
+                or draft.get("revision", "") != recovery["revision"]
+                or (draft and draft.get("source_fingerprint") != target["fingerprint"])
+                or analysis_exclusion(config, target, allowed_categories=allowed_categories)
+                or (selection and target["source_flyer_id"] not in selection["flyerIds"])
+            ):
+                return {
+                    "message": "The offer or clarification changed. Reload before retrying.",
+                    "enrichment_status": "failed",
+                    "code": "resume_item_changed",
+                }
+            week, inventory = saved["week"], [target]
+        else:
+            week, inventory = weekly_inventory(config.flyer, item_id=item_id)
+        if selection is not None and not targeted_resume:
             available = {item["source_flyer_id"] for item in inventory}
             if not set(selection["flyerIds"]) <= available:
                 return {
@@ -348,7 +372,7 @@ def _run_weekly(
                     "code": "analysis_selection_unavailable",
                 }
             inventory = [item for item in inventory if item["source_flyer_id"] in selection["flyerIds"]]
-        if item_id is not None:
+        if item_id is not None and not targeted_resume:
             inventory = source_inventory(config.flyer, [item_id])
         if item_id is not None and (len(inventory) != 1 or identity(inventory[0]) != item_key):
             return {
@@ -363,8 +387,6 @@ def _run_weekly(
                 "code": reason,
             }
         if fresh_clarification:
-            from grocery_pipeline.enrichment.recovery import RecoveryConflict, locate
-
             try:
                 target, _, pending_snapshot, _, _, pending, clarification = locate(config, item_id)
             except RecoveryConflict:
@@ -433,7 +455,7 @@ def _run_weekly(
             ]
             + ([["item", item_id]] if item_id is not None else [])
         )
-        if action == "resume" and saved.get("basis") != basis:
+        if action == "resume" and not targeted_resume and saved.get("basis") != basis:
             return {
                 "message": "This offer or its analysis settings changed. Reload the item and analyze it again."
                 if item_id is not None
@@ -443,7 +465,7 @@ def _run_weekly(
             }
         if action in {"start", "restart"}:
             snapshot = digest([basis, str(uuid.uuid4())])
-        elif saved.get("basis") == basis:
+        elif targeted_resume or saved.get("basis") == basis:
             snapshot = old_snapshot
         else:
             snapshot = basis
@@ -454,7 +476,7 @@ def _run_weekly(
         keep_manual = fresh_clarification or bool(previous.get("keep_manual_corrections"))
         replacement = (
             previous.get("replacement_start", replacement_start(config, item_id))
-            if item_id is not None and not keep_manual
+            if item_id is not None and not keep_manual and not targeted_resume
             else None
         )
         report = {
@@ -495,10 +517,15 @@ def _run_weekly(
             )
             # Publish a resumable basis before publishing the latest pointer.
             atomic_json(file, report)
+        if targeted_resume:
+            # The snapshot describes the original selection. Only the target is
+            # run with today's settings and receives a new per-item checkpoint.
+            report = {**previous, "action": action, "session_started_at": now(), "status": "running"}
+            skipped = previous.get("skipped", [])
+            outside_scope = previous.get("excluded_category_count", 0)
         catalog = checkpoints.catalog_basis(config)
-        clarifications = {
-            it["key"]: read_json(directory / "clarifications" / (it["key"] + ".json"), {}) for it in inputs
-        }
+        drafts = saved_clarifications(config, inputs[0] if len(inputs) == 1 else None)
+        clarifications = {it["key"]: drafts.get(it["fingerprint"], {}) for it in inputs}
         if recovery is not None:
             target = next((it for it in inputs if it["item_id"] == target_id), None)
             if target is None or clarifications[target["key"]].get("revision", "") != recovery["revision"]:
@@ -509,6 +536,11 @@ def _run_weekly(
                 }
         atomic_json(root / "latest.json", {"snapshot": snapshot})
         retained = {}
+        if targeted_resume:
+            retained = {row["key"]: row for row in previous.get("items", [])}
+            for path in (directory / "items").glob("*.json"):
+                sibling = read_json(path)
+                retained[sibling["key"]] = sibling
         reusable = set()
         for it in inputs:
             record = read_json(directory / "items" / (it["key"] + ".json"), {})
@@ -558,7 +590,7 @@ def _run_weekly(
                 "stage": stage,
                 "message": message,
                 "week": week,
-                "total": len(inputs),
+                "total": report["total"],
                 "skipped_count": skipped_count,
                 "completed": done,
                 "errors": errors,
@@ -575,7 +607,11 @@ def _run_weekly(
             report.update(progress=value, updated_at=now(), skipped_count=skipped_count)
             # Keep the polled index small even for thousands of offers. Each complete
             # record is independently atomic; downloads assemble the full records.
-            atomic_json(file, {k: v for k, v in report.items() if k != "items"})
+            if targeted_resume and previous.get("items"):
+                # Older snapshots may have no standalone file for a sibling.
+                atomic_json(file, report)
+            else:
+                atomic_json(file, {k: v for k, v in report.items() if k != "items"})
             event = {"at": now(), "stage": stage, "message": message}
             if current_item:
                 event.update({k: current_item[k] for k in ("item_id", "name", "merchant")})
@@ -618,7 +654,7 @@ def _run_weekly(
         emit(
             "inventory",
             f"Selected one offer: {inventory[0]['name']} · {inventory[0]['merchant']}."
-            if item_id is not None and inputs
+            if (item_id is not None or targeted_resume) and inputs
             else f"Selected {len(inputs)} offers across {report['flyers']} flyers for {week} to {report['week_end']}; skipped {len(skipped) + outside_scope} ineligible entries.",
         )
         # Per-flyer bounded batches keep legacy pilot inventory caps intact.
@@ -653,6 +689,22 @@ def _run_weekly(
                     continue
                 current_item = None
                 signature = digest([it["fingerprint"] for it in batch])
+                if targeted_resume:
+                    source_path = str(config.flyer.resolve())
+                    signature = digest(["recovery", signature, CAPTURE_VERSION, source_path])
+                    prior_capture = prior_record.get("evidence", {}).get("capture_run")
+                    if prior_capture:
+                        try:
+                            manifest = read_json(
+                                run_dir(directory / "captures", prior_capture) / "manifest.json", {}
+                            )
+                        except ValueError:
+                            manifest = {}
+                        if (
+                            manifest.get("adapter") == CAPTURE_VERSION
+                            and manifest.get("database") == source_path
+                        ):
+                            report["batches"][signature] = prior_capture
                 identifier = report["batches"].setdefault(signature, str(uuid.uuid4()))
                 emit("capture", f"Opening source offers for {batch[0]['merchant']} ({len(batch)} offers).")
 
@@ -1366,7 +1418,7 @@ def _run_weekly(
             else "paused"
             if paused
             else "partial"
-            if any(r["status"] == "failed" for r in report["items"])
+            if any(r["status"] == "failed" for r in report["items"]) or len(report["items"]) < report["total"]
             else "done",
             finished_at=now(),
         )

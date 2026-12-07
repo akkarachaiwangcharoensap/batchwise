@@ -54,15 +54,27 @@ export default function ItemAnalysisEvidence({
       </p>
       <dl className="item-ai-fields">
         <div>
-          <dt>Extracted product name</dt>
+          <dt>
+            {proposal.clarification
+              ? "Product name after clarification"
+              : "Extracted product name"}
+          </dt>
           <dd>{proposalText(proposal, "product")}</dd>
         </div>
         <div>
-          <dt>Extracted price text</dt>
+          <dt>
+            {proposal.clarification
+              ? "Price after clarification"
+              : "Extracted price text"}
+          </dt>
           <dd>{proposalText(proposal, "price_text")}</dd>
         </div>
         <div>
-          <dt>Extracted quantity text</dt>
+          <dt>
+            {proposal.clarification
+              ? "Quantity or pricing unit after clarification"
+              : "Extracted quantity text"}
+          </dt>
           <dd>{proposalText(proposal, "quantity_text")}</dd>
         </div>
         <div>

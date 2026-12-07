@@ -16,6 +16,7 @@ for (const width of [320, 390, 1280]) {
     let text = "";
     let revision = "";
     let retried = false;
+    let newerManualEdit = false;
     const requests: Record<string, unknown>[] = [];
     const overview = () => ({
       week: currentFlyerWeek(),
@@ -97,8 +98,13 @@ for (const width of [320, 390, 1280]) {
             revision,
             clarification: text,
             clarification_applied: retried,
-            applied_fields: retried ? ["quantity", "price"] : [],
-            review: [],
+            applied_fields: retried ? ["description", "quantity", "price"] : [],
+            clarified_fields: retried ? ["quantity", "price"] : [],
+            review: newerManualEdit
+              ? [
+                  "Kept your newer manual quantity correction. Save the clarification again to replace it.",
+                ]
+              : [],
           },
         },
       });
@@ -146,6 +152,7 @@ for (const width of [320, 390, 1280]) {
     ).toBeVisible();
     await expect(panel).toContainText("Saved product details");
     await expect(panel).toContainText("package size / pricing unit, price");
+    await expect(panel).not.toContainText("description");
     await expect(
       panel.getByRole("button", { name: "Save & reanalyze" }),
     ).toBeDisabled();
@@ -172,6 +179,7 @@ for (const width of [320, 390, 1280]) {
     await panel.screenshot({
       path: `test-results/analysis-recovery-panel-${width}.png`,
     });
+    newerManualEdit = true;
     await page.reload();
     await results
       .getByRole("button", { name: "Clarify this product", exact: true })
@@ -179,6 +187,9 @@ for (const width of [320, 390, 1280]) {
     await expect(
       panel.getByLabel("Clarification or corrected offer text"),
     ).toHaveValue(text);
+    await expect(
+      panel.getByRole("button", { name: "Save & reanalyze" }),
+    ).toBeEnabled();
     await panel.getByRole("button", { name: "Close", exact: true }).click();
     await expect(
       results.getByRole("button", {

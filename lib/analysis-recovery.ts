@@ -15,6 +15,7 @@ export interface AnalysisRecovery {
   revision: string;
   clarification: string;
   applied_fields?: string[];
+  clarified_fields?: string[];
   review?: string[];
   clarification_applied?: boolean;
 }

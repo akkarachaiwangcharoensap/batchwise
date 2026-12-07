@@ -515,6 +515,8 @@ def test_clarification_overrides_old_ambiguity_and_updates_real_product(
     current = inspect(config, 1)
     assert current["clarification_applied"] and not current["review"]
     assert {"name", "price", "quantity"} <= set(current["applied_fields"])
+    assert {"name", "price", "quantity"} <= set(current["clarified_fields"])
+    assert "description" not in current["clarified_fields"]
     if not single:
         from grocery_pipeline.enrichment.overview import overview
 
@@ -526,7 +528,8 @@ def test_clarification_overrides_old_ambiguity_and_updates_real_product(
     assert hashlib.sha256(config.flyer.read_bytes()).hexdigest() == before
     # A later clarification invalidates extraction again and updates the same product.
     scope = prepare(config, request(config, 1, "Organic apples, one 750 g package for $2.99."))
-    extraction.return_value["fields"]["quantity_text"] = "750 g"
+    # The model repeats its previous extraction instead of the new correction.
+    assert extraction.return_value["fields"]["quantity_text"] == "500 g"
     weekly.run_weekly(config, action="resume", recovery=scope, **args)
     assert extraction.call_count == 2 and weekly.ocr.call_count == 1
     assert read_json(storage(config))["offers"][key["key"]]["ai"]["quantity"]["text"] == "750 g"
@@ -561,6 +564,115 @@ def test_clarification_rate_and_remaining_purchase_conditions():
     assert remaining_issues(["Model omitted a source membership-price condition."], updates) == [
         "Model omitted a source membership-price condition."
     ]
+
+
+@pytest.mark.parametrize(
+    "text,name,price,size,mode",
+    [
+        ("PORK SHOULDER, $2.3 per lb", "PORK SHOULDER", 2.30, "1 lb", "rate"),
+        ("$2.30 per pound, not 20LB+", None, 2.30, "1 lb", "rate"),
+        ("Price: $2.30/lb", None, 2.30, "1 lb", "rate"),
+        ("The price is $8.99 per 1lb", None, 8.99, "1 lb", "rate"),
+        ("Scallops, 1 unit for 4.54 kg at $299.99", "Scallops", 299.99, "4.54 kg", "package"),
+        ("Yugurt, $6.99 for 750g.", "Yugurt", 6.99, "750 g", "package"),
+        ("2,30 $/100 g", None, 2.30, "100 g", "rate"),
+        (
+            "20LB+ or 10 kg?\nPricing unit: lb\nName: Pork shoulder\nPrice: $2.30",
+            "Pork shoulder",
+            2.3,
+            "1 lb",
+            "rate",
+        ),
+        ("Package size: 12 each", None, None, "12 each", "package"),
+    ],
+)
+def test_explicit_offer_overrides_disagreeing_model(text, name, price, size, mode):
+    from grocery_pipeline.enrichment.clarification import resolve
+    from tests.test_product_details import model
+
+    original = {**model(), "quantity_text": "20LB+", "price_text": "$$2.30"}
+    effective, updates, origins = resolve(original, original, {"text": text})
+    assert updates.get("name") == name and updates.get("price") == price
+    assert updates["quantity"]["text"] == size and updates["quantity"]["mode"] == mode
+    assert effective["quantity_text"] != "20LB+" and "quantity_text" in origins
+    assert original["quantity_text"] == "20LB+"
+
+
+@pytest.mark.parametrize("text", ["20LB+", "20–25 lb", "per lb or per kg", "maybe 20 lb", "2 x 20 lb"])
+def test_unresolved_user_quantity_remains_unapplied(text):
+    from grocery_pipeline.enrichment.clarification import resolve
+    from tests.test_product_details import model
+
+    assert "quantity" not in resolve(model(), model(), {"text": text})[1]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Package size: 20LB+", "Pricing unit: lb\nPackage size: 20 lb", "Price: $2 or $4", "Name:", "Price: $0"],
+)
+def test_invalid_explicit_fields_explain_how_to_correct_the_draft(text):
+    from grocery_pipeline.enrichment.clarification import validate_labels
+
+    with pytest.raises(ValueError, match="Enter"):
+        validate_labels(text)
+
+
+def test_correct_one_offer_after_weekly_inventory_and_settings_change(source, tmp_path, monkeypatch):
+    config, _, browser, application = setup(source, tmp_path, monkeypatch)
+    selection = {"flyerIds": ["1", "2"], "categories": ["produce"]}
+    weekly.run_weekly(config, selection=selection)
+    previous = latest(config)
+    scope = prepare(config, request(config, text="Pork shoulder, $2.3 per lb"))
+    with sqlite3.connect(source) as db:
+        db.execute("UPDATE flyers SET valid_to='2000-01-01' WHERE id=2")
+    monkeypatch.setattr(weekly, "POLICY_VERSION", "changed")
+    from tests.test_product_details import model
+
+    monkeypatch.setattr(
+        weekly,
+        "text_extract",
+        Mock(return_value={"status": "extracted", "fields": {**model(), "quantity_text": "20LB+"}}),
+    )
+    browser.clear()
+    application.reset_mock()
+    result = weekly.run_weekly(config, action="resume", recovery=scope)
+    assert result["enrichment_status"] == "done" and not browser
+    assert application.call_count == 1
+    assert application.call_args.args[3]["quantity"]["mode"] == "rate"
+    assert inspect(config, 11)["clarification_applied"]
+    after = latest(config)
+    for key in ("snapshot", "basis", "selection", "settings", "week", "total"):
+        assert previous[key] == after[key]
+    assert result["progress"]["total"] == result["progress"]["completed"] == previous["total"]
+
+    def siblings(report):
+        return {r["item_id"]: r for r in report["items"] if r["item_id"] != 11}
+
+    assert siblings(previous) == siblings(after)
+    assert weekly.run_weekly(config, action="resume")["code"] == "analysis_selection_unavailable"
+    with sqlite3.connect(source) as db:
+        db.execute("UPDATE items SET content_hash='different' WHERE id=11")
+    assert weekly.run_weekly(config, action="resume", recovery=scope)["code"] == "resume_item_changed"
+    assert application.call_count == 1
+
+
+def test_saved_clarification_follows_only_its_unchanged_offer_into_new_runs(source, tmp_path, monkeypatch):
+    config, _, _, _ = setup(source, tmp_path, monkeypatch)
+    weekly.run_weekly(config)
+    text = "Pricing unit: pound\nPrice: $2.3"
+    scope = prepare(config, request(config, text=text))
+    from tests.test_product_details import model
+
+    monkeypatch.setattr(weekly, "text_extract", Mock(return_value={"status": "extracted", "fields": model()}))
+    weekly.run_weekly(config, action="restart")
+    current = inspect(config, 11)
+    assert current["snapshot"] != scope["snapshot"] and current["clarification_applied"]
+    assert current["clarification"] == text
+    assert inspect(config, 12)["clarification"] == ""
+    with sqlite3.connect(source) as db:
+        db.execute("UPDATE items SET content_hash='changed' WHERE id=11")
+    weekly.run_weekly(config, action="restart")
+    assert inspect(config, 11)["clarification"] == ""
 
 
 def test_clarified_extraction_uses_precedence_prompt_without_changing_normal_prompt(monkeypatch):

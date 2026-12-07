@@ -274,3 +274,34 @@ test("missing saved capture evidence stays unrecorded, while no reference candid
     seeded.restore();
   }
 });
+
+test("the analysis tab shows the clarified pricing unit and retains the original flyer reading", async ({
+  page,
+}) => {
+  const seeded = seedReview();
+  try {
+    const { result } = seeded.record;
+    result.fields.quantity_text = "per lb";
+    result.detail_evidence.model_fields.quantity_text = "20LB+";
+    Object.assign(result, {
+      clarification: {
+        text: "Pork shoulder, $2.3 per lb",
+        at: seeded.record.updated_at,
+      },
+    });
+    fs.writeFileSync(seeded.file, JSON.stringify(seeded.record));
+    await page.goto("/item/346?province=ON&tab=analysis");
+    const panel = page.getByRole("region", { name: "AI results & activity" });
+    await panel.getByText("Suggested details", { exact: true }).click();
+    const quantity = panel.locator("dl > div").filter({
+      has: page.getByText("Quantity or pricing unit after clarification", {
+        exact: true,
+      }),
+    });
+    await expect(quantity.locator("dd")).toHaveText("per lb");
+    await panel.getByText("Original AI output", { exact: true }).click();
+    await expect(panel.getByText("20LB+", { exact: true })).toBeVisible();
+  } finally {
+    seeded.restore();
+  }
+});

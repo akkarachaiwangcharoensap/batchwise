@@ -178,9 +178,11 @@ quantity/basis or category corrections, and return to the panel to supply up to
 2,000 characters of clarification or corrected offer text. **Save & reanalyze** saves the input before queuing a retry of that product in its original
 weekly or individual run. **Retry failed step** repeats an unfinished step; **Retry saved clarification**
 reuses input saved before a queue failure. Recovery
-keeps manual corrections and reference selections. Other products and the saved
-flyer/category selection are retained. Stale sources, changed run settings and
-out-of-scope products require a fresh analysis or a corrected selection.
+keeps unrelated manual corrections and reference selections. An explicit name,
+price or quantity correction replaces the manual value present when it was
+submitted. Later manual edits are retained and shown for review. Other products and the saved
+flyer/category selection are retained. A targeted retry checks the selected offer’s source and eligibility and uses the current
+analysis settings. Other flyers changing or expiring cannot block that retry.
 
 Clarification is shared for the offer, source-bound, and separately labelled user
 input. Original OCR and model output remain available; the model receives the
@@ -188,7 +190,7 @@ clarification as data. A long original OCR result that cannot fit alongside the
 clarification is retained for checks but omitted from that model request, with an
 explicit omission marker. User input does not independently verify a price,
 quantity or reference. Explicit, single product names, quantities and prices
-copied from clarification take precedence over conflicting source/OCR values
+in corrected offer text take precedence over conflicting source/OCR values
 and can update the shared product overlay. Correction reasons retain the user
 clarification basis. Guessed or still ambiguous values and unresolved purchase
 conditions remain for review; the presence of clarification alone no longer adds

@@ -8,6 +8,7 @@ import sys
 from grocery_pipeline.common.config import Config
 from grocery_pipeline.common.db import atomic_json, digest, lock, now, read_json
 from grocery_pipeline.enrichment.capture import source_inventory
+from grocery_pipeline.enrichment.clarification import VERSION as CLARIFICATION_VERSION, validate_labels
 from grocery_pipeline.enrichment.history import identity
 
 HASH = re.compile(r"[a-f0-9]{64}")
@@ -19,6 +20,21 @@ class RecoveryConflict(ValueError):
 
 def fresh_snapshot(item):
     return digest(["fresh-clarification", item["fingerprint"]])
+
+
+def saved_clarifications(config, item=None):
+    """Latest user revision per unchanged offer, including drafts saved in older snapshots."""
+    root = config.state / "enrichment"
+    filename = (item["key"] if item else "*") + ".json"
+    item_id = str(item["item_id"]) if item else "*"
+    result = {}
+    for folder in ("*", f"item-runs/{item_id}/*", f"item-runs/{item_id}/pending-clarifications/*"):
+        for path in root.glob(f"{folder}/clarifications/{filename}"):
+            draft = read_json(path)
+            fingerprint = draft["source_fingerprint"]
+            if fingerprint not in result or draft["at"] > result[fingerprint]["at"]:
+                result[fingerprint] = draft
+    return result
 
 
 def root_for(config, scope, item_id):
@@ -33,6 +49,7 @@ def locate(config, item_id, scope=None, snapshot=None):
     if len(rows) != 1:
         raise RecoveryConflict("This offer is no longer available. Reload before retrying.")
     item = rows[0]
+    clarification = saved_clarifications(config, item).get(item["fingerprint"], {})
     choices = []
     for kind in [scope] if scope is not None else ["item", "weekly"]:
         root = root_for(config, kind, item_id)
@@ -48,7 +65,6 @@ def locate(config, item_id, scope=None, snapshot=None):
             record = next((value for value in report.get("items", []) if value.get("item_id") == item_id), {})
         if record.get("fingerprint") != item["fingerprint"]:
             continue
-        clarification = read_json(directory / "clarifications" / (item["key"] + ".json"), {})
         choices.append(
             (record.get("processed_at", ""), kind, latest, directory, report, record, clarification)
         )
@@ -76,7 +92,6 @@ def locate(config, item_id, scope=None, snapshot=None):
                     )
                 fresh = fresh_snapshot(item)
                 directory = root_for(config, "item", item_id) / "pending-clarifications" / fresh
-                clarification = read_json(directory / "clarifications" / (item["key"] + ".json"), {})
                 return item, "item", fresh, directory, {}, {"status": "ready", "fresh": True}, clarification
         raise RecoveryConflict("No current saved analysis exists for this offer. Start a fresh analysis.")
     _at, scope, snapshot, directory, report, record, clarification = max(choices, key=lambda value: value[0])
@@ -112,9 +127,27 @@ def inspect(config, item_id, scope=None, snapshot=None):
         config, item_id, scope, snapshot
     )
     applied = record.get("application", {})
-    current = bool(clarification.get("revision")) and record.get("clarification", {}).get(
-        "revision"
-    ) == clarification.get("revision")
+    current = (
+        bool(clarification.get("revision"))
+        and record.get("clarification", {}).get("revision") == clarification["revision"]
+        and record.get("checkpoint", {}).get("clarification_policy") == CLARIFICATION_VERSION
+    )
+    applied_fields = (
+        list(
+            dict.fromkeys(
+                [change["field"] for change in applied.get("changes", [])] + applied.get("confirmed", [])
+            )
+        )
+        if current
+        else []
+    )
+    complete = current and record.get("stages", {}).get("application") == "done"
+    updates = record.get("clarified_updates", {})
+    review = list(dict.fromkeys(record.get("issues", []) + applied.get("review", [])))
+    if complete and clarification.get("text") and not updates:
+        review.append(
+            "No explicit field was resolved. Enter the intended name, price, pricing unit or package size on its own labelled line."
+        )
     return {
         "scope": scope,
         "snapshot": snapshot,
@@ -126,15 +159,10 @@ def inspect(config, item_id, scope=None, snapshot=None):
         "reason": record.get("reason"),
         "revision": clarification.get("revision", ""),
         "clarification": clarification.get("text", ""),
-        "applied_fields": list(
-            dict.fromkeys(
-                [change["field"] for change in applied.get("changes", [])] + applied.get("confirmed", [])
-            )
-        )
-        if current
-        else [],
-        "review": list(dict.fromkeys(record.get("issues", []) + applied.get("review", []))),
-        "clarification_applied": current and record.get("stages", {}).get("application") == "done",
+        "applied_fields": applied_fields,
+        "clarified_fields": [field for field in applied_fields if field in updates],
+        "review": review,
+        "clarification_applied": complete,
     }
 
 
@@ -147,6 +175,7 @@ def prepare(config, request):
     text = request["clarification"]
     if not isinstance(text, str) or len(text) > 2000:
         raise ValueError("Clarification must be at most 2,000 characters.")
+    validate_labels(text)
     root_for(config, request["scope"], request["item_id"])
     with lock(config.state / "enrichment" / "weekly.lock", blocking=False):
         item, scope, snapshot, directory, report, record, previous = locate(

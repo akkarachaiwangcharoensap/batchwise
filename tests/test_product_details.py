@@ -287,3 +287,103 @@ def test_changed_price_requires_a_fresh_capture_and_confirmed_terms():
     assert "price" not in candidates(offer, model(), text + "\nMember price")[0]
     offer["captured_at"] = (clock - timedelta(days=2)).isoformat()
     assert "price" not in candidates(offer, model(), text)[0]
+
+
+@pytest.mark.parametrize("newer_edit", [False, True])
+def test_clarification_replaces_prior_manual_fields_and_preserves_later_edits(
+    config, tmp_path, monkeypatch, newer_edit
+):
+    from grocery_pipeline.enrichment.clarification import resolve, merge_candidates
+    from grocery_pipeline.enrichment.recovery import manual_context
+
+    source = build_offer(config)
+    price_file = tmp_path / "prices.json"
+    monkeypatch.setenv("FLYER_PRICE_OVERRIDES", str(price_file))
+    monkeypatch.setenv("FLYER_CATEGORY_OVERRIDES", str(tmp_path / "categories.json"))
+    edit(
+        config,
+        {
+            **source,
+            "action": "edit",
+            "revision": "",
+            "fields": {
+                "name": "Red apples",
+                "quantity": {"text": "120 g", "mode": "package"},
+                "brand": "Farm",
+            },
+        },
+    )
+    update_price(
+        config.flyer,
+        price_file,
+        {
+            "id": 1,
+            "key": source["price_key"],
+            "price": 5,
+            "expected": None,
+        },
+    )
+    item = weekly.source_inventory(config.flyer, [1])[0]
+    draft = {
+        "text": "Name: Organic apples\nPricing unit: lb\nPrice: $2.30",
+        "manual": manual_context(config, item),
+    }
+    fields, updates, _ = resolve(model(), model(), draft)
+    _, reasons, _ = merge_candidates({}, {}, [], updates)
+
+    def entry():
+        return read_json(storage(config))["offers"][source["key"]]
+
+    if newer_edit:
+        edit(
+            config,
+            {
+                **source,
+                "action": "edit",
+                "revision": entry()["revision"],
+                "fields": {
+                    "quantity": {"text": "300 g", "mode": "package"},
+                },
+            },
+        )
+        update_price(
+            config.flyer,
+            price_file,
+            {
+                "id": 1,
+                "key": source["price_key"],
+                "price": 6,
+                "expected": 5,
+            },
+        )
+    result = {
+        "extracted_at": "2026-12-07T13:00:00Z",
+        "application_key": "clarified",
+        "fields": fields,
+        "clarified_updates": updates,
+        "clarification": draft,
+    }
+    original = config.flyer.read_bytes()
+    applied = apply_analysis(config, item, result, updates, reasons)
+    assert entry()["ai"]["name"] == "Organic apples"
+    assert entry()["manual"]["brand"] == "Farm"
+    assert config.flyer.read_bytes() == original
+    if newer_edit:
+        assert entry()["manual"]["quantity"]["text"] == "300 g"
+        assert "price" not in entry()["ai"]
+        assert len(applied["review"]) == 2
+        assert all("newer manual" in note for note in applied["review"])
+    else:
+        assert not applied["review"]
+        assert entry()["ai"]["quantity"]["mode"] == "rate"
+        assert entry()["ai"]["price"] == 2.3
+        assert "quantity" not in entry()["manual"]
+        assert entry()["replaced"]["price"]["price"] == 5
+    saved = deepcopy(entry())
+    assert apply_analysis(config, item, result, updates, reasons) == applied
+    assert entry() == saved
+    # Reprocessing the same clarification in a later run stays idempotent.
+    next_result = {**result, "application_key": "later-run"}
+    again = apply_analysis(config, item, next_result, updates, reasons)
+    assert not again["changes"]
+    assert entry()["history"] == saved["history"]

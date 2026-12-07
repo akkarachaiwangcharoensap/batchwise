@@ -55,6 +55,8 @@ export default function AnalysisRecovery({
     ? `?scope=${origin.scope}&snapshot=${origin.snapshot}`
     : "";
   const running = !!job && ["queued", "running"].includes(job.status);
+  const savedFields =
+    recovery?.clarified_fields ?? recovery?.applied_fields ?? [];
   const changed = useCallback(() => {
     invalidateResults();
     window.dispatchEvent(new Event(DATA_CHANGED));
@@ -280,8 +282,10 @@ export default function AnalysisRecovery({
           </p>
         )}
         <p className="fineprint">
-          Tell analysis which name, size or price to use. Include units and any
-          conditions, such as a member price.
+          Enter the corrected offer, such as “Pork shoulder, $2.30 per lb”. To
+          override a specific field, put it on its own line using “Name:”,
+          “Price: $2.30”, “Pricing unit: lb” or “Package size: 500 g”. Include
+          any purchase conditions.
         </p>
         {!loading && recovery?.fresh && (
           <p className="fineprint">
@@ -325,14 +329,14 @@ export default function AnalysisRecovery({
         {!loading && recovery?.clarification_applied && !running && (
           <div className="analysis-recovery-outcome" role="status">
             <strong>
-              {recovery.applied_fields?.length
+              {savedFields.length
                 ? "Saved product details"
-                : "No product fields were updated"}
+                : "No fields from this clarification were applied"}
             </strong>
-            {!!recovery.applied_fields?.length && (
+            {!!savedFields.length && (
               <p>
                 Saved or confirmed:{" "}
-                {recovery.applied_fields
+                {savedFields
                   .map(
                     (field) =>
                       ({
@@ -401,6 +405,9 @@ export default function AnalysisRecovery({
               running ||
               !text.trim() ||
               (recovery.clarification_applied &&
+                !recovery.review?.some((reason) =>
+                  reason.includes("newer manual"),
+                ) &&
                 text.trim() === recovery.clarification.trim()) ||
               (access.mode === "token" && !token)
             }

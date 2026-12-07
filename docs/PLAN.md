@@ -2,6 +2,127 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 102. Purchase-term warning and analysis review — December 7, 2026
+
+### Phases 1–2 findings and proposed process
+
+The user requested an explanation and pipeline review, with membership-only
+pricing excluded from the analysis checks. Read-only replay of item 8759 found
+no membership text in its structured popup or OCR and an empty extracted
+conditions array. The sole restriction-regex hit is the isolated OCR word “ou”.
+Application consequently returns before checking source price and quantity,
+then the clarification merge saves the explicit corrections but retains the
+generic purchase-condition review. The UI maps that review to the fixed
+“Check membership and purchase terms” explanation.
+
+An offline scan of the latest 1,199 saved records found 438 with that generic
+application warning. Of those, 164 have no extracted conditions and only
+“or”, “ou” or “from” regex hits. Some are genuine alternative-product titles,
+so this count measures broad-word triggers. Confirming false positives requires
+reviewing each offer. Fourteen warned records contain a membership-word regex hit.
+
+Related findings:
+
+- The extractor preserves visible membership wording, while application treats
+  any purchase term as a reason to withhold automatic price and quantity.
+- Benchmark comparison can calculate a conditional offer, but the web overlay's
+  benchmark adjustment withholds a changed conditional price. Custom comparison
+  calculates it and labels it conditional. These paths apply different rules.
+- The reference shortlist starts with the source name. Final reference
+  application requires the effective extracted name to agree with that source.
+  On 8759 the family classifier confirms pork shoulder, but the corrected name
+  “PORK SHOULDER” differs from “PORK SHOULDER MEAT” and reference application is
+  absent. Capture identity and corrected product identity need distinct checks.
+- Clarification policy changes invalidate extraction cache keys, which can
+  repeat model work even when saved extraction and OCR remain usable.
+
+Proposed implementation follows capture and source-identity verification,
+extraction, explicit corrections, effective-offer quantity normalization, then
+reference selection and calculation. Membership wording becomes descriptive
+offer metadata, with no eligibility check or membership-only review warning.
+Checks that affect arithmetic remain, including competing amounts, unclear
+per-unit bases and multibuy quantities. Each review reason should identify the
+affected field and the actual evidence. Standalone conjunctions and generic
+website text cannot establish a purchase condition.
+
+Use the effective corrected product for matching, preserving the source capture
+and user attribution independently. Version validation and reference stages
+separately so rule changes can reuse extraction. Regression cases should cover
+8759's isolated “ou”, member-only prices, competing member/non-member amounts,
+minimum purchases, explicit corrections, genuine product alternatives and
+conditional comparisons through both standard and custom references.
+
+This checkpoint records a review and proposed behavior. Measurements came from
+saved local evidence and offline replay.
+
+## 101. Corrected offer text — December 7, 2026
+
+### Phases 1–2 checkpoint
+
+Item 8759 has a saved correction of “PORK SHOULDER, $2.3 per lb”. Three
+single-product retries stopped at the weekly snapshot check before applying it.
+The saved model result still says “20LB+”. The resolver also requires the model
+to echo each correction, accepts only whole-dollar or two-decimal prices, and
+can interpret the “1lb” in “per 1lb” as a package.
+
+Scope targeted recovery to the selected offer and its saved revision, retaining
+the original weekly report and sibling results. Parse explicit corrected names,
+prices and units independently of model agreement. Keep purchase terms and raw
+evidence visible, distinguish per-unit pricing from packages, and provide an
+explicit field format for corrections that are hard to express in prose.
+Exercise both the worker and the saved item, including stale and ambiguous cases.
+
+### Results
+
+A single-product retry now checks the current offer fingerprint, eligibility
+and clarification revision. It can reuse compatible capture evidence after
+other flyers expire or the weekly settings change. The worker selects the
+latest clarification for that exact offer across saved runs. A changed source
+fingerprint starts with its own evidence.
+
+The corrected-offer reader recognizes package sizes, rate denominators and
+currency directly. The form accepts labelled fields and gives a validation
+message for conflicting or invalid entries. The Analysis tab shows the
+resulting values alongside the original evidence, and the save confirmation
+identifies fields resolved from the user's input.
+
+Retried three existing corrections through the local app and verified the
+served item data. Item 8759 now uses $2.30 per pound ($0.51 per 100 g),
+item 5600 uses $8.99 per pound, and item 5717 uses $6.99 for 750 g. A browser
+check of item 8759 confirmed “per lb” in the clarified quantity and “20LB+”
+in the source description. Its separate purchase-condition review is still open.
+The fourth saved clarification belongs to an expired scallop offer whose
+manual package size already records 4.54 kg.
+
+All 424 Python tests, 175 Node tests and 10 targeted Playwright scenarios
+passed. The regressions exercise a disagreeing model, an expired sibling
+flyer, a changed target, cross-run clarification reuse, explicit field
+validation and the rendered quantity beside the original model reading.
+TypeScript, ESLint, Prettier, Ruff, repository hygiene and diff checks passed.
+
+### Follow-up checkpoint
+
+Application still gives every existing manual field unconditional precedence.
+A newer explicit clarification can therefore resolve the extracted quantity
+while leaving the saved quantity at an older manual value. Use the manual
+values captured when clarification was saved as the replacement boundary.
+Apply the explicitly corrected field when that boundary still agrees, and
+retain edits made afterward. Test existing quantity and price corrections,
+concurrent edits and idempotent retries through the real overlay writer.
+
+The writer now applies explicit name, price and quantity corrections over the
+manual values present when the clarification was submitted. A later manual edit
+is retained, and the form allows resubmitting the saved clarification to replace
+it. Repeated application and a later analysis run produce no duplicate changes.
+Correction policy version 3 invalidates previous application checkpoints.
+
+Final checks passed with 426 Python tests, 175 Node tests and 10 targeted
+Playwright scenarios. TypeScript, ESLint, Prettier, Ruff, repository hygiene
+and whitespace checks also passed. Replayed the three saved corrections through
+the local app after this change. All three report their clarified fields as
+applied, with the price and quantity bases recorded above. Item 8759 retains its
+purchase-condition review.
+
 ## 100. Curated matching and regression coverage — December 6, 2026
 
 ### Phases 1–2 checkpoint

@@ -267,8 +267,14 @@ for saved analysis. If an eligible item’s earlier run is unavailable, saving
 starts a fresh analysis for that item. Use **Edit item** to correct saved
 fields directly. Explicit product names, quantities and prices in your
 clarification override conflicting flyer/OCR values. Include the units and offer
-price, such as “Apples, one 500 g package for $2.99.” The panel shows saved or
-confirmed fields and any remaining review notes. **Retry failed step** repeats an
+price, such as “Apples, one 500 g package for $2.99” or “Pork shoulder, $2.30 per lb”.
+For competing values, put the intended field on its own line, such as `Pricing unit: lb`,
+`Package size: 500 g`, `Price: $2.30` or `Name: Pork shoulder`. The latest saved
+clarification follows the same source offer across analysis runs. The panel shows saved or
+confirmed fields and any remaining review notes. An explicit correction replaces
+an older manual value for that field. If you edit the field after submitting a
+clarification, analysis keeps the newer edit and offers a further save.
+**Retry failed step** repeats an
 unfinished step; **Retry saved clarification** retries an input saved before a
 queue failure.
 When the original run can be resumed, only that product is retried. User clarification is shared
