@@ -2,6 +2,116 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 100. Curated matching and regression coverage — December 6, 2026
+
+### Phases 1–2 checkpoint
+
+Read-only inspection found retained bilingual titles for berries, squash, Napa
+cabbage, mini cucumbers, onions and named pear varieties. The Custom-reference
+suite exercises organic garlic, but few other actual bilingual identities.
+Browse tests exercise a rice cooker. Capture tests miss the newly curated
+points promotions and faux-fur blanket. Stored benchmark decisions also show
+prepared apple snacks matched to apples and frozen corn dogs matched to corn.
+
+Use distinct flyer titles as offline test inputs, paired with independently
+specified expected identities, ambiguous offers and similar grocery titles.
+Extend the produce vocabulary for verified equivalents. Exercise the shared
+capture policy in both runtimes, and exercise food filtering through Browse.
+Apply the exact-name matcher selector correction from section 99 before adding
+reviewed exclusions. Check that genuine ingredient offers still match through
+the same matcher. Keep quantities, purchase terms and manual edits intact.
+
+### Results
+
+The Custom-reference tests now include 26 bilingual produce titles verified
+verbatim in the retained flyers. Examples span berries, Napa cabbage, parsnips,
+sweet potatoes, white mushrooms and named apple and pear varieties. The
+vocabulary translates eight whole terms before splitting titles into words,
+preserving compound names such as “pommes de terre”. Counterexamples cover
+different varieties, mixed offers, preparations and incompatible units.
+
+Corrected absent-key handling in matcher 1.3.2. Tests cover case-insensitive
+exact names, offers with either or both IDs missing, and precedence across
+all three selectors. A read-only replay against the retained flyer and StatCan
+catalogues verified that the twelve shipped exact-name exclusions remove prior
+matches for sixteen rows. Examples include egg tarts, apple snacks, frozen
+corn dogs, a kiwi-or-cabbage offer and mini cucumbers compared by the piece.
+Persisted snapshots receive the revisions on the next matcher rebuild.
+
+Browse regressions check that cookware, a cookie sheet and French sock offers
+drop out of food-only results while groceries remain visible and All offers
+retains the original entries. Python and browser-side capture verification now
+share sixteen labelled offer cases. Item-history regressions exercise the new
+capture explanations.
+
+Measured offline results:
+
+- All 403 Python tests and all 175 Node tests passed. Node ran with a
+  concurrency limit of two.
+- All 65 golden matcher decisions agreed with their expected results. The
+  fixture yielded 28 positive predictions, all correct (43.1% coverage).
+- TypeScript, ESLint, repository formatting and hygiene, Ruff lint and format,
+  and diff whitespace checks passed.
+
+Verification used offline fixture databases and read-only source inspection.
+The live derived database was not rebuilt.
+
+## 99. Curated data review — December 6, 2026
+
+### Phases 1–2 checkpoint
+
+Reviewed the eight curated JSON files and their readers against retained flyer
+titles. Examples include a salad spinner classified as produce, a stainless
+steel milk pan classified as dairy, bilingual produce titles with equivalent
+English and French names, and a blanket whose title starts with “Couverture”.
+The capture worker also emits two failure codes missing from its message table.
+
+Revise the affected Browse, identity, produce vocabulary and capture rules.
+Check titles through the same SQLite globs, token normalization and regular
+expressions their readers use. Preserve manual correction identities and audit
+history. This request covers seed maintenance within the existing feature.
+
+A read-only comparison check also found “Egg Tarts” matched to eggs and
+cranberry almond tarts matched to almonds. The existing exact-name override
+format can express these exclusions. With an active rule, however, the matcher
+compares missing item and source keys as equal, even for an unrelated title.
+The golden suite exercises callers without those keys. Adding the first
+exclusions safely requires checking selector presence in the matcher, then
+testing unrelated, matching and partially identified offers.
+
+### Curated changes and measured checks
+
+The new Browse exclusions matched six additional distinct retained titles, all
+kitchenware. They cover a dairy-labelled milk pan and a produce-labelled salad
+spinner without excluding buttermilk pancakes, pan-seared fish or skillet
+gnocchi. The electronics rule now covers the singular “smart watch” as well as
+the plural and recognizes the retained Garmin fitness tracker.
+
+Six French produce tokens now resolve to their English equivalents for analyzed
+Custom references. Direct checks covered accents, plurals, bilingual duplicates,
+organic and Hass qualifiers, mixed offers, and juice versus fruit. Capture
+policy v2 recognizes two retained points promotions and allows a faux-fur
+blanket title through the page-label check. The message table now covers all
+11 literal browser capture error codes.
+
+All eight JSON files parsed with duplicate-key detection. Each of the five
+price keys and five category keys exactly matched a retained source record.
+Both files contain two audit events. All reads of the retained databases were
+read-only.
+
+A fixture with an “Egg Tarts” rule reproduced the selector issue: an unrelated
+“Apples” item without IDs received the same override. The default seed still
+contains no forced matches or exclusions. Enabling the first rule is pending
+the matcher correction described above.
+
+The Node suite passed 170 of 173 on the first run. The job enqueue and product
+edit subprocesses timed out, and the subsequent edit visibility assertion also
+failed. Both affected test files passed all 12 tests on a sequential rerun.
+The focused Python run passed 175 of 176. The matcher worker exceeded the
+test's ten-second polling deadline twice. Its second job finished with all
+350 fixture items comparable, and the test passed when rerun alone.
+Repository hygiene, changed JSON formatting and diff whitespace checks passed.
+
 ## 98. Documentation and screenshot review — December 6, 2026
 
 ### Phases 1–2 checkpoint

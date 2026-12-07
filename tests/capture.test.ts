@@ -1,3 +1,4 @@
+import captureOffers from "./fixtures/capture-offers.json";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -105,27 +106,17 @@ test("asset routing rejects local and private network addresses", () => {
 test("product verification rejects promotion/annotation entries but retains unpriced real products", async () => {
   const { verifyProductOffer } =
     await import("../scripts/flyer-capture/browser");
-  for (const offer of [
-    { name: "Earn 20,000 PC Optimum points", currentPrice: 20, displayType: 1 },
-    { name: "Raise the bubbly bar", currentPrice: null, displayType: 7 },
-    { name: "Bannière Produits d’ici", currentPrice: null, displayType: 5 },
-    { name: "TOUS LES DÉTAILS", currentPrice: 2.19, displayType: 5 },
-    { name: "22", currentPrice: 22, displayType: 7 },
-  ])
-    assert.throws(
-      () => verifyProductOffer(offer),
-      /promotional text|annotation/,
-    );
-  for (const offer of [
-    { name: "Pommes 1 kg", currentPrice: null, displayType: 1 },
-    { name: "Blueberry Protein Muffins", currentPrice: null, displayType: 1 },
-    {
-      name: "T-fal 20-Piece Ceramic Cookware Set",
-      currentPrice: 139.99,
-      displayType: 5,
-    },
-  ])
-    assert.doesNotThrow(() => verifyProductOffer(offer));
+  for (const offer of captureOffers) {
+    if (offer.exclusion) {
+      assert.throws(
+        () => verifyProductOffer(offer),
+        { code: "non_product_offer" },
+        offer.name,
+      );
+    } else {
+      assert.doesNotThrow(() => verifyProductOffer(offer), offer.name);
+    }
+  }
   assert.equal(
     sourceUrl({
       ...item,

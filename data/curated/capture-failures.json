@@ -3,6 +3,8 @@
   "timeout": "The original offer did not finish loading or capturing within the time limit. OCR and AI extraction did not run. Try analyzing again.",
   "source_unavailable": "The original offer page could not be loaded. OCR and AI extraction did not run. Check the original flyer link.",
   "invalid_source_url": "This offer has no supported link to its exact original item. OCR and AI extraction did not run.",
+  "analysis_ineligible": "Analysis requires an active flyer and offer in an eligible category. OCR and AI extraction did not run.",
+  "non_product_offer": "The flyer entry did not identify a product offer. OCR and AI extraction did not run.",
   "wrong_offer": "The source page opened a different offer. OCR and AI extraction did not run. Refresh the flyer listing.",
   "source_changed": "The source offer changed or no longer matches the saved listing. OCR and AI extraction did not run. Check the original flyer and refresh the listing.",
   "unverified_offer": "The source page did not provide enough information to confirm this exact offer. OCR and AI extraction did not run.",

@@ -1,8 +1,15 @@
 [
   { "pattern": "*rice cooker*", "reason": "Kitchen appliance" },
   { "pattern": "*sauce pan*", "reason": "Cookware" },
+  { "pattern": "*stainless steel saucepan*", "reason": "Cookware" },
+  { "pattern": "*milk pan without lid*", "reason": "Cookware" },
+  { "pattern": "*frying pan/*wok*", "reason": "Cookware" },
+  { "pattern": "*cookie sheets, muffin or loaf pans*", "reason": "Bakeware" },
+  { "pattern": "*ultimate cookie sheet", "reason": "Bakeware" },
+  { "pattern": "*salad spinner*", "reason": "Kitchen utensil" },
   { "pattern": "*non-stick*pan*", "reason": "Cookware" },
   { "pattern": "*thread*sheet set*", "reason": "Bedding" },
+  { "pattern": "*chaussettes*fruit of the loom*", "reason": "Socks" },
   { "pattern": "*blood pressure monitor*", "reason": "Health device" },
   { "pattern": "*\" monitor*", "reason": "Computer display" }
 ]

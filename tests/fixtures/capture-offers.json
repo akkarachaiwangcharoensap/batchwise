@@ -1,0 +1,98 @@
+[
+  {
+    "name": "AVOCATS, PRODUIT DU MEXIQUE, MANGUES ROUGES OU KIWIS",
+    "currentPrice": 1,
+    "displayType": 1,
+    "exclusion": null
+  },
+  {
+    "name": "Pommes 1 kg",
+    "currentPrice": null,
+    "displayType": 1,
+    "exclusion": null
+  },
+  {
+    "name": "Blueberry Protein Muffins",
+    "currentPrice": null,
+    "displayType": 1,
+    "exclusion": null
+  },
+  {
+    "name": "Ice Breakers Mints",
+    "currentPrice": 2,
+    "displayType": 1,
+    "exclusion": null
+  },
+  {
+    "name": "Raise the bubbly bar",
+    "currentPrice": null,
+    "displayType": 7,
+    "exclusion": "unpriced_annotation"
+  },
+  {
+    "name": "Bannière Produits d’ici",
+    "currentPrice": null,
+    "displayType": 5,
+    "exclusion": "promotion_or_page_label"
+  },
+  {
+    "name": "Earn 20,000 PC Optimum points",
+    "currentPrice": 20,
+    "displayType": 1,
+    "exclusion": "promotion_or_page_label"
+  },
+  {
+    "name": "Obtenez 5000 points",
+    "currentPrice": null,
+    "displayType": 1,
+    "exclusion": "promotion_or_page_label"
+  },
+  {
+    "name": "Téléchargez notre application",
+    "currentPrice": null,
+    "displayType": 1,
+    "exclusion": "promotion_or_page_label"
+  },
+  {
+    "name": "TOUS LES DÉTAILS",
+    "currentPrice": 2.19,
+    "displayType": 5,
+    "exclusion": "promotion_or_page_label"
+  },
+  {
+    "name": "22",
+    "currentPrice": 22,
+    "displayType": 7,
+    "exclusion": "promotion_or_page_label"
+  },
+  {
+    "name": "T-fal 20-Piece Ceramic Cookware Set",
+    "currentPrice": 139.99,
+    "displayType": 5,
+    "exclusion": null
+  },
+  {
+    "name": "Get 10,000 pts when you spend $100 or more on accessories.",
+    "currentPrice": null,
+    "displayType": 1,
+    "exclusion": "promotion_or_page_label"
+  },
+  {
+    "name": "Obtenez 30 pts/L",
+    "currentPrice": null,
+    "displayType": 1,
+    "exclusion": "promotion_or_page_label"
+  },
+  {
+    "name": "Couverture - Noël",
+    "currentPrice": null,
+    "displayType": 1,
+    "exclusion": "promotion_or_page_label"
+  },
+  {
+    "name": "COUVERTURE EN FAUSSE FOURRURE JACQUARD EVERYDAY ESSENTIALS",
+    "currentPrice": 8,
+    "displayType": 1,
+    "exclusion": null
+  }
+]

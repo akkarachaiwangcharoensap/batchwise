@@ -265,6 +265,33 @@ test("food browsing excludes explicit non-food phrases while preserving all offe
     assert.equal(all.total, 1);
     assert.equal(all.items[0].category, "pantry");
     assert.equal(runQuery(filters("q=kg apples")).total, 349);
+    const rename = db.prepare(
+      "UPDATE items SET name=?,category='produce' WHERE id=349",
+    );
+    for (const [name, expectedFoodCount] of [
+      ["ESSOREUSE À SALADE À POMPE SOUPLE PC | PC® PUMP SALAD SPINNER", 0],
+      ['Stainless steel 7" milk pan without lid', 0],
+      [
+        "PC® PRO PERFORMANCE TRI-PLY STAINLESS STEEL SAUCEPAN, 1.89 L (2 QT)",
+        0,
+      ],
+      ["Queen Art Marble Coating Frying Pan/Cast Wok", 0],
+      ["CROWN DELUXE COOKIE SHEETS, MUFFIN OR LOAF PANS", 0],
+      ["PC® ULTIMATE COOKIE SHEET", 0],
+      [
+        "CHAUSSETTES POUR FEMMES OU POUR HOMMES | FRUIT OF THE LOOM, EMB. DE 3",
+        0,
+      ],
+      ["Fresh fruit salad", 1],
+      ["SKILLET GNOCCHI, 280G - 300G", 1],
+      ["KELLOGGS EGGO FROZEN WAFFLES, MINI OR BUTTERMILK PANCAKES", 1],
+      ["Pan Seared Haddock", 1],
+    ] as const) {
+      rename.run(name);
+      const query = new URLSearchParams({ q: name }).toString();
+      assert.equal(runQuery(filters(query)).total, expectedFoodCount, name);
+      assert.equal(runQuery(filters(query + "&food=0")).total, 1, name);
+    }
     db.prepare(
       "UPDATE items SET name='',category='uncategorized' WHERE id=349",
     ).run();

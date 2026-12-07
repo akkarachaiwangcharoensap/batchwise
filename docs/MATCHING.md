@@ -22,7 +22,7 @@ Comparison status is fixed: below/near/above benchmark, not comparable, or no be
 
 An explicit postal filter selects province; otherwise a single province shared by flyer locations wins, with Canada for ambiguity. Unsupported territorial aggregates fall back nationally; Whitehorse and Yellowknife remain city observations in detail. Province-to-national fallback uses the same reference month. History contains monthly observations; missing periods are gaps. Product composition can change, so this is not a pure inflation chart. Month selection never postdates flyer start; latest applicable release month is used, and values older than 120 days are flagged.
 
-The 60 hand-labelled cases in `tests/fixtures/golden.json` include positives and must-not-match examples. Add real near misses with independently reviewed expected IDs, preserving failures as regression cases. Run `python -m pytest -s tests/test_pipeline.py::test_golden_precision`; its precision is correct predictions divided by positive predictions, and coverage is predictions divided by all cases. Neither is a population accuracy estimate. A second test suite protects unsafe quantities and override safety. Report production coverage separately, and never lower thresholds merely to increase it.
+The hand-labelled cases in `tests/fixtures/golden.json` include bilingual flyer titles, expected matches and expected exclusions. Add real near misses with independently reviewed expected IDs. Run `python -m pytest -s tests/test_pipeline.py::test_golden_precision` to measure fixture precision (correct predictions divided by positive predictions) and coverage (predictions divided by all cases). The worker also runs these cases with exact overrides disabled to check automatic matching. Separate tests exercise the shipped overrides and quantity guards. Report production coverage separately.
 
 
 ## Listing selections and custom references
@@ -40,6 +40,13 @@ A custom reference library is private to its browser profile. Selecting one on
 a listing shares only that selected snapshot. After eligible analysis, automatic
 custom suggestions use the current profile's compatible library entries and
 remain approximate estimates. Ambiguous/tied identities stay unmatched.
+
+Analyzed produce offers use `data/curated/produce-reference-aliases.json` for
+Custom references. Its `title_terms` translate whole expressions such as
+“pommes de terre” before tokenization. Its `aliases` translate individual
+tokens after normalization. Both halves of a bilingual title must agree.
+A mini cucumber can therefore match a mini cucumber reference while the
+reviewed listings stay excluded from the StatCan per-cucumber comparison.
 
 Valid reference previews can calculate an assumed unit basis where a product
 identity is known but numeric source quantity is absent. They retain an explicit

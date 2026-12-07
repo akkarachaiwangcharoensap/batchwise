@@ -1,8 +1,41 @@
 {
   "version": 1,
+  "title_terms": {
+    "ananas": "pineapple",
+    "chou-fleur": "cauliflower",
+    "choux de Bruxelles": "Brussels sprouts",
+    "panais": "parsnip",
+    "patate douce": "sweet potato",
+    "patates douces": "sweet potatoes",
+    "pomme de terre": "potato",
+    "pommes de terre": "potatoes"
+  },
   "aliases": {
     "ail": "garlic",
+    "aubergine": "eggplant",
+    "avocat": "avocado",
+    "bio": "organic",
     "biologique": "organic",
-    "bio": "organic"
+    "blanc": "white",
+    "bleuet": "blueberry",
+    "canneberge": "cranberry",
+    "cantaloup": "cantaloupe",
+    "carotte": "carrot",
+    "celeri": "celery",
+    "champignon": "mushroom",
+    "chou": "cabbage",
+    "concombre": "cucumber",
+    "courge": "squash",
+    "framboise": "raspberry",
+    "jaune": "yellow",
+    "mangue": "mango",
+    "nappa": "napa",
+    "oignon": "onion",
+    "pamplemousse": "grapefruit",
+    "poire": "pear",
+    "pomme": "apple",
+    "rouge": "red",
+    "tomate": "tomato",
+    "vert": "green"
   }
 }

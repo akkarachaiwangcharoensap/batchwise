@@ -205,9 +205,15 @@ def choose(item: dict, products: list[dict], seed: dict) -> dict:
         key=lambda rule: 2 if "item_key" in rule else 1 if "source_item_id" in rule else 0,
     ):
         matches = (
-            override.get("item_key") == item.get("item_key")
-            or override.get("source_item_id") == item.get("source_item_id")
-            or (override.get("name") or "").casefold() == (item.get("name") or "").casefold()
+            (item.get("item_key") is not None and item["item_key"] == override.get("item_key"))
+            or (
+                item.get("source_item_id") is not None
+                and item["source_item_id"] == override.get("source_item_id")
+            )
+            or (
+                bool(override.get("name"))
+                and override["name"].casefold() == (item.get("name") or "").casefold()
+            )
         )
         if not matches:
             continue

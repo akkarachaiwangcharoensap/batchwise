@@ -385,10 +385,17 @@ def test_curated_specificity_and_conflicts(config):
     rules = {
         "overrides": [
             {"kind": "force_no_match", "item_key": "specific", "reason": "specific rejection"},
+            {"kind": "force_no_match", "source_item_id": "a", "reason": "source rejection"},
             {"kind": "force_match", "name": "Apples 1 kg", "product_id": "21", "reason": "general name"},
         ]
     }
-    assert choose(item, [], rules)["product_id"] is None
+    assert choose(item, [], rules)["explanation"] == "specific rejection"
+    assert (
+        choose({"name": "Apples 1 kg", "source_item_id": "a"}, [], rules)["explanation"] == "source rejection"
+    )
+    assert choose({"name": "APPLES 1 KG"}, [], rules)["product_id"] == "21"
+    assert choose({"item_key": "other"}, [], rules)["method"] == "none"
+    assert choose({}, [], rules)["method"] == "none"
     bad = config.raw / "bad-seed.json"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_text(
@@ -404,6 +411,47 @@ def test_curated_specificity_and_conflicts(config):
 
     with pytest.raises(ValueError, match="unknown product"):
         seeds(replace(config, seeds=bad), {"21"})
+
+
+@pytest.mark.parametrize(
+    "name,category,storage,series,pid,excluded",
+    [
+        ("eGG TaRtS", "dairy_eggs", "fresh", "Eggs", "20", True),
+        ("PC® CRANBERRY ALMOND TART, 497 G", "pantry", "shelf_stable", "Almonds", "107", True),
+        ("KIM PHAT FROZEN MINI CORN DOGS", "produce", "frozen", "Frozen corn", "53", True),
+        ("KIWI, each, or GREEN CABBAGE", "produce", "fresh", "Cabbage", "32", True),
+        ("MINI CUCUMBERS | MINI CONCOMBRES", "produce", "fresh", "Cucumber", "37", True),
+        ("mini concombres | mini cucumbers", "produce", "fresh", "Cucumber", "37", True),
+        (
+            "COLLATION AUX POMMES GOGO SQUEEZ | GOGO SQUEEZ APPLE SNACK",
+            "produce",
+            "fresh",
+            "Apples",
+            "21",
+            True,
+        ),
+        ("Eggs", "dairy_eggs", "fresh", "Eggs", "20", False),
+        ("Almonds", "pantry", "shelf_stable", "Almonds", "107", False),
+        ("Frozen corn", "produce", "frozen", "Frozen corn", "53", False),
+        ("GREEN CABBAGE", "produce", "fresh", "Cabbage", "32", False),
+        ("CUCUMBER", "produce", "fresh", "Cucumber", "37", False),
+    ],
+)
+def test_shipped_overrides_with_and_without_listing_ids(
+    config, name, category, storage, series, pid, excluded
+):
+    seed = json.loads(config.seeds.read_text())
+    products = [{"display_name": series, "product_id": pid, "category": category}]
+    item = {"name": name, "category": category, "storage": storage, "category_confidence": "high"}
+    for ids in [
+        {},
+        {"source_item_id": "123"},
+        {"item_key": "key"},
+        {"item_key": "key", "source_item_id": "123"},
+    ]:
+        decision = choose({**item, **ids}, products, seed)
+        assert decision["product_id"] == (None if excluded else pid)
+        assert decision["method"] == ("curated_override" if excluded else "token_match")
 
 
 def test_real_workers_share_one_job_and_publish(config):

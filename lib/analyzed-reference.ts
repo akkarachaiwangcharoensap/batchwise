@@ -8,9 +8,27 @@ import { choicePricingMode, type PersonalChoice } from "./benchmark-display";
 const aliases = new Map(Object.entries(vocabulary.aliases));
 const normalize = (name: string) =>
   name
+    .toLowerCase()
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
+    .replace(/\s+/g, " ")
     .replace(/\borganics\b/giu, "organic");
+// Translate whole expressions before tokenization splits compounds or strips a final s.
+const titleTerms = new Map(
+  Object.entries(vocabulary.title_terms).map(([term, value]) => [
+    normalize(term),
+    value,
+  ]),
+);
+const titlePattern = new RegExp(
+  "\\b(?:" +
+    [...titleTerms.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("|") +
+    ")\\b",
+  "g",
+);
 const GENERIC = new Set([
   "produce",
   "fruit",
@@ -24,15 +42,13 @@ const GENERIC = new Set([
 ]);
 
 function identity(name: string): string[] | null {
-  const parts = name
-    .split("|")
-    .map((part) =>
-      [
-        ...new Set(
-          coreTokens(normalize(part)).map((word) => aliases.get(word) ?? word),
-        ),
-      ].sort(),
+  const parts = name.split("|").map((part) => {
+    const title = normalize(part).replace(titlePattern, (term) =>
+      titleTerms.get(term)!,
     );
+    const tokens = coreTokens(title).map((word) => aliases.get(word) ?? word);
+    return [...new Set(tokens)].sort();
+  });
   // Bilingual duplicates are one offer only when every part says the same thing.
   if (
     parts.some((part) => !part.length || part.join("|") !== parts[0].join("|"))

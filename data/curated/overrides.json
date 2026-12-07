@@ -1,5 +1,72 @@
 {
   "version": 1,
-  "aliases": {"thighs": "thigh", "breasts": "breast", "drumsticks": "drumstick", "stewing": "stew", "yoghurt": "yogurt"},
-  "overrides": []
+  "aliases": {
+    "thighs": "thigh",
+    "breasts": "breast",
+    "drumsticks": "drumstick",
+    "stewing": "stew",
+    "yoghurt": "yogurt"
+  },
+  "overrides": [
+    {
+      "name": "Egg Tarts",
+      "kind": "force_no_match",
+      "reason": "This offer is for baked egg tarts."
+    },
+    {
+      "name": "PC® CRANBERRY ALMOND TART, 497 G",
+      "kind": "force_no_match",
+      "reason": "Almond is an ingredient in this prepared cranberry tart."
+    },
+    {
+      "name": "TARTE AMANDE ET CANNEBERGES PC | PC® CRANBERRY ALMOND TART, 497 G",
+      "kind": "force_no_match",
+      "reason": "Both flyer titles describe a prepared cranberry almond tart."
+    },
+    {
+      "name": "KIM PHAT FROZEN MINI CORN DOGS",
+      "kind": "force_no_match",
+      "reason": "This offer is for prepared corn dogs."
+    },
+    {
+      "name": "COLLATION AUX POMMES GOGO SQUEEZ | GOGO SQUEEZ APPLE SNACK",
+      "kind": "force_no_match",
+      "reason": "This offer is for a prepared apple snack."
+    },
+    {
+      "name": "COLLATION AUX POMMES MOTT'S FRUITSATIONS | MOTT'S FRUITSATIONS, APPLE SNACK",
+      "kind": "force_no_match",
+      "reason": "This offer is for a prepared apple snack."
+    },
+    {
+      "name": "COLLATIONS AUX POMMES MOTT'S FRUITSATIONS | MOTT'S FRUITSATIONS APPLE SNACKS",
+      "kind": "force_no_match",
+      "reason": "This offer is for prepared apple snacks."
+    },
+    {
+      "name": "COLLATION AUX POMMES MIEUX‑ÊTRE | LIFE SMART APPLE SNACK",
+      "kind": "force_no_match",
+      "reason": "This offer is for a prepared apple snack."
+    },
+    {
+      "name": "collations aux pommes Mieux‑être | Life Smart apple snacks",
+      "kind": "force_no_match",
+      "reason": "This offer is for prepared apple snacks."
+    },
+    {
+      "name": "KIWI, each, or GREEN CABBAGE",
+      "kind": "force_no_match",
+      "reason": "The shopper can choose between two different produce items."
+    },
+    {
+      "name": "MINI CUCUMBERS | MINI CONCOMBRES",
+      "kind": "force_no_match",
+      "reason": "The flyer specifies mini cucumbers. It gives no basis for equating one mini cucumber to the published cucumber unit."
+    },
+    {
+      "name": "mini concombres | mini cucumbers",
+      "kind": "force_no_match",
+      "reason": "The flyer specifies mini cucumbers. It gives no basis for equating one mini cucumber to the published cucumber unit."
+    }
+  ]
 }

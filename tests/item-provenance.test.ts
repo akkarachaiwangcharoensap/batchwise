@@ -257,6 +257,16 @@ test("legacy capture failures expose a safe reason and correct the final failed 
   assert.equal(loaded.provenance!.history![0].stage, "capture");
   assert.doesNotMatch(JSON.stringify(loaded), /private\/raw-source-error/);
   assert.deepEqual(fs.readFileSync(file), original);
+  for (const [code, message] of [
+    ["analysis_ineligible", /active flyer and offer/],
+    ["non_product_offer", /did not identify a product offer/],
+  ] as const) {
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ ...audit, result: { ...audit.result, code } }),
+    );
+    assert.match(getItem(3)!.provenance!.automatic!.reason!, message);
+  }
   for (const code of ["__proto__", "toString", "unknown"]) {
     fs.writeFileSync(
       file,

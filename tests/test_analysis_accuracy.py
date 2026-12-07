@@ -29,6 +29,9 @@ from tests.test_product_details import build_offer, model, verified_offer
         "Apple Watch",
         "Apple iPad",
         "Apple AirPods",
+        "Smart watch",
+        "Smartwatches",
+        "Garmin Cirqa smart band fitness tracker",
     ],
 )
 def test_electronics_win_over_brand_keyword_even_with_stale_produce_category(name):

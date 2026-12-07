@@ -280,6 +280,77 @@ test("bilingual organic garlic uses a general Custom reference with an honest no
   );
 });
 
+test("retained bilingual produce titles resolve to the same variety in a Custom library", () => {
+  for (const [name, expected] of [
+    ["AUBERGINE | EGGPLANT", "Eggplant"],
+    ["AVOCATS BIOLOGIQUES | ORGANIC AVOCADOES", "Organic Avocado"],
+    ["BLEUETS | BLUEBERRIES, 340 G", "Blueberries"],
+    ["ORGANIC CARROTS | CAROTTES BIOLOGIQUES", "Organic Carrot"],
+    ["CÉLERI | CELERY", "Celery"],
+    ["RASPBERRIES | FRAMBOISES", "Raspberries"],
+    ["canneberges | cranberries", "Cranberries"],
+    ["CANTALOUPS | CANTALOUPES", "Cantaloupe"],
+    ["chou nappa | nappa cabbage", "Napa cabbage"],
+    ["COURGES | SQUASHES", "Squash"],
+    ["MINI CUCUMBERS | MINI CONCOMBRES", "Mini cucumbers"],
+    ["champignons blancs | white mushrooms", "White mushrooms"],
+    ["OIGNONS JAUNES | YELLOW ONIONS", "Yellow onion"],
+    ["OIGNONS VERTS | GREEN ONIONS", "Green onions"],
+    ["MANGUE PALMER | PALMER MANGO", "Palmer mango"],
+    ["PAMPLEMOUSSE ROUGE | RED GRAPEFRUIT", "Red grapefruit"],
+    ["POIRES ROCHA | ROCHA PEARS", "Rocha pears"],
+    ["POMMES HONEYCRISP | HONEYCRISP APPLES", "Honeycrisp apples"],
+    ["TOMATES ROMA | ROMA TOMATOES", "Roma tomatoes"],
+    ["ANANAS | PINEAPPLE", "Pineapple"],
+    ["PARSNIPS | PANAIS", "Parsnips"],
+    ["CHOU-FLEUR | CAULIFLOWER", "Cauliflower"],
+    ["CHOUX DE BRUXELLES | BRUSSELS SPROUTS", "Brussels sprouts"],
+    ["POMMES DE TERRE | POTATOES", "Potatoes"],
+    ["pommes de terre Russet | Russet Potatoes", "Russet potatoes"],
+    ["SWEET POTATOES | PATATES DOUCES", "Sweet potatoes"],
+  ]) {
+    const match = analyzedCustomMatch({ ...item, name }, [
+      reference,
+      { ...reference, id: "custom:expected", name: expected },
+    ]);
+    assert.equal(match?.reference.name, expected, name);
+    assert.equal(match?.general, false, name);
+  }
+});
+
+test("produce aliases preserve different varieties, preparations and alternatives", () => {
+  assert.equal(
+    analyzedCustomMatch(
+      { ...item, name: "ANANAS | PINEAPPLE, 398 ML", calc_unit: "per_100ml" },
+      [{ ...reference, name: "Pineapple" }],
+    ),
+    null,
+  );
+  for (const [name, target] of [
+    ["MINI CUCUMBERS | MINI CONCOMBRES", "Cucumber"],
+    ["chou nappa | nappa cabbage", "Green cabbage"],
+    ["POIRES ROCHA | ROCHA PEARS", "Bartlett pears"],
+    ["OIGNONS VERTS | GREEN ONIONS", "Yellow onion"],
+    ["CÉLERI | CELERY STALKS", "Celery"],
+    [
+      "BLEUETS OU FRAMBOISES | BLUEBERRIES OR RASPBERRIES, 170 G",
+      "Raspberries",
+    ],
+    ["sauce tomate Selection | Selection tomato", "Tomatoes"],
+    ["POMMES DE TERRE | POTATOES", "Apples"],
+    ["SWEET POTATOES | PATATES DOUCES", "Potatoes"],
+    ["pommes de terre Russet | Russet Potatoes", "Potatoes"],
+    ["tomates cerises | tomatoes", "Tomatoes"],
+    ["MANGUE ROUGE OU ATAULFO | MANGOES", "Mango"],
+  ]) {
+    assert.equal(
+      analyzedCustomMatch({ ...item, name }, [{ ...reference, name: target }]),
+      null,
+      name,
+    );
+  }
+});
+
 test("explicit reanalysis restores automatic references without losing quantity or overriding selected products", () => {
   const removed = {
     ...choice,

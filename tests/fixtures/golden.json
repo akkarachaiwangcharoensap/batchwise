@@ -8,6 +8,8 @@
     ["1", "Beef stewing cuts, per kilogram", "meat"],
     ["21", "Apples, per kilogram", "produce"],
     ["24", "Bananas, per kilogram", "produce"],
+    ["25", "Pears, per kilogram", "produce"],
+    ["37", "Cucumber, unit", "produce"],
     ["31", "Tomatoes, per kilogram", "produce"],
     ["46", "Potatoes, per kilogram", "produce"],
     ["47", "Sweet potatoes, per kilogram", "produce"],
@@ -86,6 +88,11 @@
     ["Paper towels 6 count", "household", "unknown", null],
     ["Dog food ground beef 500 g", "pet", "unknown", null],
     ["Mystery product 1 kg", "uncategorized", "unknown", null],
-    ["Smoked chicken breasts 500 g", "meat", "fresh", null]
+    ["Smoked chicken breasts 500 g", "meat", "fresh", null],
+    ["POIRES ROCHA | ROCHA PEARS", "produce", "fresh", "25"],
+    ["CUCUMBER", "produce", "fresh", "37"],
+    ["POMMES HONEYCRISP | HONEYCRISP APPLES", "produce", "fresh", "21"],
+    ["lobok (daikon) | lobok", "produce", "fresh", null],
+    ["FRUITS IRRÉSISTIBLE | IRRÉSISTIBLE FRUITS", "produce", "unknown", null]
   ]
 }
