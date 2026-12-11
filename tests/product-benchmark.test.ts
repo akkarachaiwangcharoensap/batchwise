@@ -54,3 +54,22 @@ test("the real mushroom origin/SKU correction retains its matched reference with
     "not_comparable",
   );
 });
+
+test("a corrected conditional offer retains its calculation and condition label", () => {
+  const payload = JSON.stringify({
+    product_id: "21",
+    confidence: "high",
+    unit: "per_100g",
+    flyer_price: 0.5,
+    benchmark_price: 1,
+    conditional: true,
+    stale: false,
+  });
+  const result = JSON.parse(
+    productBenchmark(payload, JSON.stringify({ price: 3 }), 0.3, "per_100g")!,
+  );
+  assert.equal(result.status, "below_benchmark");
+  assert.equal(result.conditional, true);
+  assert.equal(result.flyer_price, 0.3);
+  assert.equal(result.percent_difference, -70);
+});

@@ -20,8 +20,15 @@ import zipfile
 import requests
 
 from grocery_pipeline.common.db import atomic_json, lock, read_json
-from grocery_pipeline.enrichment.control import track, untrack, check_cancelled, terminate_owned
+from grocery_pipeline.enrichment.control import (
+    popen_owned,
+    untrack,
+    check_cancelled,
+    close_owned,
+    terminate_owned,
+)
 from grocery_pipeline.common.config import number
+from grocery_pipeline.enrichment.errors import FatalAnalysisError
 
 MODEL = "SmolVLM-500M-Instruct-Q8_0.gguf"
 PROJECTOR = "mmproj-SmolVLM-500M-Instruct-Q8_0.gguf"
@@ -229,6 +236,18 @@ def process_rss(pid: int) -> int | None:
         return None
 
 
+def memory_budget() -> int:
+    return int(number("ENRICHMENT_MEMORY_MB", 2048, 2048, 4096)) * 1024 * 1024
+
+
+def check_memory(metrics):
+    check_cancelled()
+    if metrics.get("memory_sampling_unavailable"):
+        raise FatalAnalysisError("analysis_memory_unavailable")
+    if metrics.get("memory_limit_exceeded"):
+        raise FatalAnalysisError("analysis_memory_limit")
+
+
 def setup(root: Path, progress=print, profile: str = "smol500m", ocr_only: bool = False) -> dict:
     external = os.environ.get("ENRICHMENT_LLAMA_SERVER")
     if not ocr_only and not external and platform_key() not in RUNTIME_PACKAGES:
@@ -317,6 +336,10 @@ def cpu_command(
         "off",
         "--ctx-size",
         "4096",
+        "--batch-size",
+        "128",
+        "--ubatch-size",
+        "64",
         "--parallel",
         "1",
         "--threads",
@@ -343,6 +366,7 @@ def vision_server(
 ):
     root = root.resolve()
     threads = threads if threads is not None else int(number("ENRICHMENT_THREADS", 2, 1, 4))
+    budget = memory_budget()
     verified_binary(root)
     assets = assets_for(profile)
     for name, _url, checksum, _size in assets[1 : 2 if text_only else 3]:
@@ -360,7 +384,11 @@ def vision_server(
         stopped = threading.Event()
         metrics = {
             "peak_sampled_rss_bytes": None,
-            "rss_sampling_seconds": 0.5,
+            "rss_sampling_seconds": 0.1,
+            "memory_budget_bytes": budget,
+            "memory_stop_bytes": int(budget * 0.95),
+            "memory_limit_exceeded": False,
+            "memory_sampling_unavailable": False,
             "backend": "cpu",
             "threads": threads,
             "log": log.name,
@@ -372,7 +400,7 @@ def vision_server(
         started = time.monotonic()
         check_cancelled()
         with log.open("w") as output:
-            process = subprocess.Popen(
+            process = popen_owned(
                 cpu_command(
                     root, port, token, threads, profile, **({"text_only": True} if text_only else {})
                 ),
@@ -381,23 +409,29 @@ def vision_server(
                 env={k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "GGML_", "MTMD_"))},
             )
 
-            track(process)
-
             def sample():
                 while not stopped.is_set():
                     rss = process_rss(process.pid)
                     if rss is not None:
                         metrics["peak_sampled_rss_bytes"] = max(metrics["peak_sampled_rss_bytes"] or 0, rss)
-                    stopped.wait(0.5)
+                        if rss >= metrics["memory_stop_bytes"]:
+                            metrics["memory_limit_exceeded"] = True
+                            terminate_owned(process, force=True)
+                            return
+                    elif process.poll() is None:
+                        metrics["memory_sampling_unavailable"] = True
+                        terminate_owned(process, force=True)
+                        return
+                    stopped.wait(0.1)
 
             sampler = threading.Thread(target=sample, daemon=True)
-            sampler.start()
             try:
+                sampler.start()
                 address = f"http://127.0.0.1:{port}"
                 startup_timeout = number("ENRICHMENT_STARTUP_SECONDS", 180, 15, 600)
                 deadline = started + startup_timeout
                 while time.monotonic() < deadline:
-                    check_cancelled()
+                    check_memory(metrics)
                     if process.poll() is not None:
                         raise RuntimeError("Owned vision server exited. Inspect its private runtime log.")
                     try:
@@ -411,6 +445,9 @@ def vision_server(
                     stopped.wait(0.25)
                 else:
                     raise RuntimeError(f"CPU runtime startup exceeded {startup_timeout:g} seconds.")
+                check_memory(metrics)
+                if metrics["peak_sampled_rss_bytes"] is None:
+                    raise RuntimeError("Cannot measure model memory; inference is disabled. Install psutil.")
                 metrics["startup_seconds"] = round(time.monotonic() - started, 3)
                 # Both model and projector must actually log CPU placement, not just request it.
                 text = log.read_text(errors="replace")
@@ -424,13 +461,9 @@ def vision_server(
                 yield session, address, metrics
             finally:
                 stopped.set()
-                if process.poll() is None:
-                    terminate_owned(process)
-                    try:
-                        process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        terminate_owned(process, force=True)
-                        process.wait()
-                sampler.join(timeout=2)
+                close_owned(process)
+                if sampler.ident is not None:
+                    sampler.join(timeout=2)
                 untrack(process)
                 session.close()
+                check_memory(metrics)

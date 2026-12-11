@@ -29,9 +29,14 @@ from grocery_pipeline.enrichment.control import Cancellation, check_cancelled
 from grocery_pipeline.enrichment import checkpoints
 from grocery_pipeline.enrichment import clarification as clarification_policy
 from grocery_pipeline.enrichment.recovery import RecoveryConflict, locate, saved_clarifications
-from grocery_pipeline.enrichment.application import candidates as application_candidates, verified_identity
+from grocery_pipeline.enrichment.application import (
+    VERSION as VALIDATION_VERSION,
+    candidates as application_candidates,
+    verified_identity,
+)
 from grocery_pipeline.product_details import apply_analysis, replacement_start
 from grocery_pipeline.enrichment.reference import (
+    VERSION as REFERENCE_VERSION,
     classify_reference,
     resolve_reference,
     shortlist,
@@ -248,7 +253,7 @@ def preflight(runtime: Path) -> dict:
 def text_model(runtime: Path) -> str:
     profile = os.environ.get("ENRICHMENT_TEXT_MODEL", "auto")
     if profile == "auto":
-        return "qwen2b" if (runtime / assets_for("qwen2b")[1][0]).is_file() else "smol500m"
+        return "smol500m"
     if profile not in {"smol500m", "qwen2b"}:
         raise SetupError("runtime_missing", "Set ENRICHMENT_TEXT_MODEL to auto, qwen2b or smol500m.")
     return profile
@@ -860,14 +865,23 @@ def _run_weekly(
                                 stage = "ocr"
                                 cache_key = digest(
                                     [settings, item["fingerprint"], bundle(item)]
-                                    + (
-                                        [clarification_revision, clarification_policy.VERSION]
-                                        if clarification_revision
-                                        else []
-                                    )
+                                    + ([clarification_revision] if clarification_revision else [])
                                 )
                                 cache_file = directory / "cache" / (cache_key + ".json")
                                 value = cache_read(cache_file, cache_key)
+                                if not value:
+                                    prior = retained.get(item["key"], {})
+                                    checkpoint = prior.get("checkpoint", {})
+                                    if (
+                                        prior.get("fingerprint") == item["fingerprint"]
+                                        and checkpoint.get("settings") == digest(settings)
+                                        and checkpoint.get("clarification") == clarification_revision
+                                        and prior.get("extraction_key")
+                                    ):
+                                        value = cache_read(
+                                            directory / "cache" / (prior["extraction_key"] + ".json"),
+                                            prior["extraction_key"],
+                                        )
                                 if value:
                                     cache_hits += 1
                                 else:
@@ -1042,13 +1056,27 @@ def _run_weekly(
                                         ),
                                         "model_fields": model_fields,
                                     }
-                                    reference_key = digest([cache_key, value["fields"], catalog])
+                                    reference_key = digest(
+                                        [cache_key, value["fields"], catalog, REFERENCE_VERSION]
+                                    )
                                     reference_file = directory / "references" / (reference_key + ".json")
                                     reference_saved = checkpoints.read(reference_file, reference_key)
                                     if reference_saved:
                                         value["reference_classification"] = reference_saved
-                                    elif value.get("reference_catalog") != catalog:
+                                    elif (
+                                        value.get("reference_catalog") != catalog
+                                        or value.get("reference_version") != REFERENCE_VERSION
+                                    ):
                                         value.pop("reference_classification", None)
+                                    requested_reference = clarification_policy.reference_query(
+                                        clarification.get("text", "")
+                                    )
+                                    if requested_reference:
+                                        # A requested mapping is resolved deterministically after this update.
+                                        value["reference_classification"] = {
+                                            "status": "review",
+                                            "family": requested_reference,
+                                        }
                                     if value.get("reference_classification", {}).get("status") in {
                                         None,
                                         "unavailable",
@@ -1056,7 +1084,12 @@ def _run_weekly(
                                         emit("reference", f"Checking the reference product family: {label}.")
                                         try:
                                             candidates = shortlist(
-                                                config, {**item, "category": fields["category"]}
+                                                config,
+                                                {
+                                                    **item,
+                                                    "category": fields["category"],
+                                                    "reference_updates": clarified_updates,
+                                                },
                                             )
                                             if candidates:
                                                 record_history(history_root, item, "reference", "running")
@@ -1118,6 +1151,7 @@ def _run_weekly(
                                         )
                                     classification = value["reference_classification"]["status"]
                                     value["reference_catalog"] = catalog
+                                    value["reference_version"] = REFERENCE_VERSION
                                     record["stages"]["reference"] = (
                                         "failed" if classification == "unavailable" else "done"
                                     )
@@ -1200,6 +1234,7 @@ def _run_weekly(
                                 validation_key = digest(
                                     [
                                         record["fields"],
+                                        VALIDATION_VERSION,
                                         clarification_policy.VERSION,
                                         record["ocr"],
                                         item["fingerprint"],
@@ -1253,11 +1288,15 @@ def _run_weekly(
                                     "category conflicts" in issue.lower() for issue in record["issues"]
                                 )
                                 identity_verified = verified_identity(
-                                    item, record["fields"], record["ocr"]["text"]
+                                    item, record.get("source_fields", record["fields"]), record["ocr"]["text"]
                                 )
                                 family = (
                                     record.get("reference_classification", {}).get("family")
-                                    if identity_verified and not category_conflict
+                                    if identity_verified
+                                    and not category_conflict
+                                    and not clarification_policy.reference_query(
+                                        clarification.get("text", "")
+                                    )
                                     else None
                                 )
 

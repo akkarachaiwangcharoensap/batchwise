@@ -5,6 +5,17 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { GET, POST } from "../app/api/items/[id]/analysis/recovery/route";
+import {
+  newProfile,
+  openUserDb,
+  PROFILE_COOKIE,
+  profileHash,
+  readUserData,
+  writeUserData,
+} from "../lib/user-data/server";
+import { CUSTOM_REFERENCES_KEY } from "../lib/custom-references";
+import { choiceKey } from "../lib/benchmark-display";
+import { getItem } from "../lib/query";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "analysis-recovery-"));
 const python = path.resolve(".venv/bin/python");
@@ -17,6 +28,7 @@ Object.assign(process.env, {
   FLYER_DB: path.join(dir, "flyers.db"),
   STATSCAN_DB: path.join(dir, "statscan.db"),
   BENCHMARK_DB: path.join(dir, "benchmark.db"),
+  USER_DB: path.join(dir, "user.db"),
   FLYER_CATEGORY_OVERRIDES: path.join(dir, "categories.json"),
   FLYER_PRICE_OVERRIDES: path.join(dir, "prices.json"),
 });
@@ -77,11 +89,15 @@ main()
 process.env.PIPELINE_PYTHON = launcher;
 const url = "http://localhost:3000/api/items/1/analysis/recovery";
 const context = { params: Promise.resolve({ id: "1" }) };
-function post(body: unknown, origin = "http://localhost:3000") {
+function post(body: unknown, origin = "http://localhost:3000", cookie = "") {
   return POST(
     new Request(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", origin },
+      headers: {
+        "Content-Type": "application/json",
+        origin,
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
       body: JSON.stringify(body),
     }),
     context,
@@ -175,6 +191,112 @@ test("enqueue failure leaves the saved clarification and exposes its revision fo
     .recovery;
   assert.equal(current.clarification, "Corrected size is 750 g.");
   assert.notEqual(current.revision, saved.revision);
+});
+
+test("a profile-bound reference request survives enqueue, worker completion and reload", async () => {
+  const db = openUserDb();
+  const token = newProfile(db);
+  const profile = profileHash(token);
+  const cookie = `${PROFILE_COOKIE}=${token}`;
+  writeUserData(db, profile, [
+    {
+      key: CUSTOM_REFERENCES_KEY,
+      version: 0,
+      value: JSON.stringify([
+        {
+          id: "custom:mini",
+          name: "Mini cucumbers",
+          price: 5,
+          quantity: 1,
+          unit: "kg",
+          date: "",
+          area: "Ontario",
+          notes: "My estimate",
+        },
+        {
+          id: "custom:private",
+          name: "Unrelated private reference",
+          price: 8,
+          quantity: 1,
+          unit: "kg",
+          date: "",
+          area: "",
+          notes: "Private",
+        },
+      ]),
+    },
+  ]);
+  const current = (await (await GET(new Request(url), context)).json())
+    .recovery;
+  const response = await post(
+    {
+      ...original,
+      revision: current.revision,
+      clarification: "Compare with Mini cucumbers.",
+      province: "ON",
+    },
+    "http://localhost:3000",
+    cookie,
+  );
+  assert.equal(response.status, 202);
+  const queued = await response.json();
+  const pending = await (
+    await GET(new Request(url, { headers: { Cookie: cookie } }), context)
+  ).json();
+  assert.equal(pending.recovery.reference_result.status, "pending");
+  assert.equal(pending.recovery.reference_query, "Mini cucumbers");
+  execFileSync(
+    python,
+    [
+      "-c",
+      `
+import json
+from grocery_pipeline.common.config import Config
+from grocery_pipeline.common.db import atomic_json, read_json
+from grocery_pipeline.enrichment.recovery import locate
+from grocery_pipeline.enrichment.clarification import VERSION as clarification_policy
+from grocery_pipeline.enrichment.application import VERSION as validation_policy
+from grocery_pipeline.enrichment.reference import VERSION as reference_policy
+config = Config.env()
+item, scope, snapshot, directory, report, record, clarification = locate(config, 1)
+record.update(status='checks_passed', phase=None, issues=[], clarification=clarification,
+    application={'changes': [], 'confirmed': [], 'review': []}, stages={'application': 'done'},
+    checkpoint={'clarification_policy': clarification_policy, 'validation_policy': validation_policy, 'reference_policy': reference_policy})
+atomic_json(directory / 'items' / (item['key'] + '.json'), record)
+file = config.state / 'jobs' / '${queued.job.id}.json'
+job = read_json(file)
+job.update(status='done', stage='done', result={'enrichment_status': 'done', 'snapshot': snapshot})
+atomic_json(file, job)
+`,
+    ],
+    { env: process.env },
+  );
+  const finished = await (
+    await GET(new Request(url, { headers: { Cookie: cookie } }), context)
+  ).json();
+  assert.equal(finished.recovery.reference_result.source, "custom");
+  assert.equal(finished.recovery.reference_result.label, "Mini cucumbers");
+  const saved = readUserData(db, profile).records.find(
+    (row) => row.key === choiceKey(getItem(1)!),
+  );
+  assert.equal(JSON.parse(saved!.value!).customReference.id, "custom:mini");
+  assert.doesNotMatch(saved!.value!, /Unrelated private reference/);
+  const reloaded = await (
+    await GET(new Request(url, { headers: { Cookie: cookie } }), context)
+  ).json();
+  assert.deepEqual(
+    reloaded.recovery.reference_result,
+    finished.recovery.reference_result,
+  );
+  assert.equal(
+    (
+      db
+        .prepare("SELECT COUNT(*) AS n FROM analysis_reference_history")
+        .get() as { n: number }
+    ).n,
+    1,
+  );
+  db.close();
 });
 
 after(() => fs.rmSync(dir, { recursive: true, force: true }));

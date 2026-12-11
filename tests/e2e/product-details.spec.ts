@@ -500,15 +500,10 @@ test("AI shows its evidence and the change log shows applied fields", async ({
     await expect(suggestion.locator("..")).toHaveAttribute("open", "");
     await analysis.getByText("Flyer evidence & OCR", { exact: true }).click();
     await analysis.getByText("Original AI output", { exact: true }).click();
-    await analysis
-      .getByText("Purchase conditions (0)", { exact: true })
-      .click();
+    await expect(analysis.getByText(/Purchase conditions \(/)).toHaveCount(0);
     await expect(analysis).toContainText("Verified source title");
     await expect(analysis).toContainText("Original model title");
     await expect(analysis).toContainText("1286624");
-    await expect(analysis).toContainText(
-      "reported 2 times · excluded as a validity date",
-    );
     await analysis.getByText("Show OCR excerpt", { exact: true }).click();
     await expect(analysis.getByText(/SKU: 1286624/)).toBeVisible();
     await page.getByRole("tab", { name: "Change history" }).click();

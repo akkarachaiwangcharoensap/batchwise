@@ -272,5 +272,120 @@ def test_windows_cancellation_targets_only_the_owned_process_tree(monkeypatch):
     monkeypatch.setattr(
         control.subprocess, "run", lambda args, **k: calls.append(args) or SimpleNamespace(returncode=0)
     )
-    control.terminate_owned(SimpleNamespace(pid=123))
+    control.terminate_owned(SimpleNamespace(pid=123, poll=lambda: None))
     assert calls == [["taskkill", "/PID", "123", "/T", "/F"]]
+
+
+def test_model_memory_budget_is_bounded_and_auto_uses_small_model(tmp_path, monkeypatch):
+    from grocery_pipeline.enrichment.weekly import text_model
+
+    monkeypatch.delenv("ENRICHMENT_MEMORY_MB", raising=False)
+    monkeypatch.delenv("ENRICHMENT_TEXT_MODEL", raising=False)
+    assert runtime.memory_budget() == 2 * 1024**3
+    (tmp_path / runtime.QWEN_ASSETS[0][0]).touch()
+    assert text_model(tmp_path) == "smol500m"
+    monkeypatch.setenv("ENRICHMENT_TEXT_MODEL", "qwen2b")
+    assert text_model(tmp_path) == "qwen2b"
+    monkeypatch.setenv("ENRICHMENT_MEMORY_MB", "4096")
+    assert runtime.memory_budget() == 4 * 1024**3
+    for invalid in ["1024", "4097", "NaN"]:
+        monkeypatch.setenv("ENRICHMENT_MEMORY_MB", invalid)
+        with pytest.raises(ValueError):
+            runtime.memory_budget()
+
+
+@pytest.mark.parametrize(
+    "outcome", ["success", "failure", "startup_limit", "inference_limit", "unavailable", "cancel"]
+)
+def test_server_lifecycle_reaps_owned_process_and_enforces_memory(tmp_path, monkeypatch, outcome):
+    import threading
+    import time
+    import requests
+    from grocery_pipeline.enrichment.errors import FatalAnalysisError
+
+    children = []
+    exceeded = threading.Event()
+    cancelled = threading.Event()
+    original = runtime.popen_owned
+
+    def spawn(*args, **kwargs):
+        child = original(*args, **kwargs)
+        children.append(child)
+        return child
+
+    class Session:
+        trust_env = True
+        headers = {}
+
+        def get(self, *args, **kwargs):
+            time.sleep(0.2)
+            return SimpleNamespace(status_code=200)
+
+        def post(self, *args, **kwargs):
+            exceeded.set()
+            children[0].wait(timeout=3)
+            raise requests.ConnectionError("Server closed its connection")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(runtime, "verified_binary", lambda root: None)
+    monkeypatch.setattr(runtime, "sha256", lambda file: runtime.ASSETS[1][2])
+    monkeypatch.setattr(runtime, "popen_owned", spawn)
+    monkeypatch.setattr(runtime.requests, "Session", Session)
+    monkeypatch.setattr(
+        runtime,
+        "cpu_command",
+        lambda *a, **k: [
+            sys.executable,
+            "-u",
+            "-c",
+            "import time; print('CPU_Mapped model buffer size = 48 MiB'); time.sleep(30)",
+        ],
+    )
+    monkeypatch.setattr(
+        runtime,
+        "process_rss",
+        lambda pid: (
+            None
+            if outcome == "unavailable"
+            else runtime.memory_budget()
+            if exceeded.is_set() or outcome == "startup_limit"
+            else 1024**2
+        ),
+    )
+    expected = (
+        FatalAnalysisError
+        if "limit" in outcome or outcome == "unavailable"
+        else control.Cancelled
+        if outcome == "cancel"
+        else ValueError
+        if outcome == "failure"
+        else None
+    )
+
+    def run():
+        with control.Cancellation(cancelled.is_set):
+            with runtime.vision_server(tmp_path, text_only=True) as server:
+                assert server[2]["memory_budget_bytes"] == 2 * 1024**3
+                if outcome == "inference_limit":
+                    extract.text_extract("Carrots 1 kg $2", server)
+                elif outcome == "cancel":
+                    cancelled.set()
+                    control.check_cancelled()
+                elif outcome == "failure":
+                    raise ValueError("invalid response")
+
+    if expected:
+        with pytest.raises(expected) as error:
+            run()
+        if "limit" in outcome:
+            assert error.value.code == "analysis_memory_limit"
+        elif outcome == "unavailable":
+            assert error.value.code == "analysis_memory_unavailable"
+    else:
+        run()
+    assert len(children) == 1 and children[0].poll() is not None
+    # The server lock must be reusable after every exit path.
+    with db.lock(tmp_path / "server.lock", blocking=False):
+        pass

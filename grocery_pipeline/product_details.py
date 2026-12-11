@@ -322,6 +322,20 @@ def edit(config: Config, request: dict) -> dict:
         return {"saved": True, "changed": entry != initial}
 
 
+def comparison_row(row: dict, fields: dict) -> dict:
+    result = {**row, **fields}
+    size = result.get("quantity")
+    if size and result.get("price"):
+        result.update(
+            calc_unit=size["unit"],
+            calc_unit_price=result["price"] / size["divisor"],
+            calc_basis=f"priced per {size['text']}"
+            if size["mode"] == "rate"
+            else f"package size '{size['text']}'",
+        )
+    return result
+
+
 def apply_analysis(
     config: Config,
     item: dict,
@@ -463,15 +477,7 @@ def apply_analysis(
                     effective_row["price"] = manual_price
             if active_seed("category"):
                 effective_row["category"] = active_seed("category")["category"]
-            size = effective_row.get("quantity")
-            if size and effective_row["price"]:
-                effective_row.update(
-                    calc_unit=size["unit"],
-                    calc_unit_price=effective_row["price"] / size["divisor"],
-                    calc_basis=f"priced per {size['text']}"
-                    if size["mode"] == "rate"
-                    else f"package size '{size['text']}'",
-                )
+            effective_row = comparison_row(effective_row, {})
             selection, original = resolve_reference(effective_row, row)
             if selection:
                 before = entry.get("reference") or original or {}

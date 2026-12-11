@@ -7,6 +7,8 @@ from grocery_pipeline.common.db import atomic_json, digest, read_json, readonly
 from grocery_pipeline.enrichment.capture import image_valid
 from grocery_pipeline.enrichment.extract import bundle
 from grocery_pipeline.enrichment.clarification import VERSION as CLARIFICATION_VERSION
+from grocery_pipeline.enrichment.application import VERSION as VALIDATION_VERSION
+from grocery_pipeline.enrichment.reference import VERSION as REFERENCE_VERSION
 
 VERSION = 1
 
@@ -46,6 +48,8 @@ def seal(record, settings, catalog, clarification):
         "version": VERSION,
         "settings": digest(settings),
         "catalog": catalog,
+        "validation_policy": VALIDATION_VERSION,
+        "reference_policy": REFERENCE_VERSION,
         "clarification": clarification,
         **({"clarification_policy": CLARIFICATION_VERSION} if clarification else {}),
     }
@@ -64,6 +68,8 @@ def complete(record, item, settings, catalog, clarification, directory):
             "version": VERSION,
             "settings": digest(settings),
             "catalog": catalog,
+            "validation_policy": VALIDATION_VERSION,
+            "reference_policy": REFERENCE_VERSION,
             "clarification": clarification,
             **({"clarification_policy": CLARIFICATION_VERSION} if clarification else {}),
         }:

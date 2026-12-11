@@ -38,6 +38,7 @@ type Intent = {
   postal: string;
   before_label: string;
   outcome: string | null;
+  clarification?: string | null;
 };
 type ReferenceOutcome = {
   status: "pending" | "updated" | "confirmed" | "kept";
@@ -181,7 +182,7 @@ export function saveReferenceReplacement(
   ON CONFLICT(profile_id,item_id) DO UPDATE SET
     job_id=excluded.job_id,offer_identity=excluded.offer_identity,choice_key=excluded.choice_key,
     choice_version=excluded.choice_version,area_version=excluded.area_version,province=excluded.province,
-    postal=excluded.postal,before_label=excluded.before_label,outcome=NULL
+    postal=excluded.postal,before_label=excluded.before_label,outcome=NULL,clarification=NULL
   WHERE reference_replacements.job_id <> excluded.job_id`,
   ).run(
     profile,
@@ -210,6 +211,7 @@ export function referenceReplacementStatus(
     .get(profile, itemId) as Intent | undefined;
   if (
     !intent ||
+    intent.clarification ||
     (intent.outcome && currentJobId && intent.job_id !== currentJobId)
   )
     return;
@@ -232,6 +234,35 @@ export async function reconcileReferenceReplacements(
   const [{ completedItemAnalysisSnapshot, getJob }, { getItem }] =
     await Promise.all([import("../datasets/server"), import("../query")]);
   for (const intent of pending) {
+    if (intent.clarification) {
+      const job = getJob(intent.job_id);
+      if (job && ["queued", "running"].includes(job.status)) continue;
+      const [{ recoveryOperation }, { reconcileClarificationReference }] =
+        await Promise.all([
+          import("../analysis-recovery"),
+          import("./clarification-reference"),
+        ]);
+      const state = await recoveryOperation({
+        action: "inspect",
+        item_id: intent.item_id,
+      });
+      if (state.recovery)
+        await reconcileClarificationReference(db, profile, state.recovery);
+      else
+        db.prepare(
+          "UPDATE reference_replacements SET outcome=? WHERE profile_id=? AND item_id=? AND job_id=? AND outcome IS NULL",
+        ).run(
+          JSON.stringify({
+            status: "review",
+            reason:
+              "Reference needs review: the saved analysis is no longer available. Submit the description again.",
+          }),
+          profile,
+          intent.item_id,
+          intent.job_id,
+        );
+      continue;
+    }
     const job = getJob(intent.job_id);
     if (job && ["queued", "running"].includes(job.status)) continue;
     const snapshot = completedItemAnalysisSnapshot(

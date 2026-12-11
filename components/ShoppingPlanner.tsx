@@ -1,7 +1,7 @@
 "use client";
 import Illustration from "./Illustration";
 import Icon from "./ui/Icon";
-import Button from "./ui/Button";
+import Button, { ToggleButton } from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 
 import Link from "next/link";
@@ -202,7 +202,7 @@ export default function ShoppingPlanner() {
             </InfoTip>
           </h2>
           {state.lists.map((l) => (
-            <button
+            <ToggleButton
               key={l.id}
               className="watch-group"
               aria-pressed={l.id === list.id}
@@ -210,10 +210,12 @@ export default function ShoppingPlanner() {
             >
               <span>{l.name}</span>
               <span>{l.entries.length}</span>
-            </button>
+            </ToggleButton>
           ))}
           <details className="watch-new-group">
-            <summary className="btn">New group</summary>
+            <summary className="btn disclosure-trigger">
+              <DisclosureTitle>New group</DisclosureTitle>
+            </summary>
             <form
               className="watch-add"
               onSubmit={(e) => {

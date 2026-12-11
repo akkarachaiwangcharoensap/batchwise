@@ -62,7 +62,7 @@ PROMPT = (
     "Product is the advertised product name. Category must be one of: " + ", ".join(CATEGORIES) + ". "
     "Copy the exact visible quantity and current offer price; use null if absent or unreadable. "
     "Never estimate package weight from its photo or infer each pricing from a bare price. "
-    "Conditions is a list of exact visible membership, limit or multibuy terms, or []. "
+    "Return conditions as [] for compatibility; purchase terms are not analyzed. "
     "Several images may show the same offer at different scroll positions. Do not combine prices."
     " Classify the product being sold, not an ingredient or a picture on its package. "
     "Use prepared_meals for cooked/breaded foods and complete ready meals; meat for raw meat/poultry; "
@@ -73,7 +73,6 @@ PROMPT = (
     "Use general_merchandise for electronics and accessories. Apple AirTag, iPhone, "
     "iPad and Apple Watch are electronics, never apples or other produce. "
     "A quantity needs an explicit physical unit or count: a price alone is never a quantity. "
-    "Do not put validity dates or generic website disclaimers in conditions."
 )
 VERSION = "extract-2"
 QUANTITIES = re.compile(
@@ -136,22 +135,22 @@ def agreement(result: dict, item: dict) -> dict:
     }
 
 
+OBSOLETE_PURCHASE_NOTE = re.compile(
+    r"^(?:Purchase condition|Model repeated conditions\.|Model omitted a source membership-price condition\."
+    r"|Check possible purchase conditions|Price basis needs confirmation)"
+)
+
+
+def current_review_notes(notes: list[str]) -> list[str]:
+    """Ignore retired purchase checks in saved results without changing their raw evidence."""
+    return [note for note in notes if not OBSOLETE_PURCHASE_NOTE.search(note)]
+
+
 def warnings(fields: dict, item: dict | None = None) -> list[str]:
     issues = []
     quantity = fields.get("quantity_text")
     if quantity and not QUANTITIES.fullmatch(quantity.strip()):
         issues.append("Quantity lacks a supported explicit unit or contains ambiguous terms.")
-    if len(fields.get("conditions", [])) != len(set(fields.get("conditions", []))):
-        issues.append("Model repeated conditions.")
-    source = (item or {}).get("evidence", {})
-    stated = " ".join(str(source.get(k) or "") for k in ["text", "prePriceText", "priceText", "saleStory"])
-    terms = " ".join(fields.get("conditions", []))
-    member = r"\bmember\s+price\b|\bmember[- ]only\b|prix\s+membre"
-    if re.search(member, stated, re.I) and not re.search(r"member|membre", terms, re.I):
-        issues.append("Model omitted a source membership-price condition.")
-    limit = r"\blimit(?:e)?(?:\s+of)?\s*\d"
-    if re.search(limit, stated, re.I) and not re.search(limit, terms, re.I):
-        issues.append("Model omitted an explicit source quantity limit.")
     return issues
 
 
@@ -209,34 +208,40 @@ def ocr(files: list[Path], runtime: Path, timeout: int, threads: int = 2) -> dic
 def chat_completion(server, content, schema, schema_name, timeout, max_tokens):
     """Bound a single request to the pinned local model."""
     session, address, _metrics = server
-    with session.post(
-        address + "/v1/chat/completions",
-        json={
-            "messages": [{"role": "user", "content": content}],
-            "temperature": 0,
-            "seed": 0,
-            "max_tokens": max_tokens,
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {"name": schema_name, "strict": True, "schema": schema},
+    from grocery_pipeline.enrichment.runtime import check_memory
+
+    check_memory(_metrics)
+    try:
+        with session.post(
+            address + "/v1/chat/completions",
+            json={
+                "messages": [{"role": "user", "content": content}],
+                "temperature": 0,
+                "seed": 0,
+                "max_tokens": max_tokens,
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {"name": schema_name, "strict": True, "schema": schema},
+                },
             },
-        },
-        timeout=(5, timeout),
-        allow_redirects=False,
-        stream=True,
-    ) as response:
-        response.raise_for_status()
-        data = b""
-        try:
-            for block in response.iter_content(8192):
-                data += block
-                if len(data) > 128_000:
-                    raise ValueError("Vision response exceeded limit.")
-        except requests.ConnectionError as error:
-            # requests wraps body-read timeouts differently from header timeouts.
-            if error.args and isinstance(error.args[0], ReadTimeoutError):
-                raise requests.ReadTimeout("Local model response timed out.") from error
-            raise
+            timeout=(5, timeout),
+            allow_redirects=False,
+            stream=True,
+        ) as response:
+            response.raise_for_status()
+            data = b""
+            try:
+                for block in response.iter_content(8192):
+                    data += block
+                    if len(data) > 128_000:
+                        raise ValueError("Vision response exceeded limit.")
+            except requests.ConnectionError as error:
+                # requests wraps body-read timeouts differently from header timeouts.
+                if error.args and isinstance(error.args[0], ReadTimeoutError):
+                    raise requests.ReadTimeout("Local model response timed out.") from error
+                raise
+    finally:
+        check_memory(_metrics)
     response = json.loads(data)
     choice = response["choices"][0]
     return choice, response
@@ -298,8 +303,8 @@ TEXT_PROMPT = (
 CLARIFICATION_PROMPT = TEXT_PROMPT + (
     " When the data is JSON with user_clarification and original_ocr, explicit user corrections "
     "take precedence over conflicting or ambiguous OCR for the corrected fields. "
-    "Copy the corrected product, quantity and price literally from user_clarification; "
-    "use original_ocr for fields the user did not clarify. Preserve purchase conditions. "
+    "The clarification may be a plain product description or several sentences, without field labels. Extract the product name from that description. Copy explicit quantity and price; leave omitted details to original_ocr. Never guess a missing size or price. "
+    "use original_ocr for fields the user did not clarify. "
     "Manual product corrections take precedence over both. Never infer missing quantities or prices."
 )
 
@@ -474,12 +479,6 @@ def validate_evidence(fields: dict, text: str, item: dict) -> list[str]:
         issues.append("No explicit physical quantity; numeric benchmarking is unavailable.")
     if fields["category"] == "uncategorized":
         issues.append("Category remains unresolved.")
-    if any(normalize(term) not in normalized for term in fields["conditions"]):
-        issues.append("Purchase condition is not copied from OCR evidence.")
-    if any(re.search(r"\bvalid\b|\b20\d{2}\b", term, re.I) for term in fields["conditions"]):
-        issues.append("Purchase conditions include validity dates or unrelated date text.")
-    # OCR can reveal conditions missing from source metadata as well.
-    issues += warnings(fields, {"evidence": {"text": text}})
     return list(dict.fromkeys(issues))
 
 

@@ -234,7 +234,12 @@ and lock status. The record includes the offer `key`, current clarification
 `revision`, saved `clarification`, failed `phase` and `reason`. Additive outcome
 fields `clarification_applied`, `applied_fields` (changed or confirmed fields)
 and `review` describe whether the current saved clarification reached application
-and which checks remain unresolved.
+and which checks remain unresolved. Optional `reference_query` identifies a separately
+requested reference. `reference_result` reports `pending`, `updated`, `confirmed`,
+`review` or `kept`, with a reason and optional source (`statscan`/`custom`), product
+ID and label. These profile-bound responses are private, no-store and vary by
+cookie. Completion checks the bound job/revision, tries Statistics Canada before
+the submitting profile’s compatible custom library, and retains newer choices.
 
 An eligible item with a source-current audit result and no retryable snapshot
 can return `scope: "item"` and `fresh: true`. Submit the returned snapshot and
@@ -242,12 +247,14 @@ revision with nonblank clarification through the same POST. This starts an
 individual analysis with the saved clarification and keeps manual corrections.
 
 Protected `POST` to that route accepts
-`{key, scope, snapshot, revision, clarification}`. Clarification is at most 2,000
+`{key, scope, snapshot, revision, clarification}` with optional `postal` and
+`province` for the reference area. Clarification is at most 2,000
 characters; bodies retain the 8 KiB item-action limit. Current source identity,
 saved selection, active dates and optimistic clarification revisions are checked
 before writing. Python saves source-bound clarification revisions before queuing
 a targeted retry. Success returns 202 with `{job, saved:true}` and a sanitized
-job. If enqueue fails after saving, the error includes `saved:true`; GET returns
+job. An optional `referenceWarning` reports a reference-intent save/read failure
+while allowing the product update to run. If enqueue fails after saving, the error includes `saved:true`; GET returns
 the saved revision for a safe retry. Another analysis, stale source/revision or
 changed run prevents recovery. No URLs, filesystem paths or model settings are
 accepted. Existing individual Resume and Analyze again contracts are unchanged.

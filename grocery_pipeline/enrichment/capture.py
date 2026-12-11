@@ -12,7 +12,7 @@ import subprocess
 import time
 import uuid
 from typing import Callable
-from grocery_pipeline.enrichment.control import check_cancelled, track, untrack, terminate_owned
+from grocery_pipeline.enrichment.control import check_cancelled, popen_owned, untrack, close_owned
 
 from grocery_pipeline.common.db import atomic_json, digest, lock, now, readonly, read_json
 
@@ -286,14 +286,13 @@ def capture(
         try:
             check_cancelled()
             if pending:
-                child = subprocess.Popen(
+                child = popen_owned(
                     ["node", "--import", "tsx", "scripts/flyer-capture.ts"],
                     cwd=ROOT,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     text=True,
                 )
-                track(child)
                 check_cancelled()
                 child.stdin.write(
                     json.dumps({"directory": str(directory), "timeout": timeout * 1000, "items": pending})
@@ -337,14 +336,8 @@ def capture(
         except Exception as error:
             manifest.update(status="failed", error=str(error))
         finally:
-            if child and child.poll() is None:
-                terminate_owned(child)
-                try:
-                    child.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    terminate_owned(child, force=True)
-                    child.wait()
             if child:
+                close_owned(child)
                 untrack(child)
             manifest.update(finished_at=now(), elapsed_seconds=round(time.monotonic() - started, 2))
             manifest.setdefault("passes", []).append(

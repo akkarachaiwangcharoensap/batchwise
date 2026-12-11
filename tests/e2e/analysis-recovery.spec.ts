@@ -8,6 +8,168 @@ import { currentFlyerWeek } from "../../lib/flyer-history";
 
 const snapshot = "a".repeat(64);
 const jobId = "12345678-1234-1234-1234-123456789abc";
+
+function seedClarifiableItem() {
+  const root = "/tmp/flyer-web-e2e";
+  const db = new Database(path.join(root, "flyers.db"), { readonly: true });
+  const item = db
+    .prepare(
+      `SELECT i.price,i.content_hash,${CATEGORY_KEY_SQL} AS key FROM items i JOIN flyers f ON f.id=i.flyer_id JOIN merchants m ON m.id=f.merchant_id WHERE i.id=1`,
+    )
+    .get() as { price: number; content_hash: string; key: string };
+  db.close();
+  const file = path.join(
+    root,
+    "state/enrichment/item-history",
+    createHash("sha256").update(item.key).digest("hex") + ".json",
+  );
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const previous = fs.existsSync(file) ? fs.readFileSync(file) : null;
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      identity: item.key,
+      source_hash: item.content_hash,
+      source_price: item.price,
+      stage: "llm",
+      outcome: "failed",
+      updated_at: new Date().toISOString(),
+      events: [],
+      result: {
+        status: "failed",
+        code: "invalid_model_output",
+        phase: "llm",
+        stages: { capture: "done", ocr: "done", llm: "failed" },
+      },
+    }),
+  );
+  return () => {
+    if (previous) fs.writeFileSync(file, previous);
+    else fs.rmSync(file, { force: true });
+  };
+}
+
+for (const result of [
+  {
+    status: "updated",
+    source: "statscan",
+    label: "Apples, per kilogram",
+    reason:
+      "Matched an existing Statistics Canada reference using your clarification.",
+  },
+  {
+    status: "updated",
+    source: "custom",
+    label: "Mini cucumbers",
+    reason:
+      "No unique compatible Statistics Canada match was found. Selected your saved custom estimate.",
+  },
+  {
+    status: "review",
+    reason:
+      "Reference needs review: No matching Statistics Canada or saved custom reference exists for “Unicorn fruit”.",
+  },
+]) {
+  test(`clarification shows ${result.source ?? "missing"} reference feedback and retains it after reload`, async ({
+    page,
+  }) => {
+    const restore = seedClarifiableItem();
+    try {
+      await page.setViewportSize({ width: 390, height: 1000 });
+      let description = "";
+      await page.route("**/api/items/1/analysis/recovery*", (route) => {
+        if (route.request().method() === "POST") {
+          description = route.request().postDataJSON().clarification;
+          return route.fulfill({
+            status: 202,
+            json: {
+              saved: true,
+              job: {
+                id: jobId,
+                dataset: "enrichment",
+                status: "done",
+                message: "Update finished.",
+                started_at: new Date().toISOString(),
+              },
+            },
+          });
+        }
+        return route.fulfill({
+          json: {
+            enabled: true,
+            mode: "local",
+            reason: "",
+            recovery: {
+              scope: "item",
+              snapshot,
+              item_id: 1,
+              key: "reference-test",
+              status: "checks_passed",
+              revision: description ? "b".repeat(64) : "",
+              clarification: description,
+              clarification_applied: !!description,
+              clarified_fields: [],
+              review: [],
+              ...(description ? { reference_result: result } : {}),
+            },
+          },
+        });
+      });
+      await page.goto("/item/1?province=ON&tab=analysis#clarify-product");
+      const panel = page.getByRole("region", {
+        name: "Correct or clarify analysis",
+      });
+      const input = panel.getByLabel("Product description");
+      await expect(input).toBeVisible();
+      await input.fill(`Compare with ${result.label ?? "Unicorn fruit"}.`);
+      await panel
+        .getByRole("button", { name: "Update product", exact: true })
+        .click();
+      const feedback = panel.locator(".analysis-recovery-outcome");
+      await expect(feedback).toContainText(
+        result.reason.replace(/^Reference needs review:\s*/, ""),
+      );
+      await expect(feedback).toHaveAttribute(
+        "data-tone",
+        result.status === "review" ? "review" : "success",
+      );
+      if (result.label) await expect(feedback).toContainText(result.label);
+      if (result.source === "custom")
+        await expect(feedback).toContainText("Custom estimate:");
+      if (result.source === "statscan")
+        await expect(feedback).toContainText("Statistics Canada:");
+      if (result.status === "review") {
+        await expect(
+          feedback.getByRole("link", { name: "Review reference", exact: true }),
+        ).toHaveAttribute("href", "#edit-reference");
+        await expect(
+          panel.getByRole("button", { name: "Retry update", exact: true }),
+        ).toBeEnabled();
+      }
+      await expect(panel.locator("button[type=submit]")).toHaveCount(1);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(390);
+      await panel.screenshot({
+        path: `test-results/clarification-reference-${result.source ?? "missing"}.png`,
+      });
+      await page.reload();
+      await expect(input).toHaveValue(description);
+      await expect(feedback).toContainText(
+        result.reason.replace(/^Reference needs review:\s*/, ""),
+      );
+      if (result.status === "review") {
+        await feedback
+          .getByRole("link", { name: "Review reference", exact: true })
+          .click();
+        await expect(page).toHaveURL(/province=ON.*#edit-reference$/);
+      }
+    } finally {
+      restore();
+    }
+  });
+}
+
 for (const width of [320, 390, 1280]) {
   test(`weekly product clarification saves, retries, retains filters and reloads at ${width}px`, async ({
     page,
@@ -133,28 +295,51 @@ for (const width of [320, 390, 1280]) {
     const panel = results.getByRole("region", {
       name: "Correct or clarify analysis",
     });
-    const input = panel.getByLabel("Clarification or corrected offer text");
+    const input = panel.getByLabel("Product description");
     await expect(input).toBeFocused();
-    await expect(panel).toContainText("Extract details needs another attempt");
+    await expect(
+      panel.getByText("Previous update didn’t finish"),
+    ).toBeVisible();
+    await expect(panel.getByText("The model timed out.")).not.toBeVisible();
     expect((await panel.boundingBox())!.width).toBeGreaterThan(180);
     expect(
-      (await panel
-        .getByRole("button", { name: "Save & reanalyze" })
-        .boundingBox())!.height,
+      (await panel.locator("button[type=submit]").boundingBox())!.height,
     ).toBeLessThan(100);
     await expect(
-      panel.getByRole("button", { name: "Save & reanalyze" }),
-    ).toBeDisabled();
-    await input.fill("One 500 g package for $2.99.");
-    await panel.getByRole("button", { name: "Save & reanalyze" }).click();
+      panel.getByRole("button", { name: "Retry analysis", exact: true }),
+    ).toBeEnabled();
+    await expect(panel.locator(".clarification-examples")).not.toHaveAttribute(
+      "open",
+      "",
+    );
+    await input.fill("Boneless chicken thighs.");
+    await input.press("Tab");
     await expect(
-      panel.getByText("Product retry finished. Review clarified details."),
+      panel.locator(".clarification-feedback[data-tone=hint]"),
+    ).toContainText("For a price comparison");
+    await expect(
+      panel.getByRole("button", { name: "Update product", exact: true }),
+    ).toBeEnabled();
+    await expect(panel.locator("button[type=submit]")).toHaveCount(1);
+    await input.fill("These are organic apples in a 500 g bag for $2.99.");
+    await input.press("Tab");
+    await expect(
+      panel.locator(".clarification-feedback[data-tone=hint]"),
+    ).toHaveCount(0);
+    await panel.getByRole("button", { name: "Update product" }).click();
+    await expect(
+      panel.getByText("Product updated", { exact: true }),
     ).toBeVisible();
-    await expect(panel).toContainText("Saved product details");
-    await expect(panel).toContainText("package size / pricing unit, price");
-    await expect(panel).not.toContainText("description");
+    await expect(panel.locator(".analysis-recovery-outcome")).toHaveAttribute(
+      "data-tone",
+      "success",
+    );
+    await expect(panel).toContainText("package size or pricing unit, price");
+    await expect(panel.locator(".analysis-recovery-outcome")).not.toContainText(
+      "description",
+    );
     await expect(
-      panel.getByRole("button", { name: "Save & reanalyze" }),
+      panel.getByRole("button", { name: "Update product" }),
     ).toBeDisabled();
     expect(requests).toEqual([
       {
@@ -184,12 +369,16 @@ for (const width of [320, 390, 1280]) {
     await results
       .getByRole("button", { name: "Clarify this product", exact: true })
       .click();
+    await expect(panel.getByLabel("Product description")).toHaveValue(text);
     await expect(
-      panel.getByLabel("Clarification or corrected offer text"),
-    ).toHaveValue(text);
-    await expect(
-      panel.getByRole("button", { name: "Save & reanalyze" }),
+      panel.getByRole("button", { name: "Update product" }),
     ).toBeEnabled();
+    await expect(panel.locator(".analysis-recovery-outcome")).toHaveAttribute(
+      "data-tone",
+      "review",
+    );
+    await expect(panel).toContainText("Your newer manual correction was kept");
+    await expect(panel.getByText("Remaining details (1)")).toBeVisible();
     await panel.getByRole("button", { name: "Close", exact: true }).click();
     await expect(
       results.getByRole("button", {
@@ -319,9 +508,7 @@ for (const width of [390, 1280]) {
       const panel = history.getByRole("region", {
         name: "Correct or clarify analysis",
       });
-      const clarification = panel.getByLabel(
-        "Clarification or corrected offer text",
-      );
+      const clarification = panel.getByLabel("Product description");
       await expect(panel.getByText("Loading saved analysis…")).toBeVisible();
       await clarification.fill("The package contains 500 g.");
       firstRead.resolve();
@@ -330,23 +517,23 @@ for (const width of [390, 1280]) {
       );
       await expect(clarification).toHaveValue("The package contains 500 g.");
       await panel.getByRole("button", { name: "Check again" }).click();
-      await expect(panel).toContainText("will start a fresh analysis");
+      await expect(
+        panel.getByLabel("Action token", { exact: true }),
+      ).toBeVisible();
       await expect(clarification).toHaveValue("The package contains 500 g.");
       await expect(
-        panel.getByRole("button", { name: "Save & reanalyze" }),
+        panel.getByRole("button", { name: "Update product" }),
       ).toBeDisabled();
       await panel
         .getByLabel("Action token", { exact: true })
         .fill("fixture-token");
-      await panel.getByRole("button", { name: "Save & reanalyze" }).click();
+      await panel.getByRole("button", { name: "Update product" }).click();
       await expect(panel.getByRole("alert")).toContainText(
         "Clarification saved",
       );
-      await expect(
-        panel.getByLabel("Clarification or corrected offer text"),
-      ).toHaveValue(text);
+      await expect(panel.getByLabel("Product description")).toHaveValue(text);
       await panel
-        .getByRole("button", { name: "Retry saved clarification", exact: true })
+        .getByRole("button", { name: "Retry update", exact: true })
         .click();
       expect(posts).toBe(2);
       expect(

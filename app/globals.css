@@ -609,7 +609,7 @@
     @apply border-accent bg-accent text-white;
   }
   .chip[aria-pressed="true"] span {
-    @apply text-teal-100;
+    @apply text-teal-900;
   }
   .layout {
     @apply grid grid-cols-[minmax(0,1fr)] items-start gap-6;
@@ -1642,7 +1642,7 @@
   color: var(--color-blueberry-strong);
   font-weight: 600;
 }
-.watch-group:hover {
+.watch-group:hover:not([aria-pressed="true"]) {
   background: var(--soft);
 }
 .watch-add {
@@ -3697,10 +3697,86 @@ a.link-btn {
 .action-danger {
   color: #8c3b26;
 }
-.btn[aria-pressed="true"] {
+.toggle-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.seg {
+  max-width: 100%;
+}
+.seg .toggle-button {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.toggle-button[aria-pressed="true"],
+.btn[aria-expanded="true"] {
   background: #e9f5f0;
   border-color: #087f72;
   color: #075b52;
+  box-shadow: inset 0 0 0 1px #087f72;
+}
+.toggle-button > .toggle-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid #7c8991;
+  border-radius: 4px;
+  background: white;
+  color: #075b52;
+}
+.toggle-indicator > .ui-icon {
+  color: inherit;
+  visibility: hidden;
+}
+.toggle-button[aria-pressed="true"] > .toggle-indicator {
+  background: #087f72;
+  border-color: #087f72;
+  color: white;
+}
+.toggle-button[aria-pressed="true"] > .toggle-indicator > .ui-icon {
+  visibility: visible;
+}
+.trend-months .toggle-button {
+  gap: 2px;
+}
+.trend-months .toggle-indicator {
+  width: 12px;
+  height: 12px;
+}
+.trend-months .toggle-indicator > .ui-icon {
+  font-size: 10px;
+}
+.watch-group.toggle-button {
+  justify-content: space-between;
+}
+.watch-group > span:first-child {
+  margin-right: auto;
+}
+.btn[aria-expanded="true"] > .button-disclosure {
+  transform: rotate(180deg);
+}
+/* Keep the labelled save button's selected colors above its label styling. */
+.cart-toggle.cart-toggle--labelled[aria-pressed="true"] {
+  color: white;
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
+}
+.offer-tabs button[aria-selected="true"],
+.item-editor__tabs button[aria-selected="true"] {
+  background: var(--color-mint);
+  color: var(--color-accent-strong);
+  border-bottom: 3px solid var(--color-accent);
+  border-radius: 6px 6px 0 0;
+}
+.offer-tabs button:hover:not([aria-selected="true"]),
+.item-editor__tabs button:hover:not([aria-selected="true"]) {
+  background: var(--soft);
 }
 html {
   scroll-padding-top: calc(var(--site-nav-height, 128px) + 16px);
@@ -3805,7 +3881,8 @@ details[open] > summary > .disclosure-state > .ui-icon {
 .nav-menu > summary:hover {
   background: #f8fafc;
 }
-.nav-menu > summary[data-active="true"] {
+.nav-menu > summary[data-active="true"],
+.nav-menu[open] > summary {
   background: var(--color-lavender);
   color: var(--color-blueberry);
 }
@@ -4058,11 +4135,6 @@ details[open] > summary > .disclosure-state > .ui-icon {
 }
 .trends-unit-controls .btn {
   padding-inline: 12px;
-}
-.trends-unit-controls .btn[aria-pressed="true"] {
-  background: var(--color-lavender);
-  border-color: var(--color-blueberry);
-  color: var(--color-blueberry-strong);
 }
 .trends-detail .reference-trend {
   margin-top: 24px;
@@ -5956,20 +6028,6 @@ details[open] > summary > .disclosure-state > .ui-icon {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-.filter-option-check {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: white;
-}
-.side .pill[aria-pressed="true"] .filter-option-check {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: white;
-}
 .freshness-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5977,7 +6035,7 @@ details[open] > summary > .disclosure-state > .ui-icon {
 }
 .side .freshness-options .pill {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 28px minmax(0, 1fr) 16px;
   gap: 3px 5px;
   padding: 8px 6px;
   text-align: left;
@@ -5987,6 +6045,14 @@ details[open] > summary > .disclosure-state > .ui-icon {
   grid-row: span 2;
   width: 28px;
   height: 28px;
+}
+.freshness-options .filter-option-count {
+  grid-column: 2;
+}
+.freshness-options .toggle-indicator {
+  grid-column: 3;
+  grid-row: 1 / 3;
+  align-self: center;
 }
 .side .freshness-options .filter-option-name {
   font-size: 11px;
@@ -6344,6 +6410,71 @@ details[open] > summary > .disclosure-state > .ui-icon {
 .analysis-recovery-panel .btn {
   white-space: normal;
 }
+.analysis-recovery-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.analysis-recovery-form > label {
+  font-weight: 600;
+}
+.analysis-recovery-form textarea {
+  min-height: 120px;
+  line-height: 1.55;
+  resize: vertical;
+  background: var(--bg);
+}
+.clarification-feedback {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+.clarification-feedback[data-tone="hint"] {
+  border-color: #b8c0dc;
+  background: var(--color-lavender);
+  color: var(--color-blueberry-strong);
+}
+.clarification-feedback[data-tone="review"] {
+  border-color: #d8b880;
+  background: #fff8e9;
+  color: #75480f;
+}
+.clarification-feedback[data-tone="success"] {
+  border-color: #90beb0;
+  background: var(--color-mint);
+  color: var(--color-accent-strong);
+}
+.clarification-feedback > .ui-icon {
+  margin-top: 3px;
+}
+.clarification-feedback > div {
+  display: grid;
+  gap: 6px;
+}
+.clarification-reference-result {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.clarification-examples p {
+  padding-top: 8px;
+  overflow-wrap: anywhere;
+}
+.clarification-progress {
+  color: var(--color-blueberry-strong);
+}
+.clarification-error {
+  color: #9e2929;
+  border-left: 3px solid currentColor;
+  padding-left: 10px;
+}
 
 .item-workspace[data-tab="analysis"] .item-clarify-link {
   display: none;
@@ -6366,7 +6497,7 @@ details[open] > summary > .disclosure-state > .ui-icon {
 .item-editor .quantity-adjustment .flyer-pricing-options {
   margin-top: 12px;
 }
-.data-tabs button[data-workflow="true"] {
+.data-tabs button[data-workflow="true"]:not([aria-selected="true"]) {
   color: var(--color-blueberry-strong);
   font-weight: 600;
 }

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   analysisStages,
   hasNewerAttempt,
+  needsAnalysisReview,
+  analysisReviewNotes,
   proposalText,
   referenceOutcome,
   reviewAreas,
@@ -57,9 +59,9 @@ test("review groups summarize flags without rewriting ambiguous extracted text",
   const areas = reviewAreas(result.proposal);
   assert.deepEqual(
     areas.map((area) => area.key),
-    ["quantity", "price", "conditions"],
+    ["quantity", "price"],
   );
-  assert.equal(areas[2].notes.length, 2);
+  assert.equal(analysisReviewNotes(result.proposal).length, 2);
   assert.equal(proposalText(result.proposal, "quantity_text"), "1b");
   assert.deepEqual(result, before);
 });
@@ -166,4 +168,28 @@ test("a failed save retains explicit completed predecessor stages", () => {
       ["application", "stopped"],
     ],
   );
+});
+
+test("retired purchase checks in saved results do not request review", () => {
+  const prior = structuredClone(result);
+  prior.proposal!.issues = [
+    "Purchase condition is not copied from OCR evidence.",
+    "Model repeated conditions.",
+    "Model omitted a source membership-price condition.",
+  ];
+  prior.proposal!.application!.review = [
+    "Check possible purchase conditions before using these prices or quantities.",
+    "Price basis needs confirmation for ‘When you buy 2’.",
+  ];
+  assert.equal(needsAnalysisReview(prior), false);
+  assert.deepEqual(reviewAreas(prior.proposal), []);
+  assert.equal(
+    analysisStages(prior).find((step) => step.stage === "validation")!.state,
+    "done",
+  );
+  prior.proposal!.application!.review.push(
+    "Price needs confirmation. Visible amounts are $2.00, $4.00.",
+  );
+  assert.equal(needsAnalysisReview(prior), true);
+  assert.equal(reviewAreas(prior.proposal)[0].key, "price");
 });

@@ -1,4 +1,5 @@
 "use client";
+import { ToggleButton } from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 
 import { useId, useState } from "react";
@@ -252,7 +253,7 @@ export default function ReferenceTrend({
       </div>
       <div className="trend-months" role="group" aria-label="Inspect month">
         {points.map((p, index) => (
-          <button
+          <ToggleButton
             type="button"
             key={p.month}
             aria-label={referenceMonth(p.month)}
@@ -260,7 +261,7 @@ export default function ReferenceTrend({
             onClick={() => setSelectedMonth(index)}
           >
             {MONTH_LABELS[index]}
-          </button>
+          </ToggleButton>
         ))}
       </div>
       <div

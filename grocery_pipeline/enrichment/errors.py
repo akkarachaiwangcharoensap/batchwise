@@ -16,6 +16,8 @@ def capture_message(code):
 
 
 CRITICAL_MESSAGES = {
+    "analysis_memory_unavailable": "Model memory cannot be measured safely. Install requirements-enrichment.txt and check process permissions, then Resume analysis.",
+    "analysis_memory_limit": "The local model reached its memory budget and was stopped. Saved work is retained; use smol500m and Resume analysis.",
     "runtime_start_failed": "The CPU model could not start safely. Saved work is retained; check the runtime setup and worker log, then Resume analysis.",
     "capture_runtime_failed": "The flyer capture worker could not continue. Saved work is retained; check Chromium and the worker log, then Resume analysis.",
     "analysis_storage_failed": "Analysis cannot save its evidence or progress. Free disk space or repair storage, then Resume analysis.",

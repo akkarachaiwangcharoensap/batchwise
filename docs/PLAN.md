@@ -2,6 +2,308 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 107. Reference overrides through clarification — December 10, 2026
+
+Review/design checkpoint: clarification currently corrects product fields but
+keeps shared reference selections. The Python reference stage uses Statistics
+Canada only; custom-reference libraries are private to a browser profile in
+USER_DB. Existing reference-replacement intents already provide durable job
+tracking, revision checks and shared selection/history writes. “User-defined
+category” is implemented using that existing saved custom-reference library.
+
+Authorized plan: recognize explicit reference requests in ordinary text and an
+optional `Reference:` line without treating them as product names or quantities.
+After the requested clarification finishes, try a unique compatible StatCan
+catalogue identity first, then a unique compatible saved custom reference from
+the submitting profile. Reuse protected reference-selection writes and persist
+private intent metadata additively in USER_DB. Keep newer reference, area, library
+and product edits; share only the selected custom snapshot. Unavailable, ambiguous,
+incompatible and absent references must receive distinct review feedback, never
+an invented reference or price. Keep the existing one-textarea workflow and show
+the reference result with its source. Cover precedence, privacy, reload/retry,
+stale intents, missing quantities and no-match feedback with offline and browser
+checks. Source databases, ingestion jobs and external schedules remain untouched.
+
+Implemented explicit reference sentences and `Reference:` / `Reference category:`
+lines as separate targets. Reference quantities and prices cannot alter flyer
+arithmetic. Explicit targets bypass optional model family classification; matching
+uses the existing StatCan rules in a read-only worker, then a unique compatible
+reference from the submitting profile’s private library. Plain product corrections
+use the corrected name when no reference target is specified. No match creates
+neither a reference nor a price. A selected identity without a reliable quantity
+remains non-comparable.
+
+An additive nullable `clarification` column on the existing USER_DB replacement
+table stores private job/revision intent metadata. Reconciliation after job
+completion is transactional and idempotent, works for weekly and individual
+recovery, and runs on recovery/profile reads after reload. It checks source
+identity and choice, area, library and manual-field revisions; later removals
+also supersede an old confirmation. Only the chosen custom snapshot is shared.
+Reference-intent storage failures can warn without preventing the product update.
+Existing source schemas and flyer/refresh invocation contracts are unchanged.
+
+The form shows the selected reference and source or an amber **Reference needs
+review** message with a **Review reference** link. It distinguishes absent,
+ambiguous, incompatible and unavailable references. Reference-only success is a
+compact **Reference selected** receipt. Current saved mappings also take priority
+over older model candidates in the analysis summary. The review link preserves
+the item’s province, and the workflow keeps one primary action.
+
+Measured checks: 182 Python tests and 55 Node tests passed. Eight Playwright
+clarification scenarios passed in 23.1 seconds; the three final reference-feedback
+cases were also rerun after the link/copy refinement. Coverage includes catalogue
+precedence, private-library isolation, selected snapshots, persisted API intents,
+real worker matching, no-match feedback, missing quantities, duplicate references,
+stale revisions, later manual edits/removals, reload and phone/desktop layouts.
+TypeScript, changed-file ESLint/Ruff, formatting, repository hygiene and whitespace
+checks passed. Mobile success/review screenshots were inspected. Browser model
+inference remains mocked; no model-accuracy measurement or live data correction
+is claimed. Initial new browser cases lacked the saved audit required to expose
+clarification; adding the fixture preserved the existing eligibility behavior.
+
+## 106. Plain-language product clarification — December 10, 2026
+
+Review/design checkpoint: the user requested plain-text product descriptions that
+override ambiguity, focused missing-information feedback and a less crowded form.
+The current parser mostly recognizes comma-led names or a model-agreed substring;
+uncertainty anywhere in a paragraph can suppress unrelated corrected fields.
+The form leads with labelled-field syntax and can show two competing retry/save
+buttons plus several simultaneous status messages.
+
+Authorized maintenance plan: recognize product-only descriptions and common
+sentences, preserve explicit price/unit parsing and optional labelled overrides,
+and keep uncertain/multiple values unresolved. Use one textarea and primary action,
+optional examples, advisory price/size guidance after interaction and concise
+success/review feedback with text/icons as well as color. Keep partial corrections,
+saved drafts, source attribution, protected writes, revision checks and the existing
+job/API contract. Verify parser edge cases, real overlay application, keyboard and
+mobile browser flows, and relevant type/lint/format checks. Preserve existing work.
+
+Implemented product-only names and common descriptive sentences, including
+paragraphs, spelled units, pricing by the pound, package-of descriptions and
+currency words. Explicit descriptions override a disagreeing model/OCR name;
+the existing name rules can classify the corrected identity. Omitted arithmetic
+fields are retained and ambiguous/multiple values remain unresolved. Optional
+labelled overrides and raw user attribution remain supported. The clarification
+policy is versioned so completed stages do not silently retain older behavior.
+
+The form now uses **Product description** and one **Update product** primary
+action that becomes **Retry update** or **Retry analysis** when appropriate.
+Examples, technical failure context and separate-field editing are collapsed.
+Advisory comparison guidance appears after interaction and permits product-only
+updates. Blue informational hints, green saved outcomes and amber unresolved
+details include text and icons. Raw review notes remain under a disclosure.
+Guidance is below the controls so its appearance on blur cannot move a clicked
+button. Existing saved drafts, action tokens, conflicts, hashes and selections
+are preserved; endpoint payloads and source schemas are unchanged.
+
+Measured verification: 173 offline Python tests and 10 Node tests passed. Five
+Playwright clarification scenarios passed in 20.1 seconds, covering 320/390/1280 px
+layouts, keyboard focus, partial descriptions, missing-information guidance,
+saved drafts, token mode, failed queue retries and newer manual corrections.
+Reviewed mobile screenshots. TypeScript, changed-file ESLint/Ruff, formatting,
+repository hygiene and Git whitespace checks passed. Browser inference is mocked;
+real overlay application and model-disagreement cases are covered offline, not
+claimed as an evaluation of model accuracy.
+
+Regression tests caught a generic instruction being interpreted as a name; these
+instructions are now excluded while product-name word boundaries are retained.
+An initial browser attempt also exposed feedback-induced layout movement during
+clicks; the placement fix and synchronized loading assertions pass the final run.
+No live product correction, source ingestion or external schedule was changed.
+
+## 105. Remove purchase-condition checks — December 10, 2026
+
+Investigation/design checkpoint: the user requested removal of purchase-condition
+checks while clarifying item 11633. Existing extraction checks flag copied terms,
+duplicates and dates; application scans purchase language before checking price
+and quantity; clarification also rejects prices based on that language. Saved
+warnings continue to appear in the analysis summary and a dedicated disclosure.
+This is authorized maintenance of existing analysis, with no new benchmark phase.
+
+Plan: remove purchase-language validation and the capture-coverage prerequisite,
+stop purchase terms from blocking explicit corrections, and remove the dedicated
+analysis disclosure and review prompts, including obsolete saved warnings. Keep
+existing response fields and raw evidence, source identity, capture freshness,
+competing-price checks and explicit quantity validation. Version the affected
+policies so resumed work reruns validation. Verify with offline Python/Node
+regressions, browser fixtures, type checks and changed-file lint/format checks.
+Existing uncommitted work is preserved; no source schema, ingestion job or schedule
+change is required.
+
+Implementation removes semantic purchase-term warnings, purchase-language gates
+and the `conditions_complete` prerequisite for price updates. Explicit labelled
+corrections no longer consult purchase terms. The extraction prompt returns an
+empty `conditions` list while retaining the existing schema for compatibility.
+Raw saved evidence remains intact. Saved obsolete warnings are filtered in item
+presentation and recovery; unrelated evidence and reference checks remain active.
+Validation/clarification policy versions invalidate affected completed stages.
+
+A read-only Chromium check of the requested live item 11633 confirmed **Details
+clarified**, **Checks passed**, no purchase-term review and no purchase-conditions
+disclosure, without rerunning analysis or changing saved product data. Its separate
+price-reference result still correctly shows **Needs review**. The initial
+sandboxed request could not reach localhost; the permitted loopback/browser check
+succeeded.
+
+Measured offline verification: 157 Python tests passed across product details,
+clarification/recovery, extraction, weekly analysis, reconciliation and item
+analysis. All seven Node presentation tests passed. TypeScript, changed-file
+ESLint/Ruff, Prettier/Ruff formatting, repository hygiene and Git whitespace checks
+passed. New cases cover purchase text with explicit corrections, old saved warnings,
+price updates without condition-coverage metadata, and competing prices that still
+require clarification.
+
+Browser verification used isolated fixtures: nine of eleven scenarios passed
+across the initial run and targeted retry. All six analysis-summary scenarios
+passed, including 320/390/1280 px layouts, obsolete saved purchase warnings,
+clarified units and missing evidence; the product-evidence/change-log scenario
+also passed. The initial run exceeded several 30-second overall limits; retrying
+with a 90-second CLI limit passed the three affected analysis layouts. Two broader
+editor/history scenarios still failed their separate five-second assertions:
+the product-edit case showed **Saving…** rather than its edited heading, and the
+manual-reference history case had not rendered its timeline after reload. These
+remain validation limitations outside the purchase-condition assertions; no app
+or committed test timeout was changed. No live analysis, source ingest or external
+schedule was run.
+
+## 104. Analysis cancellation, responsiveness and memory — December 9, 2026
+
+Investigation/design checkpoint for the requested repair of existing analysis:
+Unix cancellation signals only direct children and stops escalation once the
+parent exits; inherited capture pipes and independently grouped Chromium helpers
+can survive. Runtime RSS is measured but never limited. Auto model selection
+prefers the larger installed model. Dataset status runs large synchronous history
+queries on the web event loop (one local request measured 4.19 seconds), delaying
+other requests including cancellation. These maintenance fixes are authorized by
+the user's explicit request; no new benchmark implementation phase is proposed.
+
+Plan: retain owned descendant identities through shutdown, escalate and reap on
+success/error/cancellation, prefer the small text model, enforce a monitored
+2 GiB default budget configurable only within 2–4 GiB, bound inference batching,
+and move costly read-only status SQL into a bounded worker. Add offline lifecycle,
+memory and responsiveness regressions, then record measured checks here. Existing
+uncommitted work is preserved. Source schemas/jobs/schedules remain unchanged.
+
+Implemented owned descendant tracking with retained psutil identities, graceful
+parent shutdown followed by forced helper cleanup and process waits on all exit
+paths. Escalation continues after a parent exits, preventing inherited stdout
+pipes from hanging capture cancellation. The browser stops scheduling offers on
+SIGTERM, including signals received during browser launch. Model startup and all
+shared extraction/reference requests now check the memory guard. The default is
+Smol 500M even when Qwen is installed; explicit Qwen selection retains the same
+budget. CPU batch/microbatch sizes are 128/64, with a single model request slot.
+The RSS guard samples every 100 ms, stops at 95% of a 2048–4096 MiB configured
+budget (2048 default), and fails closed when memory cannot be measured. This is
+a monitored process budget; allocation spikes may overshoot between samples,
+and it is not a whole-app or OS-enforced limit.
+
+Moved five expensive dataset-history queries into a disposable read-only Node
+worker with a 30-second bound, included in production output tracing. Concurrent
+status requests share one scan, client status polls do not overlap, and cleanup
+controls read current job metadata directly. Existing HTTP payloads, authorization
+and source ownership remain unchanged. Reads do not create absent sources.
+
+Measured verification:
+
+- 150 targeted Python tests passed for analysis, capture, extraction, item runs,
+  cancellation and recovery. After adding the unavailable-memory regression,
+  all 37 control/runtime tests passed (one additional case). Real subprocess
+  coverage includes an independent-process-group helper that ignores SIGTERM
+  and holds its exited parent's stdout pipe open; unrelated processes survive.
+- 51 targeted Node API/data tests and two new read-worker tests passed. The new
+  checks execute a slow recursive query while main-thread timers keep running,
+  reject writes, and verify connections close after errors.
+- 12 Playwright analysis/weekly scenarios passed, including cancellation,
+  failed-cancel retry, confirmation, reload/resume and partial progress. Browser
+  tests used isolated fixtures. They mock analysis inference; real model checks
+  are recorded separately below.
+- TypeScript, changed-file ESLint, Ruff, Prettier, repository hygiene and Git
+  whitespace checks passed. The production webpack build passed and its tracing
+  manifest includes the dataset worker script.
+- On this Mac, a real installed Smol text call completed in 25.81 seconds
+  including startup and hashing, with peak sampled server RSS of 1007.4 MiB
+  under the 2048 MiB budget. A second real call cancelled in 1.47 seconds from
+  request start, including the 0.2-second cancellation timer. Both owned servers
+  were reaped. These are small smoke measurements, not full-week or other-host
+  guarantees, and do not measure factual accuracy.
+- A temporary production server using existing local data returned HTTP 202 for
+  an idempotent cancel request in 6.9 ms while dataset status completed in
+  440 ms. The request's job was already cancelled; this isolates HTTP
+  responsiveness from worker shutdown time. The temporary server was stopped.
+
+The declared psutil dependency was missing from the checkout and was installed
+into its venv (7.2.2). Initial sandboxed tests could not enumerate processes or
+reserve loopback ports; lifecycle/browser validation passed with those permissions.
+An initial read-only-worker negative test used DELETE without RETURNING, which
+SQLite rejected before executing it; using DELETE RETURNING exercises the actual
+read-only restriction and passes.
+
+Also cancelled the user's existing analysis after checking its PID command against
+the active job UUID. The durable job reached cancelled, its worker exited, and
+zero captured owned helpers remained. Completed evidence was retained. System
+VTDecoderXPCService entries predated this run and were not targeted. No source DB
+migration, database deletion, ingestion invocation or external schedule change
+was performed. Existing Qwen/auto snapshots may require Start Analysis when the
+resolved model changes to Smol; model changes keep the existing snapshot
+invalidation rule. Native Windows/Linux lifecycle behavior remains simulated.
+
+## 103. Visible toggle states and control consistency — December 8, 2026
+
+The user requested a UI/UX review and implementation of clear active/inactive
+toggle states plus related consistency fixes. As with section 60, this is
+presentation work on existing features, with no new benchmark implementation
+phase. Reviewed README, the plan's existing UI checkpoints, benchmark guidelines
+and installed Next.js accessibility, client-component and CSS guides.
+
+Review checkpoint: most toggle buttons already expose `aria-pressed`, but
+selection is often communicated only through color. The labelled watchlist
+button's text style can override selected white text on a dark background,
+and hovering a selected watchlist group replaces its selected background.
+Selected data-workflow tabs can inherit an inactive workflow text color.
+The mobile filter opener does not expose its expanded state or controlled panel,
+and New group lacks the shared Show/Hide disclosure cue.
+
+Implemented a reusable native ToggleButton and shared state indicator. An empty
+outlined square becomes a checkmark alongside selection highlighting, without
+changing the marker's dimensions or accessible control names. Applied it to
+Browse period/categories/units, store/freshness/comparison filters, reference
+sources/weight units, monthly inspection and watchlist groups. Shared Button
+adds the same marker for pressed controls and an arrow for expanded controls.
+Saved-offer buttons retain their existing distinct bookmark icons and labels.
+Fixed selected watchlist contrast and hover, strengthened tab backgrounds and
+underlines, exposed mobile filter expansion, and aligned New group and More
+with existing disclosure states. Freshness rows reserve space for their marker.
+
+Routes, URL state, preferences, Back behavior, native checkboxes, comparison
+semantics and ingestion contracts remain unchanged. Existing unrelated work in
+the working tree is preserved.
+
+Measured verification:
+
+- All 176 Node tests pass with
+  `node --import tsx --test --test-concurrency=1 tests/*.test.ts`.
+- TypeScript, changed-file ESLint/Prettier, repository hygiene and Git whitespace
+  checks pass. The webpack production build passes.
+- All 27 targeted browser scenarios pass across the final main run (24 passed)
+  and the three watchlist cases rerun after narrowing an ambiguous test selector.
+  Coverage includes nine new toggle-state cases and existing Browse, data-tab
+  and analysis-recovery regressions, at 320, 390 and 1280 px. Checks cover visible
+  checkmarks, keyboard activation, selected hover, watchlist text contrast, tabs,
+  source and unit selection, persistence, focus return, page overflow and marker
+  containment within each button. Reviewed phone and desktop captures.
+- Rendering checks caught a shrinking unit button and a slightly clipped month
+  marker at 320 px. Segmented buttons now wrap without shrinking their contents;
+  month buttons use a tighter gap. Color assertions wait for transitions.
+
+The initial parallel Node run passed 169/176, with Python worker timeouts and
+dependent recovery failures under heavy machine load. Sequential rechecks and
+then the entire sequential suite pass without backend changes. Initial browser
+startup/loading timeouts required a temporary configuration outside the repository
+with longer startup/assertion limits. The normal test configuration and product
+timeouts were preserved. The full browser suite was not run. All browser writes
+used isolated fixtures; no live ingestion, external job or schedule was changed.
+
 ## 102. Purchase-term warning and analysis review — December 7, 2026
 
 ### Phases 1–2 findings and proposed process
@@ -54,6 +356,43 @@ conditional comparisons through both standard and custom references.
 
 This checkpoint records a review and proposed behavior. Measurements came from
 saved local evidence and offline replay.
+
+### Implementation
+
+The user authorized implementation. Membership wording and maximum purchase
+limits are now informational in offer validation. The extractor retains its
+visible condition text. Missing membership wording no longer creates a review
+issue. Multibuy, minimum-purchase, additional-purchase and starting-price
+expressions still require an explicit basis, with the detected expression
+shown in the review message. Competing visible prices include the amounts
+that need clarification. Isolated conjunctions and origin wording no longer
+trigger a purchase-condition warning.
+
+Reference shortlisting now uses explicit corrected fields and normalized
+quantities. Final application verifies the source capture independently of
+the corrected product name, then checks the effective offer against the
+selected family and compatible catalog units. Corrected conditional offers
+can retain calculated comparisons and their conditional label.
+
+Validation and reference policies have separate cache versions. Older saved
+extraction outputs can be reused when their offer fingerprint, settings and
+clarification revision agree. Existing saved warnings receive the new rules
+when their offers are reprocessed.
+
+Retried item 8759 through the local application. It now reports checks passed
+with an empty review list and retains $2.30 per pound. Reference 42,
+“Pork shoulder cuts, per kilogram”, was applied. The worker recorded one
+extraction cache hit. A live browser assertion confirmed “Details clarified”
+and the absence of the purchase-term review prompt.
+
+Measured verification passed with 444 Python tests, 176 Node tests and 11
+targeted Playwright scenarios. Regression coverage includes informational
+membership and maximum-limit text, a member label copied with the price,
+competing member/non-member amounts, minimum purchases, French multibuy
+wording, corrected-name reference selection and validation cache reuse.
+TypeScript, ESLint, Prettier, Ruff, repository hygiene and whitespace checks
+passed. The browser scenarios include the recorded membership text in the
+evidence view while the offer's detail checks pass.
 
 ## 101. Corrected offer text — December 7, 2026
 

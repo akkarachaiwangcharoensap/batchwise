@@ -68,20 +68,18 @@ def test_verified_savings_line_distinguishes_original_price_from_offer_price():
     changes, _, review = candidates(offer, model(), text)
     assert set(changes) == {"description", "quantity", "price"} and not review
     assert set(candidates(offer, model(), text.replace("$1.00", "$2.00"))[0]) == {"description"}
-    assert set(candidates(offer, model(), text + "\nLimit 2")[0]) == {"description"}
+    assert {"price", "quantity"} <= candidates(offer, model(), text + "\nLimit 2")[0].keys()
 
 
 @pytest.mark.parametrize(
     "text",
     [
         "Apples\n115 g\n$4.99\n$6.99",
-        "Apples\n115 g\n$4.99\nMember price",
-        "Apples\n115 g\n$4.99\n2 for $4.99",
-        "Apples\n115 g\n$4.99\nLimite 2",
+        "Apples\n115 g\nMember price $4.99\nNon-member price $6.99",
         "Pineapples\n115 g\n$4.99",
     ],
 )
-def test_application_rejects_ambiguous_prices_conditions_and_wrong_ocr_title(text):
+def test_application_rejects_ambiguous_prices_and_wrong_ocr_title(text):
     changes, _, review = candidates(verified_offer(), model(), text)
     assert not changes.keys() & {"price", "quantity"} and review
 
@@ -272,7 +270,7 @@ def test_verified_analysis_replaces_a_populated_quantity_and_updates_reference(c
     assert len(entry["history"]) == 1 and entry["reference"]["offer_revision"] == entry["revision"]
 
 
-def test_changed_price_requires_a_fresh_capture_and_confirmed_terms():
+def test_changed_price_requires_a_fresh_capture_without_purchase_coverage():
     from datetime import datetime, timedelta, timezone
 
     offer = verified_offer()
@@ -281,10 +279,10 @@ def test_changed_price_requires_a_fresh_capture_and_confirmed_terms():
     offer["captured_at"] = clock.isoformat()
     offer["valid_to"] = (clock + timedelta(days=1)).isoformat()
     text = "Apples\n115 g\n$4.99"
-    assert "price" not in candidates(offer, model(), text)[0]
-    offer["evidence"]["conditions_complete"] = True
     assert candidates(offer, model(), text)[0]["price"] == 4.99
-    assert "price" not in candidates(offer, model(), text + "\nMember price")[0]
+    offer["evidence"]["conditions_complete"] = False
+    assert candidates(offer, model(), text)[0]["price"] == 4.99
+    assert candidates(offer, model(), text + "\nMember price")[0]["price"] == 4.99
     offer["captured_at"] = (clock - timedelta(days=2)).isoformat()
     assert "price" not in candidates(offer, model(), text)[0]
 
@@ -387,3 +385,80 @@ def test_clarification_replaces_prior_manual_fields_and_preserves_later_edits(
     again = apply_analysis(config, item, next_result, updates, reasons)
     assert not again["changes"]
     assert entry()["history"] == saved["history"]
+
+
+@pytest.mark.parametrize(
+    "terms",
+    ["Member price", "Members only", "Prix membre", "Limit 2", "Limite 2", "ou", "Product from Canada"],
+)
+def test_visible_membership_and_generic_words_do_not_block_offer_calculations(terms):
+    item = verified_offer()
+    item["evidence"]["text"] = f"Apples 115 g $4.99 {terms}"
+    fields = {**model(), "conditions": [terms] if terms not in {"ou", "Product from Canada"} else []}
+    updates, _, review = candidates(item, fields, f"Apples\n115 g\n$4.99\n{terms}")
+    assert updates["quantity"]["text"] == "115 g" and updates["price"] == 4.99
+    assert not review
+
+
+@pytest.mark.parametrize(
+    "terms",
+    [
+        "2 for $4.99",
+        "When you buy 2",
+        "From $4.99",
+        "Minimum 2",
+        "2 pour 4,99 $",
+        "Buy 2",
+    ],
+)
+def test_purchase_terms_do_not_block_corroborated_price_and_quantity(terms):
+    item = verified_offer()
+    item["evidence"]["text"] = f"Apples 115 g $4.99 {terms}"
+    updates, _, review = candidates(item, model(), f"Apples\n115 g\n$4.99\n{terms}")
+    assert updates["price"] == 4.99 and updates["quantity"]["text"] == "115 g"
+    assert not review
+
+
+@pytest.mark.parametrize("price_text", ["Member price: $4.99", "Prix membre 4,99 $", "$4.99 Member price"])
+def test_membership_label_copied_with_a_single_price_remains_comparable(price_text):
+    item = verified_offer()
+    text = f"Apples\n115 g\n{price_text}"
+    item["evidence"]["text"] = text
+    updates, _, review = candidates(item, {**model(), "price_text": price_text}, text)
+    assert updates["price"] == 4.99 and updates["quantity"]["text"] == "115 g"
+    assert not review
+
+
+def test_purchase_text_with_a_competing_amount_still_requires_price_clarification():
+    item = verified_offer()
+    updates, _, review = candidates(item, model(), "Apples\n115 g\n$4.99\nWith purchase of $20")
+    assert not {"price", "quantity"} & updates.keys()
+    assert any(note.startswith("Price needs confirmation.") for note in review)
+    assert all("Price basis" not in note for note in review)
+
+
+def test_product_only_description_updates_identity_and_keeps_other_corrections(config, tmp_path, monkeypatch):
+    from grocery_pipeline.enrichment.clarification import resolve, merge_candidates
+
+    monkeypatch.setenv("FLYER_PRICE_OVERRIDES", str(tmp_path / "prices.json"))
+    monkeypatch.setenv("FLYER_CATEGORY_OVERRIDES", str(tmp_path / "categories.json"))
+    key = build_offer(config)
+    edit(
+        config,
+        {
+            **key,
+            "action": "edit",
+            "revision": "",
+            "fields": {"quantity": {"text": "500 g", "mode": "package"}},
+        },
+    )
+    item = weekly.source_inventory(config.flyer, [1])[0]
+    _, updates, _ = resolve(model(), model(), {"text": "Boneless chicken thighs"})
+    updates, reasons, _ = merge_candidates({}, {}, [], updates)
+    result = {"fields": model(), "clarified_updates": updates, "extracted_at": "2026-12-10T12:00:00Z"}
+    applied = apply_analysis(config, item, result, updates, reasons)
+    assert {change["field"] for change in applied["changes"]} == {"name", "category"}
+    saved = next(iter(read_json(storage(config))["offers"].values()))
+    assert saved["ai"]["name"] == "Boneless chicken thighs" and saved["ai"]["category"] == "meat"
+    assert "price" not in saved["ai"] and "quantity" not in saved["ai"]
+    assert saved["manual"]["quantity"]["text"] == "500 g"

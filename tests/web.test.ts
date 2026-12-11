@@ -1329,7 +1329,7 @@ test("saving to a chosen group preserves active group, other memberships and com
 test("dataset overview reports measured storage and bounded recorded history without exposing paths", async () => {
   const { getDatasetStatus } = await import("../lib/datasets/server");
   const before = fs.readFileSync(process.env.FLYER_DB!);
-  const status = getDatasetStatus();
+  const status = await getDatasetStatus();
   assert.ok(status.overview);
   assert.equal(status.overview.storage.length, 3);
   const flyer = status.overview.storage.find((entry) => entry.id === "flyers")!;
@@ -1418,7 +1418,7 @@ test("removing the latest comparison build does not promote earlier history or e
   assert.ok(preview.comparisons > 0);
   assert.equal(invoke(preview.fingerprint).removed, true);
   assert.equal(currentBuild(), null);
-  const status = getDatasetStatus();
+  const status = await getDatasetStatus();
   assert.equal(status.datasets.matcher, null);
   assert.ok(status.overview!.comparisonUpdates!.some((run) => run.id === -1));
   assert.ok(!status.overview!.comparisonUpdates!.some((run) => run.id === id));

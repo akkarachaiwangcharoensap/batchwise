@@ -20,12 +20,6 @@ export const checkLabels: Record<CheckState, string> = {
 };
 const topics = [
   {
-    key: "conditions",
-    label: "Purchase terms",
-    pattern: /condition|purchase|member|validity|date text/i,
-    help: "Check membership and purchase terms.",
-  },
-  {
     key: "quantity",
     label: "Quantity",
     pattern: /quantity|unit|size|weight/i,
@@ -57,16 +51,35 @@ const topics = [
   },
 ];
 
+const obsoletePurchaseNote =
+  /^(?:Purchase condition|Model repeated conditions\.|Model omitted a source membership-price condition\.|Check possible purchase conditions|Price basis needs confirmation)/;
+
+export function analysisReviewNotes(proposal?: ItemProvenance["proposal"]) {
+  return [
+    ...new Set([
+      ...(proposal?.issues ?? []),
+      ...(proposal?.application?.review ?? []),
+    ]),
+  ].filter((note) => !obsoletePurchaseNote.test(note));
+}
+
+export function needsAnalysisReview(provenance?: ItemProvenance) {
+  const proposal = provenance?.proposal;
+  if (analysisReviewNotes(proposal).length) return true;
+  // Preserve unrecorded review reasons, but ignore a status caused solely by retired checks.
+  const recorded =
+    (proposal?.issues.length ?? 0) +
+    (proposal?.application?.review.length ?? 0);
+  return !recorded && provenance?.automatic?.status === "needs_review";
+}
+
 /** Group recorded warnings for scanning; preserve verbatim notes in the evidence view. */
 export function reviewAreas(proposal?: ItemProvenance["proposal"]) {
   const groups = new Map<
     string,
     { key: string; label: string; help: string; notes: string[] }
   >();
-  for (const note of [
-    ...(proposal?.issues ?? []),
-    ...(proposal?.application?.review ?? []),
-  ]) {
+  for (const note of analysisReviewNotes(proposal)) {
     const topic = topics.find((topic) => topic.pattern.test(note)) ?? {
       key: "other",
       label: "Other details",
@@ -242,17 +255,13 @@ export function analysisStages(
       state =
         step.stage === "reference"
           ? referenceOutcome(proposal, replacement).state
-          : step.stage === "validation" && reviewAreas(proposal).length
+          : step.stage === "validation" && needsAnalysisReview(provenance)
             ? "review"
             : "done";
     else if (completed && step.stage === "reference")
       state = referenceOutcome(proposal, replacement).state;
     else if (completed && step.stage === "validation")
-      state =
-        reviewAreas(proposal).length ||
-        provenance?.automatic?.status === "needs_review"
-          ? "review"
-          : "done";
+      state = needsAnalysisReview(provenance) ? "review" : "done";
     else if ((completed && step.output) || event?.outcome === "succeeded")
       state = "done";
     else if (event?.outcome === "failed") state = "stopped";

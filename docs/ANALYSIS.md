@@ -145,8 +145,7 @@ analysis keeps its existing default category limits. Promotion text, page labels
 unsupported links and unpriced annotations are skipped. Missing prices remain eligible for extraction.
 
 Analysis uses CPU text inference and closes Chromium before loading the model.
-`ENRICHMENT_TEXT_MODEL=auto` prefers the installed Qwen 2B model, otherwise uses
-Smol 500M. Set `qwen2b` or `smol500m` explicitly to select one. Checksums are
+`ENRICHMENT_TEXT_MODEL=auto` uses Smol 500M to keep memory use small. Set `qwen2b` or `smol500m` explicitly to select one. Checksums are
 verified before use; analysis never downloads a model. To install the 2B option,
 run `npm run enrichment:setup -- --model qwen2b`. Both models can make mistakes;
 identity, category, quantity, price and source evidence checks remain mandatory.
@@ -173,12 +172,23 @@ retryable, with the stopped step and reason; a valid no-match decision does not
 require repeated attempts. Older reports reuse only verifiable saved outputs.
 
 Failed and flagged products offer **Clarify this product** from results and item
-analysis. Use **Edit product details** for structured name, description, price,
-quantity/basis or category corrections, and return to the panel to supply up to
-2,000 characters of clarification or corrected offer text. **Save & reanalyze** saves the input before queuing a retry of that product in its original
-weekly or individual run. **Retry failed step** repeats an unfinished step; **Retry saved clarification**
-reuses input saved before a queue failure. Recovery
-keeps unrelated manual corrections and reference selections. An explicit name,
+analysis. Write up to 2,000 characters in **Product description**, such as
+“These are navel oranges at $0.84 per pound” or just “Boneless chicken thighs”.
+Choose **Update product** to save the description and update that product in its
+original weekly or individual run. Missing price/size guidance is advisory: partial
+corrections are allowed and omitted values are not invented. **Examples & tips**
+keeps optional field-label syntax out of the main workflow. The same primary
+button becomes **Retry update** for a saved description awaiting processing, or
+**Retry analysis** for an unfinished step without a description. Recovery
+keeps unrelated manual corrections. After the product update, it tries an existing
+Statistics Canada reference first, then a unique compatible entry from the
+submitting profile’s saved custom-reference library. You can override the target
+with “Compare with pork shoulder cuts” or `Reference: Mini cucumbers`; that text
+does not change the product name, price or package size. Only the selected custom
+snapshot is shared. If neither catalogue has a match, **Reference needs review**
+explains the missing reference and links to the item editor. Ambiguous references,
+incompatible units and unavailable source data receive their own feedback.
+A newer reference, area, library or manual product edit is kept. An explicit name,
 price or quantity correction replaces the manual value present when it was
 submitted. Later manual edits are retained and shown for review. Other products and the saved
 flyer/category selection are retained. A targeted retry checks the selected offer’s source and eligibility and uses the current
@@ -192,9 +202,11 @@ explicit omission marker. User input does not independently verify a price,
 quantity or reference. Explicit, single product names, quantities and prices
 in corrected offer text take precedence over conflicting source/OCR values
 and can update the shared product overlay. Correction reasons retain the user
-clarification basis. Guessed or still ambiguous values and unresolved purchase
-conditions remain for review; the presence of clarification alone no longer adds
-a review warning. Reference assignment retains its independent compatibility gates. Text changes do
+clarification basis. Ambiguous values and unresolved price bases remain for
+review. Membership wording and maximum purchase limits are retained as offer
+information. Analysis calculates the advertised price without checking
+membership eligibility. Reference assignment checks the corrected product,
+quantity and catalog compatibility. Text changes do
 not repair model setup, browser or storage failures. When queuing fails after a
 successful save, the panel retains the saved clarification/revision for retry.
 
@@ -332,8 +344,24 @@ failed offers remains resumable. Critical worker failures, such as a CPU model
 that cannot start safely, a broken capture worker, exhausted memory/process
 resources, or unavailable storage, stop with a specific, sanitized explanation.
 Failure messages no longer assume missing dependencies.
-The optional `psutil` dependency provides portable process-memory measurements;
-unavailable measurements are reported as unknown, not zero.
+The analysis dependencies include `psutil` for process-tree cleanup and portable
+memory measurements. Inference is disabled if memory cannot be measured.
+`ENRICHMENT_MEMORY_MB` sets the model-server RSS budget: 2048 MiB by default,
+with only 2048–4096 MiB accepted. The server stops at 95% of that budget with a
+specific memory-limit message; saved results remain resumable. Sampling runs every
+100 ms during startup and inference, so short allocation spikes can overshoot
+between samples. This is a monitored model-process budget, not an OS-enforced
+whole-app memory limit. Chromium closes before the model starts, one request runs
+at a time, and inference batches are bounded to 128 tokens (64 per microbatch).
+The older 5 GB vision experiment above predates these limits; the same experiment
+now stops at its budget. Explicit Qwen selection remains subject to the limit.
+
+Cancellation retains owned descendant identities even if the parent exits first,
+then escalates to stop remaining helpers and waits for process cleanup. This
+includes Chromium helpers in separate process groups. macOS manages system XPC
+services such as VTDecoderXPCService separately; the app closes its browser client
+and never kills shared system services by name. Dataset-history scans run on a
+bounded read-only worker thread so they cannot block the web cancellation handler.
 
 ### Item origin and history
 
@@ -355,9 +383,10 @@ saved-reference checks confirm its use. An interrupted newer run cannot inherit
 completed stages from an older saved result.
 
 **Suggested details** keeps the extracted values separate from the current saved
-offer. Open **Flyer evidence & OCR**, **Original AI output**, **Purchase conditions**,
-**Reference decision** or **All review notes** for supporting details. Excluded
-validity dates still show how often the model reported them. Activity starts
+offer. Open **Flyer evidence & OCR**, **Original AI output**,
+**Reference decision** or **All review notes** for supporting details. Purchase
+conditions are not checked and do not block clarification; raw flyer text stays
+available in the evidence. Activity starts
 collapsed, shows five events per page and keeps longer messages under **Event
 details**. **Clear activity** clears this offer’s history across all activity
 pages after confirmation; it
@@ -381,7 +410,7 @@ slot. A blocking run has a link to its controls. Item actions use the existing
 local/token authorization and do not save tokens in browser storage. Explicit
 item analysis saves corroborated product details and can correct a recorded
 quantity or add the verified description. A conflicting price requires a recent
-capture and confirmed purchase terms. Explicit reanalysis replaces only supported
+capture and a corroborated single price. Explicit reanalysis replaces only supported
 fields and preserves edits made after the run started.
 The automatic comparison can use the model-confirmed StatCan family when the
 matcher identifies a compatible series and the current catalog supports it.

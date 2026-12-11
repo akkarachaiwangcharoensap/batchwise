@@ -371,8 +371,7 @@ def test_evidence_validation_rejects_hallucination_and_omitted_conditions():
     }
     item = {"name": "Apples 1 kg", "price": 2, "evidence": {"text": "Member Price Limit 4"}}
     issues = validate_evidence(fields, "Apples 1 kg $2 Member Price Limit 4", item)
-    assert any("membership" in issue for issue in issues)
-    assert any("limit" in issue for issue in issues)
+    assert issues == []
     fields.update(
         quantity_text="2", price_text="$9", product="Lemons", category="uncategorized", conditions=["Buy 6"]
     )
@@ -383,7 +382,7 @@ def test_evidence_validation_rejects_hallucination_and_omitted_conditions():
     assert any("Category" in issue for issue in issues)
 
 
-def test_known_category_conflict_and_dates_are_flagged_without_overwriting():
+def test_category_conflict_is_flagged_but_purchase_dates_are_informational():
     fields = {
         "product": "Great Value frozen meat lasagna",
         "category": "produce",
@@ -394,7 +393,7 @@ def test_known_category_conflict_and_dates_are_flagged_without_overwriting():
     item = {"name": fields["product"], "price": 2}
     issues = validate_evidence(fields, "Great Value frozen meat lasagna 1 kg $2 Valid Nov 12, 2026", item)
     assert any("category conflicts" in issue for issue in issues)
-    assert any("validity dates" in issue for issue in issues)
+    assert all("validity dates" not in issue for issue in issues)
     assert fields["category"] == "produce"
 
 

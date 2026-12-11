@@ -17,10 +17,16 @@ export function useDatasetRefresh() {
   const activeJobs = useRef(new Set<string>());
   const submitting = useRef(false);
   const latestCheck = useRef(0);
+  const checking = useRef(false);
   const update = useCallback(async () => {
+    if (checking.current) return;
+    checking.current = true;
     const check = ++latestCheck.current;
     try {
-      const res = await fetch("/api/datasets", { cache: "no-store" });
+      const res = await fetch("/api/datasets", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(35000),
+      });
       if (!res.ok)
         throw new Error("Couldn’t check update availability. Try again.");
       const next = (await res.json()) as DatasetStatus;
@@ -41,6 +47,8 @@ export function useDatasetRefresh() {
       setStatusError("");
     } catch (e) {
       if (check === latestCheck.current) setStatusError((e as Error).message);
+    } finally {
+      checking.current = false;
     }
   }, []);
   const running =

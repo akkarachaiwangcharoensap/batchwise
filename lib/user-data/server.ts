@@ -85,6 +85,10 @@ function isUnmarkedPersonalDb(db: Database.Database): boolean {
     reference.exec(REFERENCE_REPLACEMENT_SQL);
     if (actual === JSON.stringify(schema(reference))) return true;
     reference.exec(REFERENCE_HISTORY_SQL);
+    if (actual === JSON.stringify(schema(reference))) return true;
+    reference.exec(
+      "ALTER TABLE reference_replacements ADD COLUMN clarification TEXT",
+    );
     return actual === JSON.stringify(schema(reference));
   } finally {
     reference.close();
@@ -167,6 +171,14 @@ export function openUserDb(): Database.Database {
       db.exec(USER_SCHEMA_SQL);
       db.exec(REFERENCE_REPLACEMENT_SQL);
       db.exec(REFERENCE_HISTORY_SQL);
+      if (
+        !(
+          db.pragma("table_info(reference_replacements)") as { name: string }[]
+        ).some((column) => column.name === "clarification")
+      )
+        db.exec(
+          "ALTER TABLE reference_replacements ADD COLUMN clarification TEXT",
+        );
       db.pragma("user_version = 1");
       db.pragma("application_id = 1179408722");
     }).immediate();

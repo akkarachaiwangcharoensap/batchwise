@@ -9,6 +9,14 @@ appears as **List**. Find Price trends, Your data, Settings, and How it works
 under **More**. The Batchwise logo returns to Browse with your current filters.
 Keyboard users can use **Skip to content** to pass the persistent navigation.
 
+Selection buttons show an empty square when inactive and a checkmark when
+selected, alongside a highlighted background. This applies to categories,
+filters, units, months and watchlist groups. Saved-offer buttons show a checked
+bookmark and **In your watchlist** on item pages. Active tabs have a shaded
+background and underline; expandable controls show a changing arrow or Show/Hide
+hint. Use Tab to focus controls and Space or Enter to activate buttons; use arrow
+keys to move between tabs.
+
 ## Find grocery offers
 
 Browse is `/`. Use **Search products** on any page. Typing shows suggestions;
@@ -253,6 +261,11 @@ for unfinished or cancelled current-week work and keeps completed results.
 While analysis runs, you can cancel it; wait for confirmation before resuming.
 Data updates and analysis cannot be started together.
 
+Membership wording and purchase limits are offer information. Analysis uses
+the advertised price without checking membership eligibility. Competing prices,
+unclear pricing units and unresolved multibuy quantities receive specific
+review notes. Corrections are applied before reference matching and calculation.
+
 Resume keeps completed products and continues unfinished products from their saved
 step. An interrupted operation starts again, reusing earlier saved steps. Reference
 and save errors remain retryable even if extraction succeeded. A missing suitable
@@ -261,22 +274,31 @@ reference can be a completed result.
 When a product has an analysis result, **Clarify this product** opens the
 reanalysis form from the product summary or AI analysis tab. Weekly results
 offer the same action for failed or flagged products. Enter the corrected
-offer text and choose **Save & reanalyze**. **Review item** takes you from
+product description and choose **Update product**. **Review item** takes you from
 **Needs your review** to the flagged details. You can type while the form checks
 for saved analysis. If an eligible item’s earlier run is unavailable, saving
 starts a fresh analysis for that item. Use **Edit item** to correct saved
 fields directly. Explicit product names, quantities and prices in your
-clarification override conflicting flyer/OCR values. Include the units and offer
-price, such as “Apples, one 500 g package for $2.99” or “Pork shoulder, $2.30 per lb”.
-For competing values, put the intended field on its own line, such as `Pricing unit: lb`,
-`Package size: 500 g`, `Price: $2.30` or `Name: Pork shoulder`. The latest saved
-clarification follows the same source offer across analysis runs. The panel shows saved or
+clarification override conflicting flyer/OCR values. Write naturally, such as
+“These are navel oranges at $0.84 per pound” or “Organic apples in a 500 g bag for
+$2.99”. A product-only description such as “Boneless chicken thighs” also works.
+The form offers optional price/size guidance after you leave the text box; it does
+not require every detail. **Examples & tips** contains more examples and optional
+field labels for precise overrides.
+
+To change the price reference too, write “Compare with pork shoulder cuts” or add
+`Reference: Mini cucumbers`. The app tries Statistics Canada first, then your saved
+custom references. It shares only the selected custom estimate. If neither has a
+match, the form shows **Reference needs review** with a **Review reference** link;
+select or create the reference in the item editor. A reference name containing a
+size does not change the flyer’s size. Later reference edits are kept.
+
+The latest saved clarification follows the same source offer across analysis runs. The panel shows saved or
 confirmed fields and any remaining review notes. An explicit correction replaces
 an older manual value for that field. If you edit the field after submitting a
 clarification, analysis keeps the newer edit and offers a further save.
-**Retry failed step** repeats an
-unfinished step; **Retry saved clarification** retries an input saved before a
-queue failure.
+The primary button becomes **Retry update** when a saved description needs another
+attempt, or **Retry analysis** when an unfinished step has no description.
 When the original run can be resumed, only that product is retried. User clarification is shared
 for that offer and labelled separately from original OCR; uncertain evidence and
 unsuitable references can still need review. A browser, runtime or storage problem

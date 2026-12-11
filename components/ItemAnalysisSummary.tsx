@@ -5,6 +5,7 @@ import type { FlyerItem, Job } from "@/lib/types";
 import {
   analysisStages,
   hasNewerAttempt,
+  needsAnalysisReview,
   proposalText,
   referenceOutcome,
   reviewAreas,
@@ -27,7 +28,14 @@ export function ItemAnalysisStages({
     <div className="item-analysis-stages">
       <h3>Analysis stages</h3>
       <ol aria-label="Analysis stages">
-        {analysisStages(item.provenance, job, replacement).map((step) => (
+        {analysisStages(
+          item.provenance,
+          job,
+          item.benchmark?.method === "personal_override" &&
+            item.benchmark.product_id
+            ? { status: "updated" }
+            : replacement,
+        ).map((step) => (
           <li key={step.stage} data-state={step.state}>
             <span className="item-analysis-stage-icon">
               <Icon
@@ -74,7 +82,7 @@ export default function ItemAnalysisSummary({
     !hasNewerAttempt(item.provenance, job) &&
     !!proposal &&
     ["extracted", "needs_review"].includes(automatic?.status ?? "");
-  const review = areas.length > 0 || automatic?.status === "needs_review";
+  const review = needsAnalysisReview(item.provenance);
   const failed = automatic?.status === "failed" || job?.status === "failed";
   const stopped =
     automatic?.status === "cancelled" || job?.status === "cancelled";
@@ -104,7 +112,20 @@ export default function ItemAnalysisSummary({
       : failed || stopped
         ? "stopped"
         : "waiting";
-  const reference = referenceOutcome(proposal, replacement);
+  const selectedReference =
+    item.benchmark?.method === "personal_override" && item.benchmark.product_id
+      ? item.benchmark
+      : null;
+  const reference = selectedReference
+    ? {
+        state: "done" as const,
+        label: "Reference selected",
+        detail:
+          selectedReference.source === "custom"
+            ? "Saved custom estimate."
+            : "Saved Statistics Canada selection.",
+      }
+    : referenceOutcome(proposal, replacement);
   return (
     <div className="item-ai-summary">
       <div className="item-ai-outcome" data-state={state}>
@@ -192,7 +213,8 @@ export default function ItemAnalysisSummary({
               </span>
               <strong>{reference.label}</strong>
               <small>
-                {proposal.reference?.series ||
+                {selectedReference?.product_name ||
+                  proposal.reference?.series ||
                   proposal.reference?.family ||
                   reference.detail}
               </small>

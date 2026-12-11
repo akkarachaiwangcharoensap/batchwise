@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { dbPath, datasetPath } from "@/lib/db";
 import { categorySeedPath } from "@/lib/category-overrides";
 import { priceSeedPath } from "@/lib/price-overrides";
-import { getDatasetStatus, stateDir } from "@/lib/datasets/server";
+import { datasetJobs, stateDir } from "@/lib/datasets/server";
 import { authorize, rateLimit, RequestError } from "@/lib/datasets/security";
 import { pipelinePython } from "@/lib/pipeline-python";
 
@@ -125,8 +125,7 @@ export async function POST(req: Request) {
         },
       );
     } else rateLimit("flyer-cleanup");
-    const status = getDatasetStatus();
-    if (status.jobs.some((job) => ["queued", "running"].includes(job.status)))
+    if (datasetJobs().some((job) => ["queued", "running"].includes(job.status)))
       throw new RequestError(
         409,
         "A data update is running. Wait for it to finish and preview again.",

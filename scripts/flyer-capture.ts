@@ -1,6 +1,6 @@
 /** Fixed browser worker protocol; invoked by the locked Python pilot, never a web request. */
 import fs from "node:fs";
-import { chromium } from "@playwright/test";
+import { chromium, type Browser } from "@playwright/test";
 import { captureOffer, type CaptureItem } from "./flyer-capture/browser";
 
 const emit = (value: object) =>
@@ -21,21 +21,25 @@ async function main() {
     input.items.some((item) => !/^[a-f0-9]{64}$/.test(item.key))
   )
     throw new Error("Invalid capture worker input.");
-  const browser = await chromium.launch({ headless: true });
-  emit({
-    kind: "runtime",
-    browser: browser.version(),
-    node: process.version,
-    platform: process.platform,
-    arch: process.arch,
-  });
+  let browser: Browser | undefined;
+  let stopping = false;
   const stop = () => {
-    void browser.close();
+    stopping = true;
+    if (browser) void browser.close().catch(() => {});
   };
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
   try {
+    browser = await chromium.launch({ headless: true });
+    emit({
+      kind: "runtime",
+      browser: browser.version(),
+      node: process.version,
+      platform: process.platform,
+      arch: process.arch,
+    });
     for (const item of input.items) {
+      if (stopping) break;
       const progress = (stage: string) =>
         emit({ kind: "progress", stage, item_id: item.item_id, key: item.key });
       const result = await captureOffer(
@@ -48,7 +52,7 @@ async function main() {
       emit({ kind: "result", key: item.key, item_id: item.item_id, ...result });
     }
   } finally {
-    await browser.close();
+    await browser?.close();
     process.removeListener("SIGTERM", stop);
     process.removeListener("SIGINT", stop);
   }

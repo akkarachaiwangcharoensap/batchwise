@@ -125,7 +125,7 @@ for (const width of [320, 390, 1280])
       ).toBeFocused();
       await expect(
         panel.getByRole("list", { name: "Areas to review" }).locator("li"),
-      ).toHaveCount(3);
+      ).toHaveCount(2);
       await expect(panel.locator(".item-ai-review code").first()).toHaveText(
         "1b",
       );
@@ -181,11 +181,8 @@ for (const width of [320, 390, 1280])
       await expect(
         panel.getByText("ORIGINAL-MODEL-TITLE", { exact: true }),
       ).toBeVisible();
-      await panel.getByText("Purchase conditions (1)", { exact: true }).click();
-      await expect(panel).toContainText(
-        "reported 2 times · excluded as a validity date",
-      );
-      await panel.getByText("All review notes (4)", { exact: true }).click();
+      await expect(panel.getByText(/Purchase conditions \(/)).toHaveCount(0);
+      await panel.getByText("All review notes (2)", { exact: true }).click();
       await expect(
         panel.getByText(
           "Extracted price does not unambiguously agree with the source price.",
@@ -301,6 +298,32 @@ test("the analysis tab shows the clarified pricing unit and retains the original
     await expect(quantity.locator("dd")).toHaveText("per lb");
     await panel.getByText("Original AI output", { exact: true }).click();
     await expect(panel.getByText("20LB+", { exact: true })).toBeVisible();
+  } finally {
+    seeded.restore();
+  }
+});
+
+test("saved purchase warnings do not request review or display a purchase check", async ({
+  page,
+}) => {
+  const seeded = seedReview();
+  try {
+    const { result } = seeded.record;
+    result.issues = ["Model repeated conditions."];
+    result.application.review = ["Price basis needs confirmation for ‘Buy 2’."];
+    result.fields.conditions = ["Member pricing applies"];
+    fs.writeFileSync(seeded.file, JSON.stringify(seeded.record));
+    await page.goto("/item/346?tab=analysis");
+    const panel = page.getByRole("region", { name: "AI results & activity" });
+    await expect(
+      panel.getByText("Evidence checks passed", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: "Review item", exact: true }),
+    ).toHaveCount(0);
+    await panel.getByText("Suggested details", { exact: true }).click();
+    await expect(panel.getByText(/Purchase conditions \(/)).toHaveCount(0);
+    await expect(panel.getByText(/All review notes/)).toHaveCount(0);
   } finally {
     seeded.restore();
   }

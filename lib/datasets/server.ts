@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { readDatasetQueries } from "./read-queries";
 import { dataFiles } from "./files";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -39,6 +40,14 @@ function read<T>(file: string): T | null {
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ENRICHMENT_FAILURES = new Map([
+  [
+    "analysis_memory_unavailable",
+    "Model memory cannot be measured safely. Install requirements-enrichment.txt and check process permissions, then Resume analysis.",
+  ],
+  [
+    "analysis_memory_limit",
+    "The local model reached its memory budget and was stopped. Saved work is retained; use smol500m and Resume analysis.",
+  ],
   [
     "analysis_selection_unavailable",
     "Some selected flyers are no longer active. Reload the overview and choose again.",
@@ -100,6 +109,28 @@ export function completedItemAnalysisSnapshot(
     /^[a-f0-9]{64}$/.test(snapshot)
     ? snapshot
     : null;
+}
+
+/** A clarification can resume either an individual or weekly run. */
+export function completedClarificationAnalysis(
+  id: string,
+  itemId: number,
+  revision: string,
+): boolean {
+  if (!UUID.test(id) || !/^[a-f0-9]{64}$/.test(revision)) return false;
+  const job = read<
+    Job & {
+      analysis_recovery?: { item_id: number; revision: string };
+      result?: { enrichment_status?: string };
+    }
+  >(path.join(stateDir(), "jobs", `${id}.json`));
+  return (
+    job?.dataset === "enrichment" &&
+    job.status === "done" &&
+    job.result?.enrichment_status === "done" &&
+    job.analysis_recovery?.item_id === itemId &&
+    job.analysis_recovery.revision === revision
+  );
 }
 
 export function getJob(id: string): Job | null {
@@ -322,7 +353,7 @@ function flyerDownloadsEnabled(mode: string): boolean {
   );
 }
 
-function datasetJobs(): Job[] {
+export function datasetJobs(): Job[] {
   return [...DATASET_REGISTRY, { id: "enrichment" }].flatMap(({ id }) => {
     const active = read<{ id: string }>(
       path.join(stateDir(), `${id}.active.json`),
@@ -332,7 +363,7 @@ function datasetJobs(): Job[] {
   });
 }
 
-export function getDatasetStatus(): DatasetStatus {
+export async function getDatasetStatus(): Promise<DatasetStatus> {
   try {
     getDb();
   } catch (error) {
@@ -404,7 +435,7 @@ export function getDatasetStatus(): DatasetStatus {
   // Resolve metadata helpers before retaining a connection. A helper may reopen
   // attachments when a worker atomically replaces a database file.
   const datasets = datasetMeta();
-  const db = getDb();
+  let db = getDb();
   const hasBenchmark = (
     db.prepare("PRAGMA database_list").all() as { name: string }[]
   ).some((entry) => entry.name === "benchmark");
@@ -470,47 +501,27 @@ export function getDatasetStatus(): DatasetStatus {
   )
     ? "WHERE b.removed_at IS NULL"
     : "";
-  const comparisonUpdates = hasBenchmark
-    ? db
-        .prepare(
-          `
+  const history = await readDatasetQueries({
+    comparisonUpdates: hasBenchmark
+      ? `
     SELECT b.id,b.finished_at,b.rows_read,b.matched,b.comparable,
       (SELECT COUNT(*) FROM benchmark.matches m WHERE m.build_run_id=b.id) AS remaining_items,
       (SELECT COUNT(*) FROM benchmark.comparisons c JOIN benchmark.matches m USING(item_key) WHERE m.build_run_id=b.id) AS comparison_records,
       (SELECT COUNT(*) FROM benchmark.archived_matches a WHERE json_valid(a.match_json) AND json_extract(a.match_json,'$.build_run_id')=b.id) AS archived_items,
       b.id=(SELECT MAX(id) FROM benchmark.build_runs) AS current
     FROM benchmark.build_runs b ${visibleBuilds} ORDER BY b.id DESC
-  `,
-        )
-        .all()
-        .map((row) => {
-          const entry = row as Record<string, unknown>;
-          return { ...entry, current: !!entry.current };
-        })
-    : [];
-  // Fetch/import IDs already own the retained source rows. Group generated
-  // comparisons by that provenance, even when matching finishes after fetching.
-  const flyerGroups = new Map<number, number>(
-    hasBenchmark
-      ? (
-          db
-            .prepare(
-              `
+  `
+      : undefined,
+    flyerGroups: hasBenchmark
+      ? `
     SELECT i.last_seen_run_id AS id, COUNT(*) AS n FROM benchmark.comparisons c
     JOIN items i ON i.id=c.flyer_item_id JOIN flyers f ON f.id=i.flyer_id
     WHERE c.source_flyer_id=f.source_flyer_id AND c.source_item_id=i.source_item_id
-    GROUP BY i.last_seen_run_id`,
-            )
-            .all() as { id: number; n: number }[]
-        ).map((r) => [r.id, r.n])
-      : [],
-  );
-  const monthlyGroups = new Map<number, number>(
-    hasBenchmark && hasStatscan
-      ? (
-          db
-            .prepare(
-              `
+    GROUP BY i.last_seen_run_id`
+      : undefined,
+    monthlyGroups:
+      hasBenchmark && hasStatscan
+        ? `
     WITH affected AS (SELECT DISTINCT p.ingest_run_id AS id,m.item_key
       FROM benchmark.comparisons c JOIN benchmark.matches m USING(item_key)
       JOIN statscan.prices p ON p.product_id=m.product_id
@@ -523,10 +534,45 @@ export function getDatasetStatus(): DatasetStatus {
         GROUP BY product_id HAVING COUNT(DISTINCT ingest_run_id)=1
       ) sole ON sole.product_id=m.product_id)
     SELECT a.id,COUNT(*) AS n FROM affected a JOIN benchmark.comparisons c USING(item_key)
-    GROUP BY a.id`,
-            )
-            .all() as { id: number; n: number }[]
-        ).map((r) => [r.id, r.n])
+    GROUP BY a.id`
+        : undefined,
+    monthlyHistory: hasStatscan
+      ? `SELECT r.id,r.finished_at,r.rows_read,r.latest_month,
+        (SELECT COUNT(*) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS remaining_records,
+        (SELECT MIN(ref_month) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS first_month,
+        (SELECT MAX(ref_month) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS last_month
+        FROM statscan.ingest_runs r ORDER BY r.id DESC`
+      : undefined,
+    flyerHistory: `SELECT r.id,r.started_at,r.finished_at,r.status,r.items_written,r.error_count,
+          (SELECT COUNT(*) FROM items i WHERE i.last_seen_run_id=r.id) AS remaining_items,
+          (SELECT COUNT(*) FROM flyers f WHERE f.last_seen_run_id=r.id AND NOT EXISTS
+            (SELECT 1 FROM items i WHERE i.flyer_id=f.id AND (i.last_seen_run_id IS NULL OR i.last_seen_run_id<>r.id))) AS remaining_flyers
+          FROM fetch_runs r ORDER BY r.id DESC`,
+  });
+  // Another request may have reopened the attached source while SQL ran.
+  db = getDb();
+  const comparisonUpdates = hasBenchmark
+    ? history.comparisonUpdates.map((row) => {
+        const entry = row as Record<string, unknown>;
+        return { ...entry, current: !!entry.current };
+      })
+    : [];
+  // Fetch/import IDs already own the retained source rows. Group generated
+  // comparisons by that provenance, even when matching finishes after fetching.
+  const flyerGroups = new Map<number, number>(
+    hasBenchmark
+      ? (history.flyerGroups as { id: number; n: number }[]).map((r) => [
+          r.id,
+          r.n,
+        ])
+      : [],
+  );
+  const monthlyGroups = new Map<number, number>(
+    hasBenchmark && hasStatscan
+      ? (history.monthlyGroups as { id: number; n: number }[]).map((r) => [
+          r.id,
+          r.n,
+        ])
       : [],
   );
   const flyerItems = (
@@ -534,15 +580,7 @@ export function getDatasetStatus(): DatasetStatus {
   ).n;
   const monthlyHistory = hasStatscan
     ? (
-        db
-          .prepare(
-            `SELECT r.id,r.finished_at,r.rows_read,r.latest_month,
-        (SELECT COUNT(*) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS remaining_records,
-        (SELECT MIN(ref_month) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS first_month,
-        (SELECT MAX(ref_month) FROM statscan.prices p WHERE p.ingest_run_id=r.id) AS last_month
-        FROM statscan.ingest_runs r ORDER BY r.id DESC`,
-          )
-          .all() as NonNullable<
+        history.monthlyHistory as NonNullable<
           NonNullable<DatasetStatus["overview"]>["monthlyUpdates"]
         >
       ).map((row) => ({
@@ -550,24 +588,15 @@ export function getDatasetStatus(): DatasetStatus {
         dependent_comparisons: monthlyGroups.get(row.id) ?? 0,
       }))
     : [];
-  const flyerHistory = db
-    .prepare(
-      `SELECT r.id,r.started_at,r.finished_at,r.status,r.items_written,r.error_count,
-          (SELECT COUNT(*) FROM items i WHERE i.last_seen_run_id=r.id) AS remaining_items,
-          (SELECT COUNT(*) FROM flyers f WHERE f.last_seen_run_id=r.id AND NOT EXISTS
-            (SELECT 1 FROM items i WHERE i.flyer_id=f.id AND (i.last_seen_run_id IS NULL OR i.last_seen_run_id<>r.id))) AS remaining_flyers
-          FROM fetch_runs r ORDER BY r.id DESC`,
-    )
-    .all()
-    .map((value) => {
-      const row = value as NonNullable<
-        DatasetStatus["overview"]
-      >["flyerUpdates"][number];
-      return {
-        ...row,
-        dependent_comparisons: flyerGroups.get(row.id) ?? 0,
-      };
-    });
+  const flyerHistory = history.flyerHistory.map((value) => {
+    const row = value as NonNullable<
+      DatasetStatus["overview"]
+    >["flyerUpdates"][number];
+    return {
+      ...row,
+      dependent_comparisons: flyerGroups.get(row.id) ?? 0,
+    };
+  });
   return {
     overview: {
       storageCleanupPending:

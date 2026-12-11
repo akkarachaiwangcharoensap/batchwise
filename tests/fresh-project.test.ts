@@ -36,7 +36,7 @@ test("fresh projects expose setup and protected downloads without creating sourc
     const response = await items(new NextRequest("http://localhost/api/items"));
     assert.equal(response.status, 503);
     assert.equal((await response.json()).code, "flyer_data_missing");
-    const empty = status();
+    const empty = await status();
     assert.equal(empty.status, 200);
     const body: DatasetStatus = await empty.json();
     assert.equal(body.refresh.enabled, true);
@@ -48,7 +48,7 @@ test("fresh projects expose setup and protected downloads without creating sourc
     assert.equal(fs.existsSync(settings.FLYER_DB), false);
     process.env.PIPELINE_STATE_DIR = path.join(dir, "new", "nested", "state");
     assert.equal(capabilities().enabled, true);
-    assert.equal(status().status, 200);
+    assert.equal((await status()).status, 200);
     assert.equal(fs.existsSync(path.join(dir, "new")), false);
     process.env.PIPELINE_STATE_DIR = settings.PIPELINE_STATE_DIR;
     fs.writeFileSync(settings.FLYER_DB, "");
@@ -56,7 +56,7 @@ test("fresh projects expose setup and protected downloads without creating sourc
       new NextRequest("http://localhost/api/items"),
     );
     assert.equal((await uninitialized.json()).code, "flyer_data_missing");
-    assert.equal(status().status, 200);
+    assert.equal((await status()).status, 200);
     assert.equal(fs.statSync(settings.FLYER_DB).size, 0);
     fs.unlinkSync(settings.FLYER_DB);
 
@@ -122,7 +122,7 @@ grocery_pipeline.jobs.enqueue = enqueue
         started_at: "2026-11-26T12:00:00Z",
       }),
     );
-    assert.equal((await status().json()).jobs[0].id, jobId);
+    assert.equal((await (await status()).json()).jobs[0].id, jobId);
     const record = path.join(
       settings.PIPELINE_STATE_DIR,
       "jobs",
@@ -218,12 +218,12 @@ grocery_pipeline.jobs.enqueue = enqueue
       (await items(new NextRequest("http://localhost/api/items"))).status,
       200,
     );
-    const loaded: DatasetStatus = await status().json();
+    const loaded: DatasetStatus = await (await status()).json();
     assert.ok(loaded.overview!.flyerItems! > 0);
     assert.notEqual(loaded.datasets.generation, body.datasets.generation);
 
     process.env.FLYER_DB = path.join(dir, "not-downloaded.db");
-    const monthlyOnly: DatasetStatus = await status().json();
+    const monthlyOnly: DatasetStatus = await (await status()).json();
     assert.ok(monthlyOnly.datasets.statscan?.generation_id);
     assert.ok(monthlyOnly.overview!.monthlyRecords! > 0);
 

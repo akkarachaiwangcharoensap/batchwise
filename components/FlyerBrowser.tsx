@@ -1,6 +1,6 @@
 "use client";
 import Icon from "@/components/ui/Icon";
-import Button from "./ui/Button";
+import Button, { ToggleButton } from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 
 import { writeUserValue } from "@/lib/user-data/client";
@@ -408,7 +408,7 @@ export default function FlyerBrowser() {
 
         <div className="flyer-period-bar">
           <div className="seg" role="group" aria-label="Flyer period">
-            <button
+            <ToggleButton
               type="button"
               aria-pressed={!past}
               onClick={() =>
@@ -422,8 +422,8 @@ export default function FlyerBrowser() {
               }
             >
               Current flyers
-            </button>
-            <button
+            </ToggleButton>
+            <ToggleButton
               type="button"
               aria-pressed={past}
               onClick={() =>
@@ -431,7 +431,7 @@ export default function FlyerBrowser() {
               }
             >
               Previous flyers
-            </button>
+            </ToggleButton>
           </div>
         </div>
         {past ? (
@@ -541,7 +541,7 @@ export default function FlyerBrowser() {
           </div>
         </details>
         <nav className="rail" aria-label="Categories">
-          <button
+          <ToggleButton
             type="button"
             className="chip"
             aria-pressed={state.categories.length === 0}
@@ -549,9 +549,9 @@ export default function FlyerBrowser() {
           >
             <CategoryIllustration category="all" loading="eager" />
             All{data ? <span>{allCount.toLocaleString()}</span> : null}
-          </button>
+          </ToggleButton>
           {visibleCategories.map((c) => (
-            <button
+            <ToggleButton
               key={c.key}
               type="button"
               className="chip"
@@ -570,7 +570,7 @@ export default function FlyerBrowser() {
               <CategoryIllustration category={c.key} />
               {c.label}
               <span>{(categoryCounts.get(c.key) ?? 0).toLocaleString()}</span>
-            </button>
+            </ToggleButton>
           ))}
         </nav>
 
@@ -606,6 +606,8 @@ export default function FlyerBrowser() {
                 className="nav__filters"
                 onClick={() => setSheetOpen(true)}
                 aria-haspopup="dialog"
+                aria-expanded={sheetOpen}
+                aria-controls="browse-filters"
               >
                 Filters
                 {secondaryCount ? (
@@ -646,7 +648,7 @@ export default function FlyerBrowser() {
               <div className="unitbar">
                 <div className="seg" role="group" aria-label="Unit to compare">
                   {UNIT_OPTIONS.map((u) => (
-                    <button
+                    <ToggleButton
                       key={u.key}
                       type="button"
                       aria-pressed={unit === u.key}
@@ -655,7 +657,7 @@ export default function FlyerBrowser() {
                       }
                     >
                       {u.label}
-                    </button>
+                    </ToggleButton>
                   ))}
                 </div>
                 <p>

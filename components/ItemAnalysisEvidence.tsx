@@ -1,5 +1,6 @@
 import type { FlyerItem } from "@/lib/types";
 import {
+  analysisReviewNotes,
   proposalText,
   referenceOutcome,
 } from "@/lib/item-analysis-presentation";
@@ -19,18 +20,7 @@ export default function ItemAnalysisEvidence({
   if (!proposal) return null;
   const evidence = proposal.evidence;
   const model = evidence?.model_fields ?? proposal.fields;
-  const originalConditions = Array.isArray(evidence?.model_fields?.conditions)
-    ? evidence.model_fields.conditions.filter(
-        (value): value is string => typeof value === "string",
-      )
-    : [];
-  const retained = Array.isArray(proposal.fields.conditions)
-    ? proposal.fields.conditions
-    : [];
-  const reported = [...new Set(originalConditions)];
-  const notes = [
-    ...new Set([...proposal.issues, ...(proposal.application?.review ?? [])]),
-  ];
+  const notes = analysisReviewNotes(proposal);
   const reference = referenceOutcome(proposal);
   return (
     <details className="quiet-details item-ai-evidence">
@@ -140,7 +130,7 @@ export default function ItemAnalysisEvidence({
         {!!proposal.field_origins && (
           <ul aria-label="Evidence corrections" className="item-ai-raw-notes">
             {Object.entries(proposal.field_origins)
-              .filter(([field]) => field !== "conditions" || !reported.length)
+              .filter(([field]) => field !== "conditions")
               .map(([field, reason]) => (
                 <li key={field}>{reason}</li>
               ))}
@@ -186,46 +176,6 @@ export default function ItemAnalysisEvidence({
             </div>
           ))}
         </dl>
-      </details>
-      <details className="quiet-details item-ai-evidence-section">
-        <summary>Purchase conditions ({retained.length})</summary>
-        <p className="fineprint">
-          {retained.length
-            ? `${retained.length} purchase ${retained.length === 1 ? "condition" : "conditions"} reported.`
-            : "No purchase conditions found in the captured text."}
-        </p>
-        {retained.length > 0 && !reported.length && (
-          <ul className="item-ai-raw-notes">
-            {retained.map((term, index) => (
-              <li key={index}>{String(term)}</li>
-            ))}
-          </ul>
-        )}
-        {reported.length > 0 && (
-          <ul className="item-ai-raw-notes">
-            {reported.map((term) => {
-              const count = originalConditions.filter(
-                (value) => value === term,
-              ).length;
-              return (
-                <li key={term}>
-                  “{term}” ·{" "}
-                  {count === 1 ? "reported once" : `reported ${count} times`} ·{" "}
-                  {retained.includes(term)
-                    ? "retained once"
-                    : /^(?:valid(?:e)?|valable|en vigueur)\b/i.test(term)
-                      ? "excluded as a validity date"
-                      : "excluded during validation"}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <p className="fineprint">
-          {evidence?.conditions_complete
-            ? "Purchase-condition coverage was recorded for this capture."
-            : "Check the original flyer for any other conditions."}
-        </p>
       </details>
       <details className="quiet-details item-ai-evidence-section">
         <summary>Reference decision</summary>

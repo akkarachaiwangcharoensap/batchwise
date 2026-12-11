@@ -9,23 +9,22 @@ from grocery_pipeline.enrichment.extract import normalize, ocr_for_checks, fold_
 from grocery_pipeline.prices import valid_price
 from grocery_pipeline.product_details import AMOUNT, UNIT, quantity
 
-PRICE_AMOUNT = r"\d{1,5}(?:[.,]\d{2})?"
+VERSION = "offer-validation-3"
+PRICE_AMOUNT = r"\d{1,5}(?:[.,]\d{1,2})?"
 PRICE = re.compile(
     rf"(?<![\d.,])(?:\$\s*(?P<prefix>{PRICE_AMOUNT})|(?P<suffix>{PRICE_AMOUNT})\s*\$|(?P<cents>\d{{1,2}})\s*¢)(?![\d.,])"
 )
 PRICE_FIELD = re.compile(
-    rf"(?:(?:now|maintenant)\s+)?{PRICE.pattern}(?:\s*(?:/|\bper\b|\bpar\b)\s*(?:{AMOUNT}\s*)?{UNIT})?", re.I
-)
-PHYSICAL = re.compile(rf"(?<![\w.,]){AMOUNT}\s*{UNIT}\b", re.I)
-RESTRICTION = re.compile(
-    r"\b(?:member(?:ship|s)?|membres?|limit(?:e|ed|s)?|must buy|when you buy|minimum|"
-    r"with purchase|à l'achat|achat de|from|starting at|up to|jusqu['’]|économisez|save|"
-    r"reg(?:ular)?\.|was|original price|or|ou)\b|\d\s*(?:/|for|pour)\s*\$",
+    rf"(?:(?:now|maintenant|members? price|prix membres?)\s*[:–-]?\s*)?"
+    rf"{PRICE.pattern}(?:\s*(?:/|\bper\b|\bpar\b)\s*(?:{AMOUNT}\s*)?{UNIT})?"
+    r"(?:\s+(?:members? price|prix membres?))?",
     re.I,
 )
+PHYSICAL = re.compile(rf"(?<![\w.,]){AMOUNT}\s*{UNIT}\b", re.I)
+
+
 AMBIGUOUS = re.compile(rf"\d\s*[x×]\s*\d|\d\s*(?:{UNIT}\b\s*)?[-–—/]\s*\d(?:\s*{UNIT}\b)?", re.I)
 RATE = re.compile(r"(?:/\s*|per\s+|par\s+)(.+)", re.I)
-VALIDITY = re.compile(r"^\s*(?:valid\s+from|valable\s+du)\s+[\w\s,.–/-]*\b20\d{2}\s*$", re.I)
 DISCOUNT = re.compile(
     rf"\s*\$(?P<prior>{PRICE_AMOUNT})\s+you save\s+\$(?P<saved>{PRICE_AMOUNT})\s*\((?P<pct>\d{{1,2}})%\s+off\)\s*",
     re.I,
@@ -74,9 +73,7 @@ def without_discount(ocr: str, visible: str, price: float) -> tuple[str, str]:
     return "\n".join(lines), "\n".join(line for line in visible_lines if normalize(line) not in allowed)
 
 
-def fresh_price_evidence(item: dict, evidence: dict) -> bool:
-    if evidence.get("conditions_complete") is not True:
-        return False
+def fresh_price_evidence(item: dict) -> bool:
     try:
         captured = datetime.fromisoformat(item["captured_at"].replace("Z", "+00:00"))
         end = datetime.fromisoformat(item["valid_to"].replace("Z", "+00:00"))
@@ -148,9 +145,9 @@ def candidates(item: dict, fields: dict, ocr: str, *, replace=False) -> tuple[di
     except ValueError:
         popup = None
     if not valid_price(popup) or (
-        item.get("price") is not None and item["price"] != popup and not fresh_price_evidence(item, evidence)
+        item.get("price") is not None and item["price"] != popup and not fresh_price_evidence(item)
     ):
-        return updates, reasons, [*review, "The current price or its terms need confirmation."]
+        return updates, reasons, [*review, "The current price needs confirmation."]
 
     structured = " ".join(
         str(evidence.get(key) or "")
@@ -164,22 +161,7 @@ def candidates(item: dict, fields: dict, ocr: str, *, replace=False) -> tuple[di
             "flyerDisclaimerText",
         )
     )
-    # Do not scan combined dates for ranges. Purchase-language checks cover the
-    # whole visible popup, including restrictions omitted by the model.
-    visible = str(evidence.get("text") or "")
-    ocr, visible = without_discount(ocr, visible, popup)
-    purchase_text = "\n".join(
-        line
-        for part in (structured, visible, ocr)
-        for line in part.splitlines()
-        if not VALIDITY.fullmatch(line)
-    )
-    if fields.get("conditions") or RESTRICTION.search(purchase_text):
-        return (
-            updates,
-            reasons,
-            [*review, "Check possible purchase conditions before using these prices or quantities."],
-        )
+    ocr, _ = without_discount(ocr, str(evidence.get("text") or ""), popup)
 
     amount_text = fields.get("price_text") or ""
     amounts = prices(ocr)
@@ -189,10 +171,14 @@ def candidates(item: dict, fields: dict, ocr: str, *, replace=False) -> tuple[di
         and prices(amount_text) == {popup}
     )
     if not price_match:
+        visible_amounts = ", ".join(f"${value:.2f}" for value in sorted(amounts)) or "unreadable"
         return (
             updates,
             reasons,
-            [*review, "The visible current price could not be confirmed as a single amount."],
+            [
+                *review,
+                f"Price needs confirmation. The extracted ‘{amount_text}’ must identify one advertised amount. Visible amounts are {visible_amounts}.",
+            ],
         )
     size = fields.get("quantity_text")
     if size:

@@ -9,7 +9,11 @@ Curated overrides always decide identity last, but cannot override numeric safet
 Example:
 
 ```json
-{"kind":"force_no_match","source_item_id":"123456","reason":"Offer combines several unrelated products"}
+{
+  "kind": "force_no_match",
+  "source_item_id": "123456",
+  "reason": "Offer combines several unrelated products"
+}
 ```
 
 Run `python -m grocery_pipeline match` after editing seeds. Inspect `python -m grocery_pipeline status`, the item page explanation, and `matches` / `comparisons` in a read-only SQLite client. Use the item editor for runtime listing selections. Permanent curated matcher corrections are reviewed edits to this seed.
@@ -23,7 +27,6 @@ Comparison status is fixed: below/near/above benchmark, not comparable, or no be
 An explicit postal filter selects province; otherwise a single province shared by flyer locations wins, with Canada for ambiguity. Unsupported territorial aggregates fall back nationally; Whitehorse and Yellowknife remain city observations in detail. Province-to-national fallback uses the same reference month. History contains monthly observations; missing periods are gaps. Product composition can change, so this is not a pure inflation chart. Month selection never postdates flyer start; latest applicable release month is used, and values older than 120 days are flagged.
 
 The hand-labelled cases in `tests/fixtures/golden.json` include bilingual flyer titles, expected matches and expected exclusions. Add real near misses with independently reviewed expected IDs. Run `python -m pytest -s tests/test_pipeline.py::test_golden_precision` to measure fixture precision (correct predictions divided by positive predictions) and coverage (predictions divided by all cases). The worker also runs these cases with exact overrides disabled to check automatic matching. Separate tests exercise the shipped overrides and quantity guards. Report production coverage separately.
-
 
 ## Listing selections and custom references
 
@@ -66,3 +69,26 @@ high-confidence match to a product in a store. Its prices use the exact selected
 region and month, with unavailable or unusable observations left empty; **Latest
 available** may use different reference months for different products. Check the
 product, package basis and date when comparing a store price yourself.
+
+## Clarification reference requests
+
+A submitted product description can replace the listing’s price reference after
+its bound analysis job finishes. Explicit wording such as “Compare with pork
+shoulder cuts” or `Reference: Mini cucumbers` sets a separate reference target;
+reference-series quantities never become flyer quantities. Without an explicit
+target, matching uses the corrected product name.
+
+A read-only worker first checks the current Statistics Canada catalogue using
+existing identity rules, qualifiers and compatible units. A unique compatible
+saved custom reference from the submitting profile is the fallback. Duplicate
+custom identities remain unresolved. These selections use approximate/manual
+mapping labels; custom prices remain estimates. Missing flyer quantity preserves
+the reference identity but withholds numeric comparisons.
+
+Private intent metadata in `USER_DB.reference_replacements.clarification` binds
+the job, clarification revision, shared choice, area, library and manual-field
+snapshot. Only the chosen custom snapshot enters the shared listing selection.
+Reconciliation is transactional and idempotent, and preserves newer edits. It
+runs on recovery/profile reads so completion survives closing or reloading the
+page. Missing, ambiguous, incompatible and unavailable references are reported
+separately; no match never creates a new reference or price.

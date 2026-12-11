@@ -492,7 +492,7 @@ def test_clarification_overrides_old_ambiguity_and_updates_real_product(
     first = weekly.run_weekly(config, **args)
     assert first["progress"]["flagged"] == 1
     before = hashlib.sha256(config.flyer.read_bytes()).hexdigest()
-    scope = prepare(config, request(config, 1, "Organic apples, one 500 g package for $2.99."))
+    scope = prepare(config, request(config, 1, "These are Organic apples. One 500 g package costs $2.99."))
     extraction = Mock(
         return_value={
             "status": "extracted",
@@ -561,9 +561,7 @@ def test_clarification_rate_and_remaining_purchase_conditions():
     corrected, updates, _ = resolve(fields, model(), {"text": "Apples $2.99/lb"})
     assert updates["quantity"]["mode"] == "rate" and updates["price"] == 2.99
     assert corrected["quantity_text"] == "/lb"
-    assert remaining_issues(["Model omitted a source membership-price condition."], updates) == [
-        "Model omitted a source membership-price condition."
-    ]
+    assert remaining_issues(["Model omitted a source membership-price condition."], updates) == []
 
 
 @pytest.mark.parametrize(
@@ -747,3 +745,198 @@ def test_current_audit_without_snapshot_starts_an_individual_analysis_with_clari
     assert after["clarification"] == draft and after["clarification_applied"]
     report = read_json(root / "item-runs" / "11" / result["snapshot"] / "report.json")
     assert report["keep_manual_corrections"] is True
+
+
+def test_validation_policy_change_reuses_saved_extraction(source, tmp_path, monkeypatch):
+    from grocery_pipeline.enrichment import checkpoints
+
+    config, calls, browser, application = setup(source, tmp_path, monkeypatch)
+    weekly.run_weekly(config)
+    application.reset_mock()
+    calls.clear()
+    browser.clear()
+    monkeypatch.setattr(weekly, "VALIDATION_VERSION", "new-validation")
+    monkeypatch.setattr(checkpoints, "VALIDATION_VERSION", "new-validation")
+    result = weekly.run_weekly(config, action="resume")
+    assert result["enrichment_status"] == "done"
+    assert not calls and not browser
+    assert application.call_count == 9
+
+
+def test_corrected_name_is_used_for_catalog_shortlist_and_final_reference(
+    config, archive, tmp_path, monkeypatch
+):
+    from grocery_pipeline.common.db import read_json
+    from grocery_pipeline.product_details import storage
+    from grocery_pipeline.statscan.load import refresh
+    from tests.test_product_details import build_offer, model, verified_offer
+
+    key = build_offer(config)
+    refresh(config, replay=archive())
+    fake_browser(monkeypatch)
+    hybrid(monkeypatch)
+    monkeypatch.setenv("FLYER_PRICE_OVERRIDES", str(tmp_path / "prices.json"))
+    monkeypatch.setenv("FLYER_CATEGORY_OVERRIDES", str(tmp_path / "categories.json"))
+    capture = weekly.capture
+
+    def verified(*args, **kwargs):
+        manifest = capture(*args, **kwargs)
+        for item in manifest["items"]:
+            item["evidence"].update(verified_offer()["evidence"])
+        return manifest
+
+    monkeypatch.setattr(weekly, "capture", verified)
+    monkeypatch.setattr(weekly, "ocr", lambda *_: {"text": "Apples\n115 g\n$4.99\nou"})
+    monkeypatch.setattr(weekly, "text_extract", Mock(return_value={"status": "extracted", "fields": model()}))
+    titles = []
+
+    def classify(server, title, names, expected, **kwargs):
+        titles.append(title)
+        assert "Apples" in names and expected["display_name"] == "Apples"
+        return {"status": "confirmed", "family": "Apples", "series": expected["original_label"]}
+
+    monkeypatch.setattr(weekly, "classify_reference", classify)
+    weekly.run_weekly(config)
+    scope = prepare(config, request(config, 1, "Name: Apples fresh\nPackage size: 500 g\nPrice: $2.99"))
+    result = weekly.run_weekly(config, action="resume", recovery=scope)
+    assert result["enrichment_status"] == "done"
+    assert titles == ["Apples", "Apples fresh"]
+    entry = read_json(storage(config))["offers"][key["key"]]
+    assert entry["ai"]["name"] == "Apples fresh"
+    assert entry["reference"]["series"] == "Apples, per kilogram"
+    assert not inspect(config, 1)["review"]
+
+
+@pytest.mark.parametrize("terms", ["when you buy 2", "minimum 2", "with purchase of $20", "2 for $4.99"])
+def test_explicit_price_and_quantity_clarification_ignores_purchase_terms(terms):
+    from grocery_pipeline.enrichment.clarification import resolve, merge_candidates, remaining_issues
+    from tests.test_product_details import model
+
+    _, updates, _ = resolve(model(), model(), {"text": f"Price: $4.99\nPackage size: 115 g\n{terms}"})
+    assert updates["price"] == 4.99 and updates["quantity"]["text"] == "115 g"
+    obsolete = [
+        "Purchase condition is not copied from OCR evidence.",
+        "Purchase conditions include validity dates or unrelated date text.",
+        "Model repeated conditions.",
+        "Check possible purchase conditions before using these prices or quantities.",
+        "Price basis needs confirmation for ‘Minimum 2’.",
+    ]
+    assert remaining_issues(obsolete, {}) == []
+    assert merge_candidates({}, {}, obsolete, {})[2] == []
+
+
+@pytest.mark.parametrize(
+    "text,name,price,size,mode",
+    [
+        ("These are navel oranges at $0.84 per pound.", "navel oranges", 0.84, "1 lb", "rate"),
+        ("This is Organic apples in a 500 gram bag for $2.99.", "Organic apples", 2.99, "500 g", "package"),
+        ("Boneless chicken thighs.", "Boneless chicken thighs", None, None, None),
+        ("It's 2% milk in a 2 L carton for $4.99.", "2% milk", 4.99, "2 L", "package"),
+        ("These are navel oranges. They cost $0.84 per lb.", "navel oranges", 0.84, "1 lb", "rate"),
+        ("Pork shoulder sold by the pound costs 2.30 dollars.", "Pork shoulder", 2.30, "1 lb", "rate"),
+        ("Pound cake, 500 g for $4.99", "Pound cake", 4.99, "500 g", "package"),
+        ("It's a 500 gram bag of organic apples for $2.99.", "organic apples", 2.99, "500 g", "package"),
+        ("Checkers apples", "Checkers apples", None, None, None),
+    ],
+)
+def test_plain_product_description_overrides_a_disagreeing_model(text, name, price, size, mode):
+    from grocery_pipeline.enrichment.clarification import resolve
+    from tests.test_product_details import model
+
+    original = {**model(), "product": "Incorrect OCR title", "quantity_text": "100-500 g"}
+    fields, updates, _ = resolve(original, original, {"text": text})
+    assert fields["product"] == updates["name"] == name
+    assert updates.get("price") == price
+    if size:
+        assert updates["quantity"]["text"] == size and updates["quantity"]["mode"] == mode
+    else:
+        assert "quantity" not in updates
+    assert original["product"] == "Incorrect OCR title"
+
+
+def test_product_description_category_uses_the_corrected_identity():
+    from grocery_pipeline.enrichment.clarification import resolve
+    from tests.test_product_details import model
+
+    fields, updates, _ = resolve(model(), model(), {"text": "Boneless chicken thighs"})
+    assert fields["category"] == updates["category"] == "meat"
+
+
+@pytest.mark.parametrize(
+    "text,target",
+    [
+        ("Reference: Oranges", "Oranges"),
+        ("Reference category: Pork shoulder cuts", "Pork shoulder cuts"),
+        ("Compare with Mini cucumbers.", "Mini cucumbers"),
+        ("Use the Oranges reference.", "Oranges"),
+        ("These are mini cucumbers. Use Mini cucumbers as the reference.", "Mini cucumbers"),
+        ("The reference should be StatCan Oranges.", "Oranges"),
+        ("Reference: My apple reference", "My apple reference"),
+    ],
+)
+def test_reference_requests_are_separate_from_product_corrections(text, target):
+    from grocery_pipeline.enrichment.clarification import reference_query, resolve, validate_labels
+    from tests.test_product_details import model
+
+    validate_labels(text)
+    assert reference_query(text) == target
+    updates = resolve(model(), model(), {"text": text})[1]
+    if text.startswith("These are"):
+        assert updates["name"] == "mini cucumbers"
+    else:
+        assert not updates
+
+
+def test_reference_series_quantity_cannot_override_the_flyer_quantity():
+    from grocery_pipeline.enrichment.clarification import reference_query, resolve, validate_labels
+    from tests.test_product_details import model
+
+    text = "Price: $2.99\nReference: Milk, 2 litres"
+    assert reference_query(text) == "Milk, 2 litres"
+    assert resolve(model(), model(), {"text": text})[1] == {"price": 2.99}
+    for text in ("Reference:", "Reference: Apples\nReference: Oranges"):
+        with pytest.raises(ValueError):
+            validate_labels(text)
+
+
+def test_reference_only_retry_does_not_require_model_reference_classification(source, tmp_path, monkeypatch):
+    fake_browser(monkeypatch)
+    hybrid(monkeypatch)
+    config = config_for(source, tmp_path)
+    weekly.run_weekly(config)
+    scope = prepare(config, request(config, text="Use Apples as the reference."))
+    monkeypatch.setattr(
+        weekly,
+        "text_extract",
+        Mock(
+            return_value={
+                "status": "extracted",
+                "fields": {
+                    "product": "Apples 1 kg",
+                    "category": "produce",
+                    "price_text": "$2",
+                    "quantity_text": "1 kg",
+                    "conditions": [],
+                },
+            }
+        ),
+    )
+    classify = Mock(side_effect=AssertionError("Explicit references do not need model classification"))
+    monkeypatch.setattr(weekly, "classify_reference", classify)
+    monkeypatch.setattr(weekly, "shortlist", Mock(side_effect=AssertionError("No model shortlist is needed")))
+    result = weekly.run_weekly(config, action="resume", recovery=scope)
+    assert result["enrichment_status"] == "done"
+    classify.assert_not_called()
+    saved = inspect(config, 11)
+    assert saved["clarification_applied"] and saved["reference_query"] == "Apples"
+    assert all("No clear product detail" not in note for note in saved["review"])
+
+
+@pytest.mark.parametrize(
+    "text", ["Please fix the name.", "Maybe apples or pears", "2 x 500 g", "$4.99", "500 g"]
+)
+def test_plain_description_does_not_invent_a_product_name(text):
+    from grocery_pipeline.enrichment.clarification import resolve
+    from tests.test_product_details import model
+
+    assert "name" not in resolve(model(), model(), {"text": text})[1]

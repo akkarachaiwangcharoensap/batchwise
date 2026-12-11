@@ -77,16 +77,17 @@ should not be weakened merely to increase coverage.
 
 ## Optional analysis
 
-| Variable                       | Default                                       | Purpose                                                                              |
-| ------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `ENRICHMENT_TEXT_MODEL`        | `auto`                                        | Prefers installed `qwen2b`, otherwise `smol500m`; analysis does not download models. |
-| `ENRICHMENT_RUNTIME_DIR`       | Under `PIPELINE_STATE_DIR/enrichment-runtime` | Verified runtime/model files.                                                        |
-| `ENRICHMENT_CAPTURE_DIR`       | `data/raw/enrichment/captures`                | Capture-pilot output root.                                                           |
-| `ENRICHMENT_TESSERACT`         | PATH lookup                                   | OCR executable.                                                                      |
-| `ENRICHMENT_LLAMA_SERVER`      | Verified installed runtime                    | Optional local CPU executable override.                                              |
-| `ENRICHMENT_INFERENCE_SECONDS` | `180`                                         | Per-offer limit, 30–600 seconds.                                                     |
-| `ENRICHMENT_STARTUP_SECONDS`   | `180`                                         | Model startup limit, 15–600 seconds.                                                 |
-| `ENRICHMENT_THREADS`           | `2`                                           | CPU threads, 1–4.                                                                    |
+| Variable                       | Default                                       | Purpose                                                                                             |
+| ------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `ENRICHMENT_TEXT_MODEL`        | `auto`                                        | Uses `smol500m`; choose `qwen2b` explicitly. Analysis does not download models.                     |
+| `ENRICHMENT_RUNTIME_DIR`       | Under `PIPELINE_STATE_DIR/enrichment-runtime` | Verified runtime/model files.                                                                       |
+| `ENRICHMENT_CAPTURE_DIR`       | `data/raw/enrichment/captures`                | Capture-pilot output root.                                                                          |
+| `ENRICHMENT_TESSERACT`         | PATH lookup                                   | OCR executable.                                                                                     |
+| `ENRICHMENT_LLAMA_SERVER`      | Verified installed runtime                    | Optional local CPU executable override.                                                             |
+| `ENRICHMENT_INFERENCE_SECONDS` | `180`                                         | Per-offer limit, 30–600 seconds.                                                                    |
+| `ENRICHMENT_STARTUP_SECONDS`   | `180`                                         | Model startup limit, 15–600 seconds.                                                                |
+| `ENRICHMENT_MEMORY_MB`         | `2048`                                        | Model-server RSS budget in MiB, allowed 2048–4096; sampled every 100 ms, stops at 95% for headroom. |
+| `ENRICHMENT_THREADS`           | `2`                                           | CPU threads, 1–4.                                                                                   |
 
 `ENRICHMENT_SESSION_SECONDS` is ignored. Weekly analysis runs until completion,
 cancellation or a critical failure. The separate evaluation pilot has its own

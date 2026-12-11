@@ -3,6 +3,11 @@
 from contextvars import ContextVar
 import os
 import subprocess
+
+try:
+    import psutil
+except ImportError:
+    psutil = None
 import threading
 import time
 
@@ -14,9 +19,27 @@ class Cancelled(KeyboardInterrupt):
 _current = ContextVar("enrichment_control", default=None)
 
 
+def remember_descendants(child):
+    """Retain process identities before parents exit or Chromium reparents helpers."""
+    if psutil is None or not hasattr(child, "pid"):
+        return
+    if not hasattr(child, "_owned_process"):
+        try:
+            child._owned_process = psutil.Process(child.pid)
+        except (psutil.Error, OSError):
+            return
+        child._owned_descendants = {}
+    try:
+        for descendant in child._owned_process.children(recursive=True):
+            child._owned_descendants[descendant.pid] = descendant
+    except (psutil.Error, OSError):
+        pass
+
+
 def terminate_owned(child, force=False):
-    """Windows TerminateProcess does not propagate to the owned Chromium tree."""
-    if os.name == "nt":
+    """Signal only this run's processes, including helpers whose parent has exited."""
+    remember_descendants(child)
+    if os.name == "nt" and child.poll() is None:
         try:
             result = subprocess.run(
                 ["taskkill", "/PID", str(child.pid), "/T", "/F"], capture_output=True, timeout=5
@@ -25,10 +48,47 @@ def terminate_owned(child, force=False):
                 child.kill()
         except (OSError, subprocess.TimeoutExpired):
             child.kill()
-    elif force:
+    elif os.name != "nt" and child.poll() is None:
+        child.kill() if force else child.terminate()
+    # Give the browser owner a chance to close its contexts first. On escalation
+    # psutil checks creation times, so retained PIDs cannot target reused processes.
+    if force:
+        for process in list(getattr(child, "_owned_descendants", {}).values()):
+            try:
+                process.kill()
+            except psutil.NoSuchProcess:
+                pass
+
+
+def close_owned(child, timeout=2):
+    remember_descendants(child)
+    if child.poll() is None:
+        terminate_owned(child)
+        try:
+            child.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            pass
+    terminate_owned(child, force=True)
+    child.wait(timeout=5)
+    if psutil is not None:
+        psutil.wait_procs(list(getattr(child, "_owned_descendants", {}).values()), timeout=2)
+
+
+def popen_owned(args, **kwargs):
+    if psutil is None:
+        from grocery_pipeline.enrichment.errors import SetupError
+
+        raise SetupError("runtime_missing", "Install requirements-enrichment.txt (psutil) before analysis.")
+    # Separate sessions also keep terminal signals from interrupting cleanup twice.
+    if os.name != "nt":
+        kwargs.setdefault("start_new_session", True)
+    child = subprocess.Popen(args, **kwargs)
+    try:
+        return track(child)
+    except BaseException:
         child.kill()
-    else:
-        child.terminate()
+        child.wait(timeout=5)
+        raise
 
 
 class Cancellation:
@@ -48,18 +108,21 @@ class Cancellation:
         def monitor():
             signalled = {}
             while not self.stopped.wait(0.1):
-                if self.requested():
-                    with self.mutex:
-                        for child in self.children:
-                            if child.poll() is None:
-                                try:
-                                    if child not in signalled:
-                                        terminate_owned(child)
-                                        signalled[child] = time.monotonic()
-                                    elif time.monotonic() - signalled[child] >= 1:
-                                        terminate_owned(child, force=True)
-                                except ProcessLookupError:
-                                    pass
+                with self.mutex:
+                    children = list(self.children)
+                for child in children:
+                    remember_descendants(child)
+                    if self.requested():
+                        try:
+                            if child not in signalled:
+                                terminate_owned(child)
+                                signalled[child] = time.monotonic()
+                            elif time.monotonic() - signalled[child] >= 1:
+                                # Descendants may still hold stdout open after the
+                                # direct child exits. Never gate escalation on poll().
+                                terminate_owned(child, force=True)
+                        except ProcessLookupError:
+                            pass
 
         self.thread = threading.Thread(target=monitor, daemon=True)
         self.thread.start()
@@ -68,7 +131,11 @@ class Cancellation:
     def __exit__(self, *args):
         self.stopped.set()
         self.thread.join(timeout=2)
-        _current.reset(self.token)
+        try:
+            for child in list(self.children):
+                close_owned(child)
+        finally:
+            _current.reset(self.token)
 
 
 def check_cancelled():
@@ -78,6 +145,7 @@ def check_cancelled():
 
 
 def track(child):
+    remember_descendants(child)
     control = _current.get()
     if control:
         with control.mutex:
@@ -99,17 +167,11 @@ def run_owned(args, **kwargs):
     check_cancelled()
     timeout = kwargs.pop("timeout", None)
     kwargs.pop("capture_output", None)
-    child = track(subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs))
+    child = popen_owned(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs)
     try:
         stdout, stderr = child.communicate(timeout=timeout)
         check_cancelled()
         return subprocess.CompletedProcess(args, child.returncode, stdout, stderr)
     finally:
-        if child.poll() is None:
-            terminate_owned(child)
-            try:
-                child.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                terminate_owned(child, force=True)
-                child.wait()
+        close_owned(child)
         untrack(child)

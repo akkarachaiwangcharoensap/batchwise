@@ -56,6 +56,36 @@ function identity(name: string): string[] | null {
     return null;
   return parts[0];
 }
+
+/** Explicit clarification is profile-scoped and can name references outside produce. */
+export function clarificationCustomMatch(
+  query: string,
+  unit: string | null,
+  references: CustomReference[],
+) {
+  const own = identity(query);
+  const named = references.filter(
+    (reference) =>
+      reference.id === query ||
+      normalize(reference.name) === normalize(query) ||
+      (own?.length &&
+        identity(reference.name)?.join("|") === own.join("|") &&
+        compatibleQualifiers(query, reference.name)),
+  );
+  const compatible = named.filter(
+    (reference) => !unit || customProduct(reference).canonical_unit === unit,
+  );
+  return compatible.length === 1
+    ? { status: "matched" as const, reference: compatible[0] }
+    : {
+        status:
+          compatible.length > 1
+            ? ("ambiguous" as const)
+            : named.length
+              ? ("incompatible" as const)
+              : ("no_match" as const),
+      };
+}
 export interface AnalyzedCustomMatch {
   reference: CustomReference;
   general: boolean;

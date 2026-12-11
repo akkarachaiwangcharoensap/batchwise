@@ -2,9 +2,13 @@ import { NextResponse } from "next/server";
 import { getDatasetStatus } from "@/lib/datasets/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export function GET() {
+let pending: ReturnType<typeof getDatasetStatus> | undefined;
+export async function GET() {
   try {
-    return NextResponse.json(getDatasetStatus(), {
+    pending ??= getDatasetStatus().finally(() => {
+      pending = undefined;
+    });
+    return NextResponse.json(await pending, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {

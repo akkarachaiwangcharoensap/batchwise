@@ -1,5 +1,5 @@
 "use client";
-import Button from "./ui/Button";
+import Button, { ToggleButton } from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 import InfoTip from "./InfoTip";
 import StoreLogo from "./StoreLogo";
@@ -99,6 +99,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
 
   return (
     <aside
+      id="browse-filters"
       ref={ref}
       className={`side${open ? " is-open" : ""}`}
       role={open ? "dialog" : undefined}
@@ -157,7 +158,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
               ))
             : null}
           {visibleMerchants.map((m) => (
-            <button
+            <ToggleButton
               key={m.value}
               type="button"
               className="pill"
@@ -169,15 +170,10 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
               <span className="filter-option-count">
                 {m.count.toLocaleString()}
               </span>
-              <span className="filter-option-check" aria-hidden="true">
-                {state.merchants.includes(m.value) && (
-                  <Icon name="check" size="sm" />
-                )}
-              </span>
-            </button>
+            </ToggleButton>
           ))}
           {extraMerchants.map((m) => (
-            <button
+            <ToggleButton
               key={m}
               type="button"
               className="pill"
@@ -187,10 +183,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
               <StoreLogo name={m} />
               <span className="filter-option-name">{m}</span>
               <span className="filter-option-count">0</span>
-              <span className="filter-option-check" aria-hidden="true">
-                <Icon name="check" size="sm" />
-              </span>
-            </button>
+            </ToggleButton>
           ))}
           {data && !visibleMerchants.length && !extraMerchants.length ? (
             <p className="fineprint">No stores match. Try another name.</p>
@@ -208,7 +201,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
         </div>
         <div className="pills freshness-options">
           {STORAGE_OPTIONS.map((o) => (
-            <button
+            <ToggleButton
               key={o.key}
               type="button"
               className="pill"
@@ -222,7 +215,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
                   {(storageCounts.get(o.key) ?? 0).toLocaleString()}
                 </span>
               ) : null}
-            </button>
+            </ToggleButton>
           ))}
         </div>
       </section>
@@ -307,7 +300,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
         />
         <div className="pills">
           {Object.entries(COMPARISON_LABELS).map(([key, label]) => (
-            <button
+            <ToggleButton
               type="button"
               key={key}
               className="pill"
@@ -344,7 +337,7 @@ const FiltersPanel = forwardRef<HTMLElement, Props>(function FiltersPanel(
                   ?.find((v) => v.value === key)
                   ?.count.toLocaleString() ?? "0"}
               </span>
-            </button>
+            </ToggleButton>
           ))}
         </div>
         <FilterCheckbox

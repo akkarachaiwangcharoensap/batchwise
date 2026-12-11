@@ -1,5 +1,5 @@
 "use client";
-import { IconButton } from "./ui/Button";
+import { IconButton, ToggleButton } from "./ui/Button";
 import DisclosureTitle from "@/components/DisclosureTitle";
 import Link from "next/link";
 import { statscanProductUrl } from "@/lib/statscan-link";
@@ -606,7 +606,7 @@ export default function BenchmarkLookup({
               role="group"
               aria-label="Reference source"
             >
-              <button
+              <ToggleButton
                 ref={changeRef}
                 type="button"
                 className="reference-action"
@@ -618,8 +618,8 @@ export default function BenchmarkLookup({
                 }}
               >
                 Statistics Canada
-              </button>
-              <button
+              </ToggleButton>
+              <ToggleButton
                 type="button"
                 className="reference-action"
                 aria-pressed={pickerSource === "custom"}
@@ -631,7 +631,7 @@ export default function BenchmarkLookup({
                 }}
               >
                 Custom
-              </button>
+              </ToggleButton>
             </div>
             {pickerSource === "custom" ? (
               <div className="custom-reference-picker">
@@ -1201,7 +1201,7 @@ export default function BenchmarkLookup({
                         "lb",
                       ] as const
                     ).map((unit) => (
-                      <button
+                      <ToggleButton
                         type="button"
                         key={unit}
                         aria-pressed={
@@ -1217,7 +1217,7 @@ export default function BenchmarkLookup({
                         {unit === "series"
                           ? `Series unit (${nativeBasis?.label})`
                           : `per ${unit}`}
-                      </button>
+                      </ToggleButton>
                     ))}
                   </div>
                 </div>

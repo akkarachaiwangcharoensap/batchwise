@@ -67,8 +67,8 @@ def test_strict_schema_and_suspicious_units_are_separate():
         ext.validate({**FIELDS, "reference_id": "invented"})
     assert ext.warnings({**FIELDS, "quantity_text": "4.50", "conditions": ["Limit 2", "Limit 2"]})
     assert ext.warnings(FIELDS) == []
-    assert "membership" in ext.warnings(FIELDS, {"evidence": {"prePriceText": "Member Price"}})[0]
-    assert "quantity limit" in ext.warnings(FIELDS, {"evidence": {"text": "Limit 2 packages"}})[0]
+    assert ext.warnings(FIELDS, {"evidence": {"prePriceText": "Member Price"}}) == []
+    assert ext.warnings(FIELDS, {"evidence": {"text": "Limit 2 packages"}}) == []
     assert ext.metrics([])["independent_accuracy"] is None
     assert ext.metrics([])["reference_precision"] is None
 
@@ -240,3 +240,10 @@ def test_ocr_cache_is_independent_of_vision_prompt_model_and_resize(evidence, tm
     assert cached["inference_calls"] == 0 and cached["cache_hits"] == 3 and len(calls) == 3
     assert cached["settings"]["model"] is None
     assert cached["settings"]["preprocessing"] == "original-png-v1"
+
+
+def test_purchase_terms_do_not_create_evidence_warnings():
+    fields = {**FIELDS, "conditions": ["Valid Nov 12, 2026", "Buy 6", "Buy 6"]}
+    item = {"name": fields["product"], "price": 2}
+    fields.update(price_text="$2", quantity_text="1 kg")
+    assert ext.validate_evidence(fields, f"{fields['product']} 1 kg $2", item) == []

@@ -238,7 +238,6 @@ export function productBenchmark(
     return payload;
   if (b.unit && unit && unit !== b.unit) return null;
   if (
-    b.conditional ||
     b.stale ||
     b.confidence !== "high" ||
     typeof price !== "number" ||

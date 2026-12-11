@@ -8,8 +8,15 @@ import sys
 from grocery_pipeline.common.config import Config
 from grocery_pipeline.common.db import atomic_json, digest, lock, now, read_json
 from grocery_pipeline.enrichment.capture import source_inventory
-from grocery_pipeline.enrichment.clarification import VERSION as CLARIFICATION_VERSION, validate_labels
+from grocery_pipeline.enrichment.clarification import (
+    VERSION as CLARIFICATION_VERSION,
+    validate_labels,
+    reference_query,
+)
+from grocery_pipeline.enrichment.application import VERSION as VALIDATION_VERSION
+from grocery_pipeline.enrichment.reference import VERSION as REFERENCE_VERSION
 from grocery_pipeline.enrichment.history import identity
+from grocery_pipeline.enrichment.extract import current_review_notes
 
 HASH = re.compile(r"[a-f0-9]{64}")
 
@@ -131,6 +138,8 @@ def inspect(config, item_id, scope=None, snapshot=None):
         bool(clarification.get("revision"))
         and record.get("clarification", {}).get("revision") == clarification["revision"]
         and record.get("checkpoint", {}).get("clarification_policy") == CLARIFICATION_VERSION
+        and record.get("checkpoint", {}).get("validation_policy") == VALIDATION_VERSION
+        and record.get("checkpoint", {}).get("reference_policy") == REFERENCE_VERSION
     )
     applied_fields = (
         list(
@@ -143,10 +152,11 @@ def inspect(config, item_id, scope=None, snapshot=None):
     )
     complete = current and record.get("stages", {}).get("application") == "done"
     updates = record.get("clarified_updates", {})
-    review = list(dict.fromkeys(record.get("issues", []) + applied.get("review", [])))
-    if complete and clarification.get("text") and not updates:
+    review = current_review_notes(list(dict.fromkeys(record.get("issues", []) + applied.get("review", []))))
+    requested_reference = reference_query(clarification.get("text", ""))
+    if complete and clarification.get("text") and not updates and not requested_reference:
         review.append(
-            "No explicit field was resolved. Enter the intended name, price, pricing unit or package size on its own labelled line."
+            "No clear product detail was found. Describe one product, such as “Navel oranges”, or include one price and package size or pricing unit."
         )
     return {
         "scope": scope,
@@ -163,6 +173,7 @@ def inspect(config, item_id, scope=None, snapshot=None):
         "clarified_fields": [field for field in applied_fields if field in updates],
         "review": review,
         "clarification_applied": complete,
+        "reference_query": requested_reference,
     }
 
 
@@ -232,6 +243,10 @@ def main():
             result = {
                 "recovery": inspect(config, request["item_id"], request.get("scope"), request.get("snapshot"))
             }
+        elif request.get("action") == "match_reference":
+            from grocery_pipeline.enrichment.reference import clarification_match
+
+            result = {"reference_match": clarification_match(config, request["query"], request["offer"])}
         else:
             recovery = prepare(config, request)
             saved = True
@@ -249,7 +264,7 @@ def main():
                     else {}
                 ),
             )
-            result = {"job": job, "saved": True}
+            result = {"job": job, "saved": True, "submission_revision": recovery["revision"]}
     except RecoveryConflict as error:
         result = {"status": 409, "error": str(error), "saved": saved}
     except (ValueError, TypeError, KeyError) as error:

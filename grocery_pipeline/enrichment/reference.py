@@ -1,12 +1,70 @@
 """Name-only suggestions from the small local model, checked against the catalog."""
 
 import json
+import re
+import sqlite3
 
 from grocery_pipeline.common.db import readonly
 from grocery_pipeline.enrichment.extract import chat_completion, normalize
 from grocery_pipeline.matcher.persist import seeds
 from grocery_pipeline.matcher.score import choose, eligible_products, safe_quantity
-from grocery_pipeline.product_details import source_row
+from grocery_pipeline.product_details import source_row, comparison_row
+
+VERSION = "effective-offer-reference-2"
+
+
+def clarification_match(config, query: str, offer: dict) -> dict:
+    """Resolve a requested catalogue identity; never synthesize quantity or price evidence."""
+    if not isinstance(query, str) or not 1 <= len(query.strip()) <= 300:
+        raise ValueError("Describe one reference of at most 300 characters.")
+    if not config.statscan.is_file():
+        return {"status": "unavailable"}
+    try:
+        with readonly(config.statscan) as catalog:
+            products = [dict(row) for row in catalog.execute("SELECT * FROM products")]
+            generation = catalog.execute(
+                "SELECT generation_id FROM ingest_runs ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+    except (OSError, sqlite3.Error):
+        return {"status": "unavailable"}
+    if not products or not generation:
+        return {"status": "unavailable"}
+    unit = offer.get("calc_unit")
+    compatible = [p for p in products if not unit or p["canonical_unit"] == unit]
+    exact = [
+        p for p in products if query == p["product_id"] or normalize(query) == normalize(p["original_label"])
+    ]
+    if exact and not any(p in compatible for p in exact):
+        return {"status": "incompatible"}
+    selected = exact[0] if len(exact) == 1 else None
+    if selected is None:
+        from flyer_ingest import categorize
+
+        category = categorize(query, "", "", "")
+        basis = offer.get("calc_basis") or ""
+        package = re.fullmatch(r"package size '([^']+)'", basis)
+        name = query + (" " + package[1] if package else "")
+        candidate = {
+            **offer,
+            "name": name,
+            "brand": "",
+            "category": category["category"]
+            if category["category_confidence"] in {"high", "medium"}
+            else offer.get("category"),
+            "category_confidence": "high",
+        }
+        seed = seeds(config, {p["product_id"] for p in products})
+        options = eligible_products(candidate, compatible, seed)
+        chosen = choose(candidate, compatible, seed)["product_id"]
+        selected = next((p for p in compatible if p["product_id"] == chosen), None)
+        if selected is None:
+            return {"status": "ambiguous" if len(options) > 1 else "no_match"}
+    return {
+        "status": "matched",
+        "product_id": selected["product_id"],
+        "label": selected["original_label"],
+        "generation": generation[0],
+    }
 
 
 def verified_capture(item):
@@ -42,13 +100,16 @@ def shortlist(config, item):
     if not products:
         return None
     seed = seeds(config, product_ids)
-    source = {**source, "category": item["category"], "category_confidence": "high"}
+    source = comparison_row(
+        source,
+        {**item.get("reference_updates", {}), "category": item["category"], "category_confidence": "high"},
+    )
     names = sorted({option[1]["display_name"] for option in eligible_products(source, products, seed)})
     if not 1 <= len(names) <= 8:
         return None
     selected = choose(source, products, seed)["product_id"]
     expected = next((p for p in products if p["product_id"] == selected), None)
-    return evidence["title"], names, expected
+    return source["name"], names, expected
 
 
 def classify_reference(server, title, names, expected, *, clarification=None):
