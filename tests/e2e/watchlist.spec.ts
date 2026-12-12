@@ -30,7 +30,9 @@ for (const width of [390, 1280]) {
     await expect(page.locator(".watch-group-heading")).toContainText(
       "Essentials",
     );
-    await page.getByLabel("Add a grocery").fill("Milk");
+    await page
+      .getByRole("combobox", { name: "Add a grocery", exact: true })
+      .fill("Milk");
     await page.getByRole("button", { name: "Add item", exact: true }).click();
     await page.getByText("Group settings", { exact: true }).click();
     await page.getByLabel("Group name", { exact: true }).fill("Pantry");
@@ -311,7 +313,10 @@ test("Browse search suggests offers but waits for submission to filter results",
     page.getByText("No current flyer items found.", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".tile")).toHaveCount(48);
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page
+    .getByRole("search", { name: "Search products", exact: true })
+    .getByRole("button", { name: "Search", exact: true })
+    .click();
   await expect(page).toHaveURL(/q=no-such-product/);
   await expect(page).toHaveURL(/province=ON/);
   await expect(page.locator(".tile")).toHaveCount(0);

@@ -73,7 +73,10 @@ export function NavigationBar({
             <Icon name="refresh" />
             Flyers &amp; analysis
           </Link>
-          <PlannerLink active={pathname === "/plan"} />
+          <PlannerLink
+            key={`${pathname}:${browseTo}`}
+            active={pathname === "/plan"}
+          />
           <NavigationMore pathname={pathname} browseTo={browseTo} />
         </div>
       </nav>

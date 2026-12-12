@@ -118,6 +118,7 @@
   .offer-panel:not([hidden]),
   .data-management > [role="tabpanel"]:not([hidden]),
   .nav-menu[open] > .nav-menu__items,
+  .watchlist-preview__panel:not([hidden]),
   .site-nav .flyer-suggestions {
     animation: reveal-section 180ms ease-out;
   }
@@ -1484,11 +1485,14 @@
   .site-nav .nav__brand {
     min-height: 44px;
   }
-  .site-nav__links > a {
+  .site-nav__links > a,
+  .site-nav__links > .watchlist-preview > .planner-link {
     @apply inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-3 text-sm font-medium text-muted hover:bg-slate-50 hover:no-underline;
   }
   .site-nav__links > a[aria-current="page"],
-  .site-nav__links > a[data-section="true"] {
+  .site-nav__links > .watchlist-preview > .planner-link[aria-current="page"],
+  .site-nav__links > a[data-section="true"],
+  .site-nav__links > .watchlist-preview > .planner-link[data-section="true"] {
     @apply bg-lavender font-semibold text-blueberry;
   }
   .detail > .nav__back {
@@ -1502,7 +1506,8 @@
   .site-nav__inner {
     padding-inline: 10px;
   }
-  .site-nav__links > a {
+  .site-nav__links > a,
+  .site-nav__links > .watchlist-preview > .planner-link {
     padding-inline: 8px;
   }
   .site-nav .nav__brand {
@@ -2555,7 +2560,8 @@
   .cart-link-label__short {
     display: inline;
   }
-  .site-nav__links > a {
+  .site-nav__links > a,
+  .site-nav__links > .watchlist-preview > .planner-link {
     padding-inline: 8px;
   }
   .site-nav .app-logo {
@@ -3801,6 +3807,7 @@ html {
     gap: 2px;
   }
   .site-nav__links > a,
+  .site-nav__links > .watchlist-preview > .planner-link,
   .site-nav .nav-menu > summary {
     padding-inline: 6px;
     font-size: 13px;
@@ -3835,6 +3842,7 @@ html {
 }
 @media (max-width: 380px) {
   .site-nav .site-nav__links > a,
+  .site-nav__links > .watchlist-preview > .planner-link,
   .site-nav .nav-menu > summary {
     padding-inline: 5px;
     font-size: 12px;
@@ -3851,6 +3859,165 @@ html {
 }
 
 /* Shared utilities stay secondary on all screens. */
+.watchlist-preview {
+  position: relative;
+  flex-shrink: 0;
+}
+.watchlist-preview__panel {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100dvh - var(--site-nav-height, 128px) - 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 8px 24px #162d2020;
+  white-space: normal;
+}
+.watchlist-preview__panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+/* Bridge the visual gap so the pointer can enter the preview without closing it. */
+.watchlist-preview__panel::before {
+  content: "";
+  position: absolute;
+  inset: -10px 0 auto;
+  height: 10px;
+}
+.watchlist-preview__heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.watchlist-preview__heading h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.watchlist-preview__heading > span {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.watchlist-preview__items {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px;
+}
+.watchlist-preview__items li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+}
+.watchlist-preview__items li + li {
+  border-top: 1px solid var(--line-soft);
+}
+.watchlist-preview__thumb {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.watchlist-preview__thumb .thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  aspect-ratio: 1;
+}
+.watchlist-preview__item {
+  flex: 1;
+  min-width: 0;
+}
+.watchlist-preview__item strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.watchlist-preview__items .is-complete strong {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+.watchlist-preview__item > span {
+  display: block;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.watchlist-preview__price {
+  flex: none;
+  align-self: flex-start;
+  text-align: right;
+  color: var(--color-blueberry-strong);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.watchlist-preview__price small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 400;
+}
+.watchlist-preview__note {
+  flex: none;
+  padding: 0 16px 12px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.watchlist-preview__note p + p {
+  margin-top: 4px;
+}
+.watchlist-preview__empty {
+  overflow-y: auto;
+  padding: 24px;
+  color: var(--ink-2);
+  text-align: center;
+  font-size: 13px;
+}
+.watchlist-preview__empty > .ui-icon {
+  display: block;
+  margin: 0 auto 12px;
+  color: var(--color-blueberry);
+}
+.watchlist-preview__empty strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink);
+}
+.watchlist-preview__footer {
+  flex: none;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line-soft);
+}
+.watchlist-preview__footer .btn {
+  width: 100%;
+  justify-content: center;
+}
+@media (max-width: 899px) {
+  .watchlist-preview {
+    position: static;
+  }
+  .watchlist-preview__panel {
+    right: 16px;
+  }
+}
+
 .nav-menu {
   position: relative;
   flex-shrink: 0;

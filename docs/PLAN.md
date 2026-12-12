@@ -7928,3 +7928,40 @@ flow tried to click Browse through the open header dropdown and timed out; it
 now dismisses that dropdown with Escape before switching search controls.
 The full browser suite was not run; its previously documented limitation still
 applies.
+
+## 70. Header watchlist preview (2026-12-12)
+
+Added a cart-style preview to the existing Watchlist navigation link, using the
+current rounded white panels, blueberry headings, teal action and shared product
+thumbnails. Hover or keyboard focus shows up to five entries across groups,
+including typed groceries, quantities, purchased state and explicitly labeled
+saved offer prices. Additional entries are counted, with a full-watchlist link
+and an empty/unavailable state. The preview reads the existing reactive planner
+store without requesting current prices or changing saved records.
+
+Short hover delays and a pointer bridge keep the panel usable while moving into
+it. Escape also works for a hover-open panel without moving external keyboard
+focus; focus leaving, outside clicks and navigation dismiss it. The item area
+scrolls on short viewports while the footer stays visible. Clicking or tapping
+the header link still opens `/plan` directly. Updated the user guide.
+
+Measured verification:
+
+- `npm run typecheck`: passed.
+- ESLint and Prettier checks for changed application/test files: passed.
+- 24 distinct scoped Playwright scenarios passed across final runs of
+  `watchlist-preview`, `navigation-workflow`, `watchlist` and `batchwise-branding`.
+  Preview coverage includes live saves/removals, empty state, keyboard focus and
+  Escape, pointer/outside dismissal, groups, purchased items, five-item limit,
+  short-viewport scrolling and touch navigation. Existing coverage checks saved
+  list behavior and Browse context. Header layouts passed from 320px to 1280px.
+- Reviewed populated preview captures at 320px and 1280px; preview bounds and
+  horizontal page overflow checks passed at 320px, 390px and 1280px.
+- `npm run check:repo` and `git diff --check`: passed.
+
+Corrected pre-existing ambiguous browser-test selectors for grocery inputs and
+the header Search button; the skip-link test now begins at a known focus target
+before using Shift+Tab. The navigation test accounts for the preview container.
+The sandbox initially blocked the fixture server's local port; scoped browser
+checks ran with elevated local-server permission. The full browser suite and
+production build were not run for this UI change.

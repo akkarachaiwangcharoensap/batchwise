@@ -172,6 +172,12 @@ chooses a group directly. In Watchlist (`/plan`), type a grocery need or select 
 flyer suggestion to save its exact offer. Re-selecting the same offer/group keeps
 its quantity and checkmark.
 
+Hover over **Watchlist** in the header, or focus it with the keyboard, for a
+preview of up to five items across your groups. The preview shows quantities,
+purchased items and saved offer prices. Prices are saved snapshots; open the
+full watchlist to check current offers. Press Escape to dismiss the preview.
+Clicking or tapping **Watchlist** opens the full list as before.
+
 Create groups, rename or reorder them in **Group settings**, move items, set
 quantities and check off purchases. Checkmarks survive refreshes. Removing an
 item offers Undo. Deleting a group keeps its items in a remaining group.

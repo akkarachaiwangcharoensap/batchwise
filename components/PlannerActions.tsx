@@ -6,26 +6,7 @@ import { itemName } from "@/lib/format";
 import { watchIds, saveToGroup } from "@/lib/watchlist";
 import { updatePlanner, usePlanner } from "@/lib/planner-store";
 import CartIcon from "./CartIcon";
-export function PlannerLink({ active = false }: { active?: boolean }) {
-  const { state } = usePlanner();
-  const count = state.lists.reduce((n, list) => n + list.entries.length, 0);
-  return (
-    <Link
-      href="/plan"
-      className="planner-link"
-      aria-current={active ? "page" : undefined}
-      title="View watchlist"
-      aria-label={`Deal watchlist${count ? `, ${count} items` : ""}`}
-    >
-      <CartIcon />
-      <span className="cart-link-label">
-        <span className="cart-link-label__full">Watchlist</span>
-        <span className="cart-link-label__short">List</span>
-      </span>
-      {count > 0 ? <span className="badge">{count}</span> : null}
-    </Link>
-  );
-}
+export { default as PlannerLink } from "./WatchlistPreview";
 export default function PlannerActions({
   item,
   showLabel = false,

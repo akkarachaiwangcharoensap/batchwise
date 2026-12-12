@@ -10,7 +10,9 @@ for (const width of [320, 1280]) {
     await expect(page.locator(".tile")).toHaveCount(48);
     const browseUrl = page.url();
     const nav = page.getByRole("navigation", { name: "Main navigation" });
-    const destinations = nav.locator(".site-nav__links > a");
+    const destinations = nav.locator(
+      ".site-nav__links > a, .watchlist-preview > .planner-link",
+    );
     await expect(destinations.nth(0)).toHaveAccessibleName("Browse");
     await expect(destinations.nth(1)).toHaveAccessibleName("Flyers & analysis");
     await expect(destinations.nth(2)).toHaveAccessibleName("Deal watchlist");

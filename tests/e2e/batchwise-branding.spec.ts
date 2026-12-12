@@ -8,7 +8,9 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     test.setTimeout(60000);
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/plan");
-    await page.getByLabel("Add a grocery", { exact: true }).fill("Rice");
+    await page
+      .getByRole("combobox", { name: "Add a grocery", exact: true })
+      .fill("Rice");
     await page.getByRole("button", { name: "Add item", exact: true }).click();
     await expect(page.locator(".watch-row")).toHaveCount(1);
     await editSavedPlan(page, (plan) => {
@@ -53,7 +55,8 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     ])
       expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
-    await page.keyboard.press("Tab");
+    await home.focus();
+    await page.keyboard.press("Shift+Tab");
     const skip = page.getByRole("link", {
       name: "Skip to content",
       exact: true,
