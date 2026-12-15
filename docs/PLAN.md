@@ -7965,3 +7965,325 @@ before using Shift+Tab. The navigation test accounts for the preview container.
 The sandbox initially blocked the fixture server's local port; scoped browser
 checks ran with elevated local-server permission. The full browser suite and
 production build were not run for this UI change.
+
+## 71. Watchlist page consistency and shopping views (2026-12-12)
+
+Reviewed the page against Browse, the shared utility-page header and the new
+header preview. The previous layout put group settings before adding groceries,
+used flat rows with inconsistent price emphasis, and hid thumbnails on phones.
+Reused `PageHeader`, existing buttons, disclosure controls and thumbnails. Group
+navigation, setup and grocery cards now use the app's white surfaces, quiet
+borders, blueberry headings and teal flyer prices. The add-grocery field has a
+visible label and precedes collapsed settings. Controls retain touch targets,
+with quantities/units/groups arranged for the available width. Saved offers and
+calculated estimates retain their separate labels. Unlinked grocery needs use a
+neutral status, rather than warning colors.
+
+Added per-group shopping progress and All / To get / Purchased views. These are
+presentation filters: saved ordering, quantities, groups, offer snapshots and
+sharing options remain intact. Adding a grocery and switching/deleting groups
+reset the view to All. Switching groups clears the unsaved grocery draft. When a
+checkbox removes its row from the current view, focus moves to the next grocery
+or the selected filter. Empty filtered views explain where the saved items are
+and offer Show all items. Browse links reuse saved browsing context. Empty groups
+do not offer an enabled price-check action or claim prices were checked.
+
+Measured verification:
+
+- `npm run typecheck`: passed.
+- ESLint and Prettier checks for changed application, test and user-guide files,
+  `npm run check:repo` and `git diff --check`: passed.
+- 30 distinct scoped browser scenarios passed across verification runs: the
+  27-scenario watchlist/layout/sharing/header-preview/branding run, plus three
+  existing Watchlist/tab/disclosure state scenarios. Follow-up runs after the
+  phone spacing pass passed all 15 watchlist/layout/sharing scenarios, then eight
+  layout/disclosure scenarios and the final five layout scenarios.
+- New layout coverage checks view counts, purchased state, progress, keyboard
+  focus, filtered empty states, adding from a filtered view, draft reset,
+  persistence, touch-target heights, single-row view controls and horizontal
+  overflow at 320px, 390px, 768px and 1280px. Existing checks cover price edits,
+  original snapshots, group deletion/Undo, references and PDF/email/text exports.
+- Reviewed final populated captures at 320px and 1280px. The print layout remains
+  separate from screen cards; PDF output passed at phone and desktop widths.
+
+The first new test used Playwright's `check()` on a checkbox whose filtered row
+disappears immediately; it now clicks and verifies the resulting view and focus.
+Updated two pre-existing sharing-test input selectors to target the combobox
+instead of also matching its search form. Browser checks used elevated permission
+for the local fixture server. The full browser suite and production build were
+not run for this UI revision.
+
+## 72. Confirm group deletion and condense the watchlist (2026-12-12)
+
+Added a native confirmation before deleting a group. It names the selected
+group, the item count and the destination group, and states that items are kept.
+Empty groups receive an empty-group explanation. Cancel exits before updating
+the planner; the last group remains protected. Existing capacity checks and
+item/checkmark preservation still apply.
+
+Moved Group settings alongside group navigation. Group names/counts use tighter
+controls, and New group/Group settings share available space on phones. Reduced
+page, setup and card spacing; the setup heading and add-grocery field share a
+row on wider screens. Availability sits with each product heading, offer price
+labels share a line, and quantity/unit/group controls and estimates use compact
+rows. The redundant Group selector is omitted when there is only one group.
+The offer unit is labeled Offers. Item disclosures retain their arrows and
+expanded states while dropping redundant Show/Hide text. Inputs and disclosure
+targets retain their 44px minimum height. Updated the user guide.
+
+Measured verification:
+
+- `npm run typecheck`, scoped ESLint/Prettier, `npm run check:repo` and
+  `git diff --check`: passed.
+- 17 watchlist/layout/sharing browser scenarios passed, including confirmation
+  cancel/accept at 320px and 1280px, persistence after cancellation, movement of
+  checked items after confirmation, last-group protection, quantity corrections,
+  saved offer handling and PDF/text/email export behavior.
+- Final compact group-control checks passed all 10 layout/confirmation/disclosure
+  scenarios, including three existing toggle/disclosure-state checks.
+- Reviewed desktop/phone captures. In the two-item fixture, offer/typed card
+  heights measured 403/248px at 320px and 261/192px at 1280px. These are fixture
+  measurements, not size guarantees for arbitrary product text or open details.
+- Layout checks passed at 320px, 390px, 768px and 1280px, including control target
+  heights, view-control alignment and no horizontal page overflow.
+
+Browser checks used the local fixture server with elevated port permission.
+The full browser suite and production build were not run for this follow-up.
+
+## 73. Compare-other-offers investigation and proposed solutions (2026-12-12)
+
+Status: investigation/design checkpoint only. The user explicitly requested no
+duplicate-offer fix yet. No comparison queries, offer grouping, flyer ingestion,
+source records, refresh jobs or schedules were changed in this investigation.
+
+Read-only findings from the configured `FLYER_DB` (the Desktop source configured
+in `.env.local`, rather than the older repository-root database):
+
+- 8,779 item rows, 37 flyers and nine fetch runs. With the browser's Toronto
+  calendar-day interpretation on December 12, 2,487 offers are active and 6,292
+  are expired. All active rows were seen in run 9, a successful fetch completed
+  December 12 at 13:30:53 UTC (08:30:53 Eastern). Their flyers' successful
+  `items_fetched_at` values span 13:30:43–13:30:53 UTC.
+- Zero duplicate `(flyer_id, source_item_id)` identities. The schema enforces
+  this unique pair; ingest upserts it, de-duplicates repeated response IDs and
+  removes disappeared IDs after a successful nonempty flyer synchronization.
+  Re-fetching stable source IDs updates rows rather than appending copies.
+  New source IDs remain separate source evidence. Empty/error responses can
+  retain earlier data, and expired flyers are retained by default.
+- Among active price-bearing entries with names, 217 clusters (458 rows) have
+  identical stored merchant/name/brand/description/prices/terms/dates/quantity
+  and storage facts. Comparing raw payloads too, excluding only delivery IDs,
+  artwork URLs and page coordinates, leaves 214 clusters (451 rows; 237 extra
+  appearances). Every such cluster is within one flyer, not accumulated copies
+  across repeated runs. These are audit candidates; applied product/price
+  corrections were not included in this source-only equivalence check.
+- Examples: Food Basics' MAXWELL HOUSE GROUND COFFEE at $15.99 has four matching
+  appearances in source flyer 8260163; Metro's GAIN LAUNDRY DETERGENT, SOFTENER
+  OR BEADS at $8.99 has eight in source flyer 8260765. Each appearance has its
+  own source item ID and was fetched on December 12.
+
+Code-path findings:
+
+- `plannerOffers()` reads retained local data. Its search window includes offers
+  ending within the previous day and starting within eight days, with a bounded
+  result list. Separately requested saved IDs can be expired, so original saved
+  offers remain available for display and recovery.
+- `ShoppingPlanner` applies `activeOffer()` before passing alternatives to the
+  row: complete start/end dates must include today. Consequently, saved expired
+  offers stay in the main watchlist but are not offered as current alternatives.
+  Validity is calendar-day based; exact timestamp/boundary behavior is not the
+  same as a successful internet price verification.
+- Neither search nor the client requires a recent successful fetch. An older
+  stored offer with still-valid dates can be an alternative. In the inspected
+  snapshot all active offers were fetched today, so staleness does not explain
+  these particular repeats. Check prices reads local data; it does not fetch.
+- The shared `VISIBLE_OFFERS_CTES` suppresses strictly matching republished flyer
+  editions. It deliberately retains differing placement/terms, and takes a fast
+  path for a single edition. It does not suppress repeated product placements
+  inside one flyer. Existing duplicate tests explicitly protect placements.
+- The row includes the selected offer once, followed by candidates whose item ID
+  differs. Different source IDs for the same stated offer remain visible, and
+  only the first eight appearances are displayed. Product queries are token
+  searches, not guarantees of equivalent brand/package/conditions.
+
+Proposed plan after authorization:
+
+1. Define a watchlist-specific exact-offer equivalence key using flyer/location,
+   all price/package/brand/variant/conditional terms, unknown raw conditions and
+   applied corrections. Ignore only delivery identity, artwork and placement.
+   Missing or conflicting evidence stays separate. Preserve the shared Browse
+   duplicate policy, raw rows and exact saved item IDs.
+2. Return additive grouping/fetch metadata and group comparison appearances
+   before the eight-row display limit. Retain the selected saved ID as the
+   representative when present and keep links to underlying source occurrences.
+   Account for aliases before changing any API candidate limit; duplicate rows
+   must not crowd unique alternatives out of a bounded query. Show the current
+   selection distinctly from actual alternatives.
+3. Show per-flyer successful fetch time, using `items_fetched_at`, not just
+   `last_seen_at`, `updated_at` or the latest global run. Selective refreshes and
+   failed/empty responses make those other timestamps unsafe freshness proxies.
+   Keep explicit expiry/upcoming/unverified distinctions.
+4. Verify exact repeats collapse while different prices, package sizes, brands,
+   membership terms, locations and dates remain distinct. Cover saved aliases,
+   manual corrections, missing payloads, candidate limits, selective/failed
+   refreshes, time-zone boundaries and original item/back-navigation behavior.
+
+Solution choices:
+
+- Recommended: exact-repeat presentation grouping plus fetch-age labels. Keep
+  currently valid older data available with an age warning; offer a recent-only
+  filter if wanted. This fits offline use and selective refreshes.
+- Strict alternative: the same grouping, with a configured recent-fetch cutoff
+  (for example, 48 hours) for alternatives. Older saved offers remain in the
+  watchlist, but valid offers from stores not recently refreshed can disappear
+  from comparison. The threshold is a proposed policy, not existing behavior.
+- A broader product-family comparison could later organize different stores,
+  sizes and prices into expandable groups. This requires additional identity
+  rules and is a larger change than removing exact repeated placements.
+
+No database cleanup is proposed: the evidence supports repeated source
+placements, and source IDs/history/edits must remain usable. Baseline duplicate
+tests passed unchanged (six tests). This is not approval to implement the plan.
+
+## 74. Concise, store-grouped email summaries (2026-12-12)
+
+Implemented the separately authorized email update. Email drafts group selected
+groceries by store across watchlist groups, preserve individual quantities and
+checkmarks, and put unassigned groceries under Choose a store. The summary uses
+store/checklist/price/expiry/comparison emoji, combines price and expiry, omits
+empty-reference boilerplate and shortens repeated comparison arithmetic. It
+retains basis, reference attribution, geography, month, confidence and caveats.
+Full plain-text downloads and print/PDF keep their existing detailed group view.
+
+The existing email link uses `mailto`, whose body is specified as plain text in
+[RFC 6068](https://www.rfc-editor.org/rfc/rfc6068#section-2). Added Copy formatted
+email using both HTML and plain-text clipboard representations, supported by
+the [Clipboard write API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/write).
+Store headings, product names and prices use real bold HTML. Unsupported rich
+copy falls back to plain text with an honest message. Preview email shows the
+escaped formatted content and also provides a manual-copy fallback. No email is
+sent by the app or by the agent. Updated the user guide.
+
+Measured verification:
+
+- Five checklist/email unit tests and six unchanged duplicate baseline tests:
+  11 passed. Email coverage includes cross-group store grouping, separate
+  quantities/checkmarks, unknown stores, UTF-8, long lists, HTML escaping,
+  control-character handling, provenance and price/availability caveats.
+- Six sharing browser scenarios passed. They cover phone/desktop store grouping,
+  HTML plus plain-text clipboard payloads, bold markup, unsupported-format
+  fallback, existing references/custom edits/removal, PDF and text downloads.
+  Reviewed email-preview captures at 390px and 1280px; no page overflow.
+- TypeScript, scoped ESLint/Prettier and Git whitespace checks: passed.
+
+Browser checks used elevated permission for the local fixture server. The full
+browser suite and production build were not run for this email-only change.
+
+## 75. Exact watchlist comparison grouping and fetch-age labels (2026-12-12)
+
+The user authorized the recommended presentation grouping and fetch-age labels.
+Implemented a watchlist-specific payload/key that ignores only delivery IDs,
+artwork and placement while retaining all unknown terms, source/effective facts
+and applied corrections. Groups are scoped to one flyer and its location set;
+incomplete payloads/prices/dates stay separate. The existing shared Browse and
+republished-edition duplicate policy is unchanged.
+
+Planner search groups before its 500-result limit, prefers requested saved IDs
+as representatives and retains every grouped source item-page ID in additive
+metadata. Saved rows are still retrieved individually. The client recognizes
+saved aliases, keeps the selected item ID, groups before the eight-offer display
+limit and marks Current selection explicitly. An expandable appearance count
+links to each original item page. Derived group/fetch metadata is omitted from
+new saved snapshots; original item IDs, quantities and source links remain.
+No source records, database schemas, ingest invocation or schedules changed.
+
+Added per-flyer successful `items_fetched_at` metadata and live relative fetch
+labels. Labels identify downloads at least 48 hours old as older data, expose
+the exact Eastern-time timestamp on the time element and handle missing/invalid
+or implausibly future timestamps as unavailable. Age never filters otherwise
+valid offers. Alternative expiry dates are visible; existing client date-validity
+filtering and retained expired saved rows remain intact. Updated API/user docs.
+
+Measured verification:
+
+- `npm test`: 202 passed, including seven new comparison/group/fetch-age tests
+  and the unchanged Browse duplicate tests. Coverage includes distinct prices,
+  quantities, brands, unknown conditions, dates, storage, flyers/locations,
+  incomplete payloads, conflicting manual prices, exact source-link retrieval,
+  saved aliases, snapshot metadata and fetch timestamps independent of listing
+  or item-update times. A 550-repeat fixture retains its distinct alternatives;
+  a 502-distinct-group fixture remains bounded and includes the requested saved
+  ID with an honest truncation flag.
+- 22 scoped browser scenarios passed across comparison, watchlist, layout and
+  header-preview suites. New 320px/1280px scenarios use isolated fixture source
+  rows and exercise real API grouping, old/unknown fetch labels, expired-offer
+  exclusion, source appearance links, Back navigation, switching deals,
+  quantities, persistence and horizontal overflow.
+- A read-only backup of the configured real source was queried in an isolated
+  temporary directory without applying personal correction files. Food Basics'
+  four Maxwell House coffee placements become one comparison with all four IDs;
+  Metro's separate coffee price remains another offer. Metro's eight Gain
+  placements become one comparison with all eight IDs. Successful fetch times
+  match the earlier audit. The configured source database was opened read-only
+  and was not modified.
+- TypeScript, scoped ESLint/Prettier, repository checks and Git whitespace checks:
+  passed. Reviewed phone/desktop comparison captures. Browser checks used the
+  local fixture server with elevated port permission.
+
+The first new separate-flyer test accidentally created identical republished
+editions, which the existing policy correctly suppressed. It now uses distinct
+edition evidence to test the new grouping boundary without relaxing that policy.
+The full browser suite and production build were not run for this change.
+
+## 76. Plain, readable phone email (2026-12-12)
+
+Simplified the email at the user's request. Store-grouped summaries now put the
+product name, quantity, displayed price and expiry on separate lines, with blank
+lines between items and store headings. Removed reference, confidence,
+comparison, arithmetic and benchmark-footnote text from email only. Kept brief
+expired/upcoming labels. A dedicated display-price field avoids carrying the
+calculation basis into email while preserving the source price's stated terms.
+Print/PDF and full text downloads retain their detailed content.
+
+Formatted copying now uses 22px bold store headings, 18px item paragraphs,
+explicit HTML line breaks, 1.6 line spacing and 24px paragraph separation.
+Plain email bodies use CRLF breaks, including blank lines, as required by
+[RFC 6068 section 5](https://www.rfc-editor.org/rfc/rfc6068#section-5).
+The sharing help and user guide explicitly distinguish plain-text email links
+from Copy formatted email for larger, bold text.
+
+Measured verification: five checklist/email unit tests and six sharing browser
+scenarios passed. Checks cover encoded CRLF blank lines, removal of reference and
+comparison content, preservation of item/quantity/store grouping and price
+terms, escaped HTML, actual preview font sizes, rich/plain clipboard fallback,
+phone/desktop overflow and existing full-text/PDF behavior. Reviewed the 390px
+email preview; TypeScript, scoped ESLint/Prettier, repository and whitespace
+checks passed. Browser tests used the isolated local fixture server with
+elevated port permission. Native iPhone Mail, the full browser suite and a
+production build were not run.
+
+## 77. One grocery view and clear all lists (2026-12-12)
+
+Removed the All / To get / Purchased view controls and their filtered empty
+states. Each group now shows all its groceries together; checkboxes and shopping
+progress remain. Removed the associated filter state, focus-switching code and
+unused styles, with a compact gap between the add form and item cards.
+
+Added **Clear all lists** beside the page actions. Confirmation states the total
+item count, includes checked-off groceries across every group, and explains that
+group names remain and clearing cannot be undone. One saved-plan update empties
+all group entries while preserving group metadata, active selection and price
+watch rules. The action works from an empty selected group if other groups have
+items, and is disabled when every group is empty or saved data is unavailable.
+Only a successful clear dismisses the existing item-removal Undo and input draft.
+The agent did not clear real user lists or change source databases.
+
+Measured verification: 28 browser scenarios passed across watchlist layout,
+group/checklist persistence, navigation preview and shopping sharing. New phone
+and desktop scenarios verify cancel leaves saved data unchanged, confirm clears
+checked and unchecked groceries in other groups, old Undo is dismissed, group
+metadata and price watches survive, and empty lists persist after reload.
+Responsive layout checks passed at 320, 390, 768 and 1280px; reviewed the 320px
+screenshot. TypeScript, scoped ESLint/Prettier, repository and whitespace checks
+passed. Browser tests used isolated fixture databases and elevated local port
+permission. The full browser suite and production build were not run.

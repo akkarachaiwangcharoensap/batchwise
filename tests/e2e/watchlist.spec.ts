@@ -37,6 +37,7 @@ for (const width of [390, 1280]) {
     await page.getByText("Group settings", { exact: true }).click();
     await page.getByLabel("Group name", { exact: true }).fill("Pantry");
     await expect(page.locator(".watch-group-heading h2")).toHaveText("Pantry");
+    page.once("dialog", (dialog) => dialog.accept());
     await page
       .getByRole("button", { name: "Delete group, keep items" })
       .click();

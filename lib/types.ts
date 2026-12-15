@@ -1,4 +1,7 @@
 export interface FlyerItem {
+  /** Live planner metadata; never replaces the source item ID. */
+  comparison_group?: { key: string; source_item_ids: number[] };
+  items_fetched_at?: string | null;
   comparison_preview?: Benchmark | null;
   provenance?: ItemProvenance;
   benchmark?: Benchmark | null;

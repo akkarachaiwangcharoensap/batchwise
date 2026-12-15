@@ -19,6 +19,7 @@ import {
   checklistText,
   shoppingChecklist,
   shoppingProductDetails,
+  shoppingEmail,
 } from "@/lib/shopping-checklist";
 
 export default function ShoppingListShare({ state }: { state: PlannerState }) {
@@ -146,10 +147,17 @@ export default function ShoppingListShare({ state }: { state: PlannerState }) {
               ? "Not verified — check the product before relying on a comparison"
               : "No reference selected";
     const details = shoppingProductDetails(item, b, availability, reason);
-    return { store: item.merchant, details };
+    return {
+      store: item.merchant,
+      details,
+      emailPrice:
+        item.price_display ||
+        (item.price == null ? "Price not stated" : `$${item.price.toFixed(2)}`),
+    };
   });
   const text = checklistText(groups);
   const mailto = checklistMailto(groups);
+  const email = shoppingEmail(groups);
   const count = groups.reduce((n, group) => n + group.rows.length, 0);
   function download() {
     const url = URL.createObjectURL(
@@ -237,18 +245,39 @@ export default function ShoppingListShare({ state }: { state: PlannerState }) {
                 disabled={!count || checking}
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(text);
+                    if (
+                      !navigator.clipboard?.write ||
+                      typeof ClipboardItem === "undefined"
+                    )
+                      throw new Error("Rich copy unavailable");
+                    await navigator.clipboard.write([
+                      new ClipboardItem({
+                        "text/html": new Blob([email.html], {
+                          type: "text/html",
+                        }),
+                        "text/plain": new Blob([email.text], {
+                          type: "text/plain",
+                        }),
+                      }),
+                    ]);
                     setMessage(
-                      "Shopping list copied. Paste it into your email.",
+                      "Formatted email copied. Paste it into your email draft.",
                     );
                   } catch {
-                    setMessage(
-                      "Copy was unavailable. Select the text below or download a copy.",
-                    );
+                    try {
+                      await navigator.clipboard.writeText(email.text);
+                      setMessage(
+                        "Plain-text email copied. This browser could not copy bold formatting.",
+                      );
+                    } catch {
+                      setMessage(
+                        "Copy was unavailable. Open Preview email to select the summary, or use Email list.",
+                      );
+                    }
                   }
                 }}
               >
-                Copy list
+                Copy formatted email
               </button>
               <button
                 className="reference-action"
@@ -261,9 +290,19 @@ export default function ShoppingListShare({ state }: { state: PlannerState }) {
             </div>
             <p>
               Print / PDF opens the print dialog. Email list opens a draft in
-              your email app.
+              your email app with plain text and blank lines. For larger text
+              and bold store names, use Copy formatted email and paste into your
+              draft.
             </p>
             {message ? <p role="status">{message}</p> : null}
+            <details>
+              <summary>Preview email</summary>
+              <section
+                aria-label="Email summary"
+                className="shopping-email-preview"
+                dangerouslySetInnerHTML={{ __html: email.html }}
+              />
+            </details>
             <details>
               <summary>Preview shopping list</summary>
               <textarea

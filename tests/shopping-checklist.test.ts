@@ -5,6 +5,7 @@ import {
   checklistText,
   checklistMailto,
   shoppingProductDetails,
+  shoppingEmail,
 } from "../lib/shopping-checklist";
 import type { PlannerState } from "../lib/planner";
 import type { Benchmark, FlyerItem } from "../lib/types";
@@ -50,7 +51,10 @@ test("shopping checklist honors group and completion choices without leaking pri
   assert.ok(!text.includes("/item/"));
   const url = checklistMailto(groups);
   assert.ok(url.startsWith("mailto:?subject="));
-  assert.equal(new URL(url).searchParams.get("body"), text);
+  assert.equal(
+    new URL(url).searchParams.get("body"),
+    shoppingEmail(groups).text,
+  );
   assert.equal(state.lists[0].entries[1].checked, true);
 });
 test("email export never truncates a large shopping list or accepts line breaks in names as headers", () => {
@@ -67,8 +71,111 @@ test("email export never truncates a large shopping list or accepts line breaks 
   ];
   const url = checklistMailto(groups);
   assert.ok(url.length > 1800);
-  assert.equal(new URL(url).searchParams.get("body"), checklistText(groups));
+  assert.equal(
+    new URL(url).searchParams.get("body"),
+    shoppingEmail(groups).text,
+  );
   assert.ok(checklistText([{ name: "A\nB", rows: [] }]).includes("A B"));
+});
+
+test("email groups by store across lists without combining quantities or dropping checkmarks", () => {
+  const row = {
+    name: "Apples",
+    quantity: "1 offer(s)",
+    store: "Store B",
+    checked: false,
+    emailPrice: "$2.00",
+    details: [
+      "Flyer price: $2.00 · 1 kg",
+      "Expires: Dec 16, 2026",
+      "Reference: No reference selected",
+    ],
+  };
+  const groups = [
+    {
+      name: "Weekly",
+      rows: [
+        row,
+        { ...row, name: "Milk", store: "Store A" },
+        { ...row, name: "Bread", store: "" },
+      ],
+    },
+    {
+      name: "Pantry",
+      rows: [{ ...row, store: " store  b ", quantity: "2 kg", checked: true }],
+    },
+  ];
+  const email = shoppingEmail(groups);
+  assert.equal(email.text.match(/🏪 Store B/g)?.length, 1);
+  assert.ok(
+    email.text.indexOf("🏪 Store A") < email.text.indexOf("🏪 Store B"),
+  );
+  assert.ok(
+    email.text.indexOf("📝 Choose a store") > email.text.indexOf("🏪 Store B"),
+  );
+  assert.match(email.text, /☐ Apples\r\nQty: 1 offer · Weekly/);
+  assert.match(email.text, /☑ Apples\r\nQty: 2 kg · Pantry/);
+  assert.match(email.text, /💵 \$2.00\r\n📅 Ends Dec 16, 2026\r\n\r\n/);
+  assert.match(checklistMailto(groups), /%0D%0A%0D%0A/);
+  assert.doesNotMatch(email.text, /No reference selected/);
+  assert.match(email.html, /<strong>🏪 Store B<\/strong>/);
+  assert.match(email.html, /<strong>Apples<\/strong>/);
+  assert.match(email.html, /💵 <strong>\$2.00<\/strong>/);
+  assert.match(email.html, /font-size:22px/);
+  assert.match(email.html, /font-size:18px/);
+  assert.match(email.html, /<br>Qty:/);
+  assert.equal(groups[1].rows[0].quantity, "2 kg");
+});
+
+test("simple email escapes untrusted text and removes reference and comparison details", () => {
+  const email = shoppingEmail([
+    {
+      name: "Shop\nBcc: nobody",
+      rows: [
+        {
+          name: '<img src=x onerror="alert(1)">',
+          quantity: "2 kg",
+          store: "Farm <Fresh>",
+          checked: false,
+          emailPrice: "$5.00 · members only",
+          details: [
+            "Flyer price: $5 (edited)",
+            "Reference: Statistics Canada · $4.00 per kg · Ontario · 2026-09 · high confidence",
+            "Comparison: 25.0% below reference · $1.00 per kg less · flyer $3.00 per kg",
+            "Saved price · availability unverified",
+            "Expired offer",
+            "Assumed pricing unit · Conditional offer",
+          ],
+        },
+      ],
+    },
+  ]);
+  assert.doesNotMatch(email.html, /<img|onerror="|<Fresh>/);
+  assert.match(email.html, /&lt;img/);
+  assert.match(email.html, /Farm &lt;Fresh&gt;/);
+  assert.doesNotMatch(email.text, /Shop\nBcc:/);
+  for (const term of [
+    "Ontario",
+    "2026-09",
+    "high confidence",
+    "Statistics Canada",
+    "availability unverified",
+    "Assumed pricing unit",
+    "Conditional offer",
+  ]) {
+    assert.ok(!email.text.includes(term));
+    assert.ok(!email.html.includes(term));
+  }
+  assert.match(email.text, /💵 \$5.00 · members only/);
+  assert.match(email.text, /⚠️ Expired offer/);
+  assert.doesNotMatch(
+    email.text,
+    /reference|comparison|calculated|confidence|📊/i,
+  );
+  assert.doesNotMatch(
+    email.html,
+    /reference|comparison|calculated|confidence|📊/i,
+  );
 });
 
 test("concise exports keep price, expiry and attributed comparisons without long product details", () => {

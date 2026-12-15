@@ -180,7 +180,18 @@ Clicking or tapping **Watchlist** opens the full list as before.
 
 Create groups, rename or reorder them in **Group settings**, move items, set
 quantities and check off purchases. Checkmarks survive refreshes. Removing an
-item offers Undo. Deleting a group keeps its items in a remaining group.
+item offers Undo. Deleting a group asks for confirmation and names the remaining
+group that will receive its items. Cancel leaves the group unchanged.
+
+The group heading shows shopping progress. All groceries stay visible together,
+including checked-off purchases. **Clear all lists** removes groceries from every
+group, including checked-off items, after confirmation. Group names are kept for
+reuse. Cancel leaves all items unchanged; confirmed clearing cannot be undone.
+Add groceries above the item cards, and expand **Group settings** beside the
+group controls for less frequent changes.
+Quantity, unit and group controls remain visible on each card, including on
+phones. The Group selector appears when there is more than one group.
+**Browse flyers** returns to your saved browsing filters.
 
 **Check prices** searches loaded flyers; it does not download new ones. A verified
 new offer is shown separately from the saved original. Ambiguous alternatives
@@ -188,9 +199,28 @@ require **Use this deal**. Expired, upcoming, missing and unverified offers stay
 saved and carry availability labels. **Price breakdown** explains package
 rounding and estimated cost; conditional or incompatible calculations are flagged.
 
+**Compare other offers** groups exact repeated appearances within the same flyer.
+Expand the appearance count to open any original item page. Different prices,
+sizes, terms and incomplete evidence remain separate. Your selected offer keeps
+its saved item link and is labeled **Current selection**.
+
+Fetch-age labels show the last successful flyer download. Offers fetched at
+least 48 hours ago show **older data** but remain available while their dates are
+valid. Missing timestamps say **Fetch time unavailable**. **Check prices** reads
+stored offers; use **Flyers & analysis** to download fresher data.
+
 Under **Print and share**, print the current group or all groups, save a PDF using
 the browser print dialog, copy/download text, or open a draft in your email app.
 Completed items are excluded by default. The app does not send email itself.
+
+**Email list** creates a simple summary grouped by store, with blank lines
+between items and separate lines for quantity, price and expiry. It omits
+reference, confidence and comparison details. Groceries without a store appear
+under **Choose a store**. For larger text and bold store headings, names and
+prices, use **Copy formatted email** and paste into your email draft. Email links open a
+plain-text draft; copying preserves formatting in email apps that support it.
+**Preview email** shows the formatted summary. PDF and text downloads retain the
+full list organized by your watchlist groups.
 
 ## Correct an item
 

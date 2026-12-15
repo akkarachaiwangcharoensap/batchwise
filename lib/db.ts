@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { flyerDay } from "./flyer-history";
-import { offerPayload } from "./offer-duplicates";
+import { offerPayload, repeatedOfferPayload } from "./offer-duplicates";
 import { identityCategory } from "./product-identity";
 import {
   refreshSharedComparisons,
@@ -67,6 +67,7 @@ const g = globalThis as unknown as {
 const callbacks = [
   flyerDay,
   offerPayload,
+  repeatedOfferPayload,
   manualCategory,
   identityCategory,
   manualPrice,
@@ -80,6 +81,11 @@ const callbacks = [
 function bindFunctions(db: Database.Database) {
   db.function("flyer_day", { deterministic: true }, flyerDay);
   db.function("offer_payload", { deterministic: true }, offerPayload);
+  db.function(
+    "repeated_offer_payload",
+    { deterministic: true },
+    repeatedOfferPayload,
+  );
   db.function("manual_category", manualCategory);
   db.function("identity_category", { deterministic: true }, identityCategory);
   db.function("manual_price", manualPrice);

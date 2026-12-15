@@ -74,6 +74,17 @@ missing StatCan data returns 503. The server item page is `/item/:id`.
 quantity and price estimates. `/api/planner` serves the retained planner search
 contract. These reads do not ingest flyers or change saved lists.
 
+`POST /api/planner` keeps the existing `requests`, `ids` and `postal` body and
+`results`, `saved`, `stores`, `checkedAt` response fields. Search results group
+exact repeated placements within one flyer before the 500-offer limit; requested
+saved IDs have priority and remain individually available in `saved`.
+Planner items add `items_fetched_at` (ISO UTC or null) and `comparison_group`
+with an opaque `key` and `source_item_ids`. Candidate groups enumerate original
+item-page IDs for their matching appearances. These fields are live lookup
+metadata, not replacements for `item_id` or saved snapshots. Fetch age does not
+exclude otherwise-valid offers. Expired saved IDs remain retrievable; the
+watchlist filters comparison candidates by their offer dates.
+
 ## Statistics Canada explorer
 
 - `GET /api/statscan/products?q=apples&limit=25&offset=0`: product page, total,

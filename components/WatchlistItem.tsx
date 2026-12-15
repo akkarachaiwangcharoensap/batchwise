@@ -25,6 +25,8 @@ import { FROM_LIST_FLAG } from "./BackLink";
 import Thumb from "./Thumb";
 import PriceTag from "./PriceTag";
 import InfoTip from "./InfoTip";
+import OfferFetchAge from "./OfferFetchAge";
+import { comparisonOffers } from "@/lib/watchlist-comparison";
 
 export default function WatchlistItem({
   entry,
@@ -69,15 +71,7 @@ export default function WatchlistItem({
     };
   }, [key]);
   const pricing = item ? watchPricing(item, entry, choice) : null;
-  const offers =
-    current && item
-      ? [
-          item,
-          ...candidates.filter(
-            (candidate) => candidate.item_id !== item.item_id,
-          ),
-        ]
-      : candidates;
+  const offers = comparisonOffers(candidates, current ? item : null);
   const difference =
     item?.price != null &&
     entry.deal?.price != null &&
@@ -95,20 +89,22 @@ export default function WatchlistItem({
   }
   return (
     <li className={`watch-row ${entry.checked ? "is-complete" : ""}`}>
-      <label className="watch-check">
-        <input
-          type="checkbox"
-          checked={entry.checked}
-          aria-label={`Mark ${name} as ${entry.checked ? "needed" : "purchased"}`}
-          onChange={(e) => onEdit({ checked: e.target.checked })}
-        />
-      </label>
-      {item && (
+      <div className="watch-row-top">
+        <label className="watch-check">
+          <input
+            type="checkbox"
+            checked={entry.checked}
+            aria-label={`Mark ${name} as ${entry.checked ? "needed" : "purchased"}`}
+            onChange={(e) => onEdit({ checked: e.target.checked })}
+          />
+        </label>
         <div className="watch-thumb">
-          <Thumb src={thumbSrc(item)} name={name} category={item.category} />
+          <Thumb
+            src={item ? thumbSrc(item) : null}
+            name={name}
+            category={item?.category ?? "uncategorized"}
+          />
         </div>
-      )}
-      <div className="watch-item-main">
         <div className="watch-item-heading">
           <div>
             <h3>
@@ -120,9 +116,20 @@ export default function WatchlistItem({
                 name
               )}
             </h3>
-            <p className="watch-help">
-              {item?.merchant}
-              {item?.valid_to ? ` · Ends ${formatShortDay(item.valid_to)}` : ""}
+            {item && (
+              <p className="watch-help">
+                {item.merchant}
+                {item.valid_to
+                  ? ` · Ends ${formatShortDay(item.valid_to)}`
+                  : ""}
+                {verified && <OfferFetchAge at={item.items_fetched_at} />}
+              </p>
+            )}{" "}
+            <p
+              className={`watch-status ${verified && current ? "is-active" : ""} ${!entry.deal ? "is-unlinked" : ""}`}
+            >
+              {entry.checked ? "Completed · " : ""}
+              {status}
             </p>
           </div>
           <IconButton
@@ -133,13 +140,14 @@ export default function WatchlistItem({
             onClick={onRemove}
           />
         </div>
-        <p className={`watch-status ${verified && current ? "is-active" : ""}`}>
-          {entry.checked ? "Completed · " : ""}
-          {status}
-        </p>
+      </div>
+      <div className="watch-item-main">
         {item && (
           <div className="watch-price-line">
-            <PriceTag item={item} />
+            <div className="watch-offer-price">
+              <PriceTag item={item} />
+              <span>{verified && current ? "Flyer offer" : "Saved offer"}</span>
+            </div>
             {pricing?.per && (
               <span>
                 {pricing.per}{" "}
@@ -158,88 +166,99 @@ export default function WatchlistItem({
             than your saved offer · same stated size and terms
           </p>
         )}
-        <div className="watch-item-controls">
-          <label className="watch-quantity-label">
-            Quantity
-            <input
-              key={`${entry.id}:${entry.amount}`}
-              type="number"
-              aria-label={`Quantity for ${name}`}
-              min="0.01"
-              max="10000"
-              step="any"
-              defaultValue={entry.amount}
-              onBlur={(e) => {
-                const amount = Number(e.target.value);
-                if (Number.isFinite(amount) && amount > 0 && amount <= 10000) {
-                  onEdit({ amount });
-                  setValidation("");
-                } else {
-                  e.target.value = String(entry.amount);
-                  setValidation("Enter a quantity between 0 and 10,000.");
+        <div className="watch-edit-line">
+          <div
+            className="watch-item-controls"
+            data-multiple-groups={groups.length > 1}
+          >
+            <label className="watch-quantity-label">
+              Quantity
+              <input
+                key={`${entry.id}:${entry.amount}`}
+                type="number"
+                aria-label={`Quantity for ${name}`}
+                min="0.01"
+                max="10000"
+                step="any"
+                defaultValue={entry.amount}
+                onBlur={(e) => {
+                  const amount = Number(e.target.value);
+                  if (
+                    Number.isFinite(amount) &&
+                    amount > 0 &&
+                    amount <= 10000
+                  ) {
+                    onEdit({ amount });
+                    setValidation("");
+                  } else {
+                    e.target.value = String(entry.amount);
+                    setValidation("Enter a quantity between 0 and 10,000.");
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+              />
+            </label>
+            <label>
+              <span>Unit</span>
+              <select
+                aria-label={`Quantity unit for ${name}`}
+                value={entry.unit}
+                onChange={(e) =>
+                  onEdit({ unit: e.target.value as ListEntry["unit"] })
                 }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
-              }}
-            />
-          </label>
-          <label>
-            <span>Unit</span>
-            <select
-              aria-label={`Quantity unit for ${name}`}
-              value={entry.unit}
-              onChange={(e) =>
-                onEdit({ unit: e.target.value as ListEntry["unit"] })
-              }
-            >
-              {Object.entries(PLAN_UNITS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {value === "offer" ? "Packages / offers" : label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Group</span>
-            <select
-              aria-label={`Group for ${name}`}
-              value={groupId}
-              onChange={(e) => onMove(e.target.value)}
-            >
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              >
+                {Object.entries(PLAN_UNITS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {value === "offer" ? "Offers" : label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {groups.length > 1 && (
+              <label>
+                <span>Group</span>
+                <select
+                  aria-label={`Group for ${name}`}
+                  value={groupId}
+                  onChange={(e) => onMove(e.target.value)}
+                >
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          {pricing && (
+            <div className="watch-cost">
+              <div>
+                <span>
+                  {verified && current
+                    ? "Estimated cost"
+                    : "Saved-price estimate"}
+                </span>
+                <strong>
+                  {pricing.total == null
+                    ? "Check quantity"
+                    : money(pricing.total)}
+                </strong>
+              </div>
+              <InfoTip label={`About the estimate for ${name}`}>
+                Uses your quantity and the displayed price, including edits.
+                Packages round up to whole offers. Excludes taxes and deposits.
+                Expired or unverified prices give a saved-price estimate.
+              </InfoTip>
+            </div>
+          )}
         </div>
         {validation && (
           <p className="watch-help" role="alert">
             {validation}
           </p>
-        )}
-        {pricing && (
-          <div className="watch-cost">
-            <div>
-              <span>
-                {verified && current
-                  ? "Estimated cost"
-                  : "Saved-price estimate"}
-              </span>
-              <strong>
-                {pricing.total == null
-                  ? "Check quantity"
-                  : money(pricing.total)}
-              </strong>
-            </div>
-            <InfoTip label={`About the estimate for ${name}`}>
-              Uses your quantity and the displayed price, including edits.
-              Packages round up to whole offers. Excludes taxes and deposits.
-              Expired or unverified prices give a saved-price estimate.
-            </InfoTip>
-          </div>
         )}
         <div className="watch-row-actions">
           {pricing && (
@@ -270,64 +289,100 @@ export default function WatchlistItem({
               </div>
             </details>
           )}
-        </div>
-        <details className="watch-alternatives">
-          <summary className="disclosure-trigger">
-            <DisclosureTitle>
-              {item ? "Compare other offers" : "Find a flyer offer"}
-            </DisclosureTitle>
-          </summary>
-          <p className="watch-help">
-            Check the brand, size and conditions before switching.
-          </p>
-          {!verified ? (
-            <p className="watch-help">Check prices to load current offers.</p>
-          ) : !offers.length ? (
+          <details className="watch-alternatives">
+            <summary className="disclosure-trigger">
+              <DisclosureTitle>
+                {item ? "Compare other offers" : "Find a flyer offer"}
+              </DisclosureTitle>
+            </summary>
             <p className="watch-help">
-              No current offers found.{" "}
-              <Link href={`/?q=${encodeURIComponent(entry.name)}`}>
-                Browse for this item →
-              </Link>
+              Check brand, size and terms. Fetch age shows the last flyer
+              download.
             </p>
-          ) : (
-            offers.slice(0, 8).map((candidate) => {
-              const selected = candidate.item_id === item?.item_id;
-              return (
-                <div
-                  className={`watch-alternative${selected ? " is-selected" : ""}`}
-                  key={candidate.item_id}
-                >
-                  <span>
-                    <Link
-                      href={itemHref(candidate.item_id)}
-                      onClick={rememberReturn}
-                    >
-                      {candidate.name}
-                    </Link>
-                    <small>
-                      {candidate.merchant} ·{" "}
-                      {candidate.price == null
-                        ? "Price unavailable"
-                        : money(candidate.price)}{" "}
-                      · {candidate.post_price_text}
-                    </small>
-                  </span>
-                  <Button
-                    disabled={selected}
-                    onClick={() => onEdit({ deal: snapshot(candidate) })}
+            {!verified ? (
+              <p className="watch-help">Check prices to load current offers.</p>
+            ) : !offers.length ? (
+              <p className="watch-help">
+                No current offers found.{" "}
+                <Link href={`/?q=${encodeURIComponent(entry.name)}`}>
+                  Browse for this item →
+                </Link>
+              </p>
+            ) : (
+              offers.slice(0, 8).map((candidate) => {
+                const selected = candidate.item_id === item?.item_id;
+                return (
+                  <div
+                    className={`watch-alternative${selected ? " is-selected" : ""}`}
+                    key={candidate.item_id}
                   >
-                    {selected ? "Selected" : "Use this deal"}
-                  </Button>
-                </div>
-              );
-            })
-          )}
-          {truncated && (
-            <p className="watch-help">
-              Showing the first offers. Browse flyers for more options.
-            </p>
-          )}
-        </details>
+                    <div className="watch-alternative-content">
+                      {selected && (
+                        <strong className="watch-current-selection">
+                          Current selection
+                        </strong>
+                      )}
+                      <Link
+                        href={itemHref(candidate.item_id)}
+                        onClick={rememberReturn}
+                      >
+                        {candidate.name}
+                      </Link>
+                      <small>
+                        {candidate.merchant} ·{" "}
+                        {candidate.price == null
+                          ? "Price unavailable"
+                          : money(candidate.price)}{" "}
+                        · {candidate.post_price_text}
+                        {candidate.valid_to
+                          ? ` · Ends ${formatShortDay(candidate.valid_to)}`
+                          : ""}
+                      </small>
+                      <OfferFetchAge at={candidate.items_fetched_at} />
+                      {(candidate.comparison_group?.source_item_ids.length ??
+                        0) > 1 && (
+                        <details className="watch-occurrences">
+                          <summary>
+                            {candidate.comparison_group!.source_item_ids.length}{" "}
+                            appearances in this flyer
+                          </summary>
+                          <ul>
+                            {candidate.comparison_group!.source_item_ids.map(
+                              (id, index) => (
+                                <li key={id}>
+                                  <Link
+                                    href={itemHref(id)}
+                                    onClick={rememberReturn}
+                                  >
+                                    View appearance {index + 1}
+                                    {id === candidate.item_id
+                                      ? " (displayed)"
+                                      : ""}
+                                  </Link>
+                                </li>
+                              ),
+                            )}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
+                    <Button
+                      disabled={selected}
+                      onClick={() => onEdit({ deal: snapshot(candidate) })}
+                    >
+                      {selected ? "Selected" : "Use this deal"}
+                    </Button>
+                  </div>
+                );
+              })
+            )}
+            {(truncated || offers.length > 8) && (
+              <p className="watch-help">
+                Showing the first offers. Browse flyers for more options.
+              </p>
+            )}
+          </details>
+        </div>
       </div>
     </li>
   );

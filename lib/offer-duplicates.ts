@@ -53,6 +53,31 @@ export function offerPayload(raw: unknown): string | null {
   }
 }
 
+/** Watchlist presentation only: identical source terms at different page positions. */
+export function repeatedOfferPayload(raw: unknown): string | null {
+  const payload = offerPayload(raw);
+  if (!payload) return null;
+  const item = JSON.parse(payload);
+  for (const key of ["left", "right", "top", "bottom"]) delete item[key];
+  return JSON.stringify(item);
+}
+
+// Scope to one flyer (and thus its stores/locations). Unknown terms and all
+// source/effective price, quantity and correction evidence remain significant.
+export const WATCHLIST_REPEAT_KEY_SQL = `CASE WHEN i.price IS NULL OR
+  trim(COALESCE(i.name,''))='' OR COALESCE(i.valid_from,f.valid_from) IS NULL OR
+  COALESCE(i.valid_to,f.valid_to) IS NULL OR repeated_offer_payload(i.raw_json) IS NULL
+  THEN 'item:'||i.id ELSE json_array(f.id,repeated_offer_payload(i.raw_json),
+    i.name,i.brand,i.description,i.price,i.original_price,i.pre_price_text,
+    i.post_price_text,i.sale_story,i.price_display,i.source_category,
+    COALESCE(i.valid_from,f.valid_from),COALESCE(i.valid_to,f.valid_to),
+    i.category,i.category_basis,i.category_rule,i.category_confidence,i.category_note,
+    i.storage,i.storage_basis,i.calc_unit_price,i.calc_unit,i.calc_basis,
+    i.link_source,CASE WHEN i.link_source='constructed' THEN NULL ELSE i.item_url END,
+    ${PRODUCT_NAME_SQL},${PRODUCT_BRAND_SQL},${PRODUCT_DESCRIPTION_SQL},
+    ${PRODUCT_PRICE_SQL},${PRODUCT_POST_SQL},${PRODUCT_UNIT_SQL},${PRODUCT_UNIT_PRICE_SQL},
+    ${PRODUCT_BASIS_SQL},${MANUAL_PRICE_SQL},${MANUAL_CATEGORY_SQL},${PRODUCT_PATCH_SQL}) END`;
+
 // Read-time suppression preserves source rows, saved IDs and exact item corrections.
 // Require the same merchant, flyer edition, complete dates, locations, stored facts
 // and payload (including page position and unknown terms). Incomplete evidence and

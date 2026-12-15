@@ -43,7 +43,10 @@ import {
 } from "./flyer-history";
 import { referenceArea } from "./reference-geography";
 import { getDb } from "./db";
-import { VISIBLE_OFFERS_CTES } from "./offer-duplicates";
+import {
+  VISIBLE_OFFERS_CTES,
+  WATCHLIST_REPEAT_KEY_SQL,
+} from "./offer-duplicates";
 import {
   NON_FOOD,
   categoryOrder,
@@ -707,11 +710,26 @@ export function plannerOffers(
 ) {
   const db = getDb();
   const hydrate = (row: unknown): FlyerItem => {
-    const i = row as FlyerItem;
+    const {
+      repeat_key,
+      repeat_ids,
+      repeat_rank: _rank,
+      items_fetched_at,
+      ...i
+    } = row as FlyerItem & {
+      repeat_key: string;
+      repeat_ids?: string;
+      repeat_rank?: number;
+    };
     return withItemProvenance({
       ...i,
       valid_from: toIso(i.valid_from),
       valid_to: toIso(i.valid_to),
+      items_fetched_at: toIso(items_fetched_at ?? null),
+      comparison_group: {
+        key: createHash("sha256").update(repeat_key).digest("hex"),
+        source_item_ids: repeat_ids ? JSON.parse(repeat_ids) : [i.item_id],
+      },
       benchmark: null,
     });
   };
@@ -751,11 +769,27 @@ export function plannerOffers(
         );
         args.push(postal);
       }
+      const preferredIds = ids.length
+        ? `CASE WHEN item_id IN (${ids.map(() => "?").join(",")}) THEN 0 ELSE 1 END,`
+        : "";
       const rows = db
         .prepare(
-          `WITH ${VISIBLE_OFFERS_CTES} SELECT ${COLS} ${FROM} WHERE ${clauses.join(" AND ")} ORDER BY calc_unit_price IS NULL,calc_unit_price,price,i.id LIMIT 501`,
+          `WITH ${VISIBLE_OFFERS_CTES}, planner_candidates AS MATERIALIZED (
+            SELECT ${COLS},f.items_fetched_at,${WATCHLIST_REPEAT_KEY_SQL} AS repeat_key
+            ${FROM} WHERE ${clauses.join(" AND ")}
+          ), planner_ranked AS (
+            SELECT *,ROW_NUMBER() OVER (PARTITION BY repeat_key ORDER BY
+              ${preferredIds}item_id) AS repeat_rank
+            FROM planner_candidates
+          ), planner_groups AS (
+            SELECT repeat_key,json_group_array(item_id) AS repeat_ids
+            FROM (SELECT repeat_key,item_id FROM planner_candidates ORDER BY item_id)
+            GROUP BY repeat_key
+          ) SELECT ranked.*,grouped.repeat_ids FROM planner_ranked ranked
+            JOIN planner_groups grouped USING(repeat_key) WHERE repeat_rank=1
+            ORDER BY ${preferredIds}calc_unit_price IS NULL,calc_unit_price,price,item_id LIMIT 501`,
         )
-        .all(...args);
+        .all(...args, ...ids, ...ids);
       results[r.key] = {
         items: rows.slice(0, 500).map(hydrate),
         truncated: rows.length > 500,
@@ -764,7 +798,7 @@ export function plannerOffers(
     const saved = ids.length
       ? db
           .prepare(
-            `SELECT ${COLS} ${FROM} WHERE i.id IN (${ids.map(() => "?").join(",")})`,
+            `SELECT ${COLS},f.items_fetched_at,${WATCHLIST_REPEAT_KEY_SQL} AS repeat_key ${FROM} WHERE i.id IN (${ids.map(() => "?").join(",")})`,
           )
           .all(...ids)
           .map(hydrate)

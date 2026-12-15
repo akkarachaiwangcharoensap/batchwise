@@ -22,6 +22,9 @@ import FlyerItemSearch from "./FlyerItemSearch";
 import InfoTip from "./InfoTip";
 import AutosaveName from "./AutosaveName";
 import ShoppingListShare from "./ShoppingListShare";
+import PageHeader from "./ui/PageHeader";
+import { useBrowseContext } from "./useBrowseContext";
+import { containsOffer } from "@/lib/watchlist-comparison";
 
 type Results = Record<string, { items: FlyerItem[]; truncated: boolean }>;
 export default function ShoppingPlanner() {
@@ -35,6 +38,7 @@ export default function ShoppingPlanner() {
   const [groupName, setGroupName] = useState("");
   const [need, setNeed] = useState("");
   const [searchContext, setSearchContext] = useState("");
+  const [browseTo] = useBrowseContext();
   const [undo, setUndo] = useState<{ entry: ListEntry; group: string } | null>(
     null,
   );
@@ -146,27 +150,67 @@ export default function ShoppingPlanner() {
     return `/item/${id}${qs.size ? `?${qs}` : ""}`;
   }
   const completed = list.entries.filter((e) => e.checked).length;
+  const totalEntries = state.lists.reduce(
+    (total, group) => total + group.entries.length,
+    0,
+  );
   return (
     <main className="watch-page">
-      <header className="watch-heading">
-        <div>
-          <p className="eyebrow">Your grocery game plan</p>
-          <h1>
-            <Icon name="bookmark" size="lg" /> Deal watchlist
-          </h1>
-          <p>Plan your staples, compare offers and buy the amounts you need.</p>
-        </div>
-        <div className="watch-check-action">
-          <Button disabled={loading} onClick={() => setRevision((v) => v + 1)}>
-            {loading ? "Checking prices…" : "Check prices"}
+      <div className="watch-heading">
+        <PageHeader
+          title="Deal watchlist"
+          description="Save offers, organize groceries and check off your shop."
+          icon="bookmark"
+        />
+        <div className="watch-heading-actions">
+          {list.entries.length > 0 && (
+            <Link className="btn" href={browseTo}>
+              <Icon name="browse" /> Browse flyers
+            </Link>
+          )}
+          <div className="watch-check-action">
+            <Button
+              disabled={loading || !list.entries.length}
+              onClick={() => setRevision((v) => v + 1)}
+            >
+              <Icon name="refresh" />
+              {loading ? "Checking prices…" : "Check prices"}
+            </Button>
+            <InfoTip label="What Check prices does">
+              Checks flyer data already available, including your edits, for
+              current prices and matching offers. Download new flyers in Flyers
+              &amp; analysis → Fetch Flyers. Your list and checkmarks stay
+              saved.
+            </InfoTip>
+          </div>
+          <Button
+            variant="danger"
+            disabled={!totalEntries || !!storageError}
+            onClick={() => {
+              if (
+                !window.confirm(
+                  `Clear all grocery lists?\n\nRemove all ${totalEntries} ${totalEntries === 1 ? "grocery" : "groceries"} across every group, including checked-off items? Your group names will be kept. This cannot be undone.`,
+                )
+              )
+                return;
+              if (
+                change(
+                  (p) => ({
+                    ...p,
+                    lists: p.lists.map((group) => ({ ...group, entries: [] })),
+                  }),
+                  "All grocery lists cleared. Your groups are ready to reuse.",
+                )
+              ) {
+                setUndo(null);
+                setNeed("");
+              }
+            }}
+          >
+            Clear all lists
           </Button>
-          <InfoTip label="What Check prices does">
-            Checks flyer data already available, including your edits, for
-            current prices and matching offers. Download new flyers in Flyers
-            &amp; analysis → Fetch Flyers. Your list and checkmarks stay saved.
-          </InfoTip>
         </div>
-      </header>
+      </div>
       <ShoppingListShare state={state} />
       {storageError && (
         <p className="notice" role="alert">
@@ -190,7 +234,9 @@ export default function ShoppingPlanner() {
             ? "Looking for current offers…"
             : error
               ? ""
-              : "Prices checked · saved in your profile.")}
+              : list.entries.length
+                ? "Prices checked against loaded flyers."
+                : "")}
       </p>
       <div className="watch-layout">
         <aside className="watch-groups" aria-label="Watchlist groups">
@@ -201,17 +247,23 @@ export default function ShoppingPlanner() {
               Deleting a group moves its items to the first remaining group.
             </InfoTip>
           </h2>
-          {state.lists.map((l) => (
-            <ToggleButton
-              key={l.id}
-              className="watch-group"
-              aria-pressed={l.id === list.id}
-              onClick={() => change((p) => ({ ...p, activeList: l.id }))}
-            >
-              <span>{l.name}</span>
-              <span>{l.entries.length}</span>
-            </ToggleButton>
-          ))}
+          <div className="watch-group-list">
+            {state.lists.map((l) => (
+              <ToggleButton
+                key={l.id}
+                className="watch-group"
+                aria-pressed={l.id === list.id}
+                onClick={() => {
+                  if (change((p) => ({ ...p, activeList: l.id }))) {
+                    setNeed("");
+                  }
+                }}
+              >
+                <span>{l.name}</span>
+                <span>{l.entries.length}</span>
+              </ToggleButton>
+            ))}
+          </div>
           <details className="watch-new-group">
             <summary className="btn disclosure-trigger">
               <DisclosureTitle>New group</DisclosureTitle>
@@ -238,6 +290,7 @@ export default function ShoppingPlanner() {
                   }))
                 ) {
                   setGroupName("");
+                  setNeed("");
                   e.currentTarget.closest("details")?.removeAttribute("open");
                 }
               }}
@@ -254,18 +307,8 @@ export default function ShoppingPlanner() {
               </Button>
             </form>
           </details>
-        </aside>
-        <section className="watch-content" aria-label={list.name}>
-          <div className="watch-group-heading">
-            <div>
-              <h2>{list.name}</h2>
-              <p>
-                {list.entries.length - completed} to get · {completed} completed
-              </p>
-            </div>
-          </div>
           <details key={`group:${list.id}`} className="watch-manage">
-            <summary className="disclosure-trigger">
+            <summary className="btn disclosure-trigger">
               <DisclosureTitle>Group settings</DisclosureTitle>
             </summary>
             <div className="watch-manage__body">
@@ -299,12 +342,26 @@ export default function ShoppingPlanner() {
                   variant="danger"
                   className="watch-delete-group"
                   disabled={state.lists.length < 2}
-                  onClick={() =>
-                    change(
-                      (p) => deleteGroup(p, list.id),
-                      "Group removed; its items moved to the first remaining group.",
+                  onClick={() => {
+                    const destination = state.lists.find(
+                      (group) => group.id !== list.id,
+                    );
+                    if (
+                      !destination ||
+                      !window.confirm(
+                        `Delete “${list.name}”?\n\n${list.entries.length ? `Its ${list.entries.length} ${list.entries.length === 1 ? "item will" : "items will"} move to “${destination.name}”. No items will be deleted.` : "This removes the empty group."}`,
+                      )
                     )
-                  }
+                      return;
+                    if (
+                      change(
+                        (p) => deleteGroup(p, list.id),
+                        "Group removed; its items moved to the first remaining group.",
+                      )
+                    ) {
+                      setNeed("");
+                    }
+                  }}
                 >
                   Delete group, keep items
                 </Button>
@@ -336,61 +393,85 @@ export default function ShoppingPlanner() {
               </p>
             </div>
           </details>
-          <FlyerItemSearch
-            key={list.id}
-            label="Add a grocery"
-            placeholder="Search flyer items or add a grocery…"
-            value={need}
-            onChange={setNeed}
-            context={searchContext}
-            buttonLabel="Add item"
-            className="watch-grocery-search"
-            savedIds={list.entries.flatMap((e) =>
-              e.deal ? [e.deal.item_id] : [],
-            )}
-            onSelect={(item) => {
-              const exists = list.entries.some(
-                (e) => e.deal?.item_id === item.item_id,
-              );
-              if (
-                change(
-                  (p) => saveToGroup(p, item, list.id),
-                  exists
-                    ? `${item.name} is already in ${list.name}.`
-                    : `Added ${item.name} to ${list.name}.`,
-                )
-              )
-                setNeed("");
-            }}
-            onSubmit={(name) => {
-              if (!name) return;
-              if (
-                change((p) => ({
-                  ...p,
-                  lists: p.lists.map((l) =>
-                    l.id === list.id
-                      ? {
-                          ...l,
-                          entries: [
-                            ...l.entries,
-                            {
-                              id: newId(),
-                              name,
-                              query: name,
-                              checked: false,
-                              amount: 1,
-                              unit: "offer",
-                              deal: null,
-                            },
-                          ],
-                        }
-                      : l,
-                  ),
-                }))
-              )
-                setNeed("");
-            }}
-          />
+        </aside>
+        <section className="watch-content" aria-label={list.name}>
+          <div className="watch-list-setup">
+            <div className="watch-group-heading">
+              <div>
+                <h2>{list.name}</h2>
+                <p>
+                  {list.entries.length - completed} to get · {completed}{" "}
+                  completed
+                </p>
+                {list.entries.length > 0 && (
+                  <progress
+                    className="watch-progress"
+                    value={completed}
+                    max={list.entries.length}
+                    aria-label={`Shopping progress for ${list.name}`}
+                  />
+                )}
+              </div>
+            </div>
+            <FlyerItemSearch
+              key={list.id}
+              label="Add a grocery"
+              showLabel
+              placeholder="Search or add a grocery…"
+              value={need}
+              onChange={setNeed}
+              context={searchContext}
+              buttonLabel="Add item"
+              className="watch-grocery-search"
+              savedIds={list.entries.flatMap((e) =>
+                e.deal ? [e.deal.item_id] : [],
+              )}
+              onSelect={(item) => {
+                const exists = list.entries.some(
+                  (e) => e.deal?.item_id === item.item_id,
+                );
+                if (
+                  change(
+                    (p) => saveToGroup(p, item, list.id),
+                    exists
+                      ? `${item.name} is already in ${list.name}.`
+                      : `Added ${item.name} to ${list.name}.`,
+                  )
+                ) {
+                  setNeed("");
+                }
+              }}
+              onSubmit={(name) => {
+                if (!name) return;
+                if (
+                  change((p) => ({
+                    ...p,
+                    lists: p.lists.map((l) =>
+                      l.id === list.id
+                        ? {
+                            ...l,
+                            entries: [
+                              ...l.entries,
+                              {
+                                id: newId(),
+                                name,
+                                query: name,
+                                checked: false,
+                                amount: 1,
+                                unit: "offer",
+                                deal: null,
+                              },
+                            ],
+                          }
+                        : l,
+                    ),
+                  }))
+                ) {
+                  setNeed("");
+                }
+              }}
+            />
+          </div>
 
           {undo && (
             <p className="cart-undo" role="status">
@@ -425,12 +506,12 @@ export default function ShoppingPlanner() {
               <p>
                 Save flyer offers or add groceries above to start your list.
               </p>
-              <Link className="btn btn--primary" href="/">
+              <Link className="btn btn--primary" href={browseTo}>
                 Browse flyers
               </Link>
             </div>
           )}
-          <ul className="watch-items">
+          <ul className="watch-items" aria-label="Groceries in this group">
             {list.entries.map((entry) => {
               const original = entry.deal;
               const candidates = (results[entry.id]?.items ?? []).filter((i) =>
@@ -451,7 +532,7 @@ export default function ShoppingPlanner() {
                 source &&
                 original &&
                 sameSavedOffer(original, source) &&
-                candidates.some((i) => i.item_id === source.item_id) &&
+                candidates.some((i) => containsOffer(i, source.item_id)) &&
                 activeOffer(source)
                   ? source
                   : latest;
@@ -531,7 +612,7 @@ export default function ShoppingPlanner() {
             })}
           </ul>
           <p className="watch-help">
-            Saved to your database profile. Retailer conditions may apply.
+            Retailer conditions may apply. Check offer dates before shopping.
           </p>
         </section>
       </div>

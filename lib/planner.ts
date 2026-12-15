@@ -62,7 +62,12 @@ export const EMPTY_PLAN: PlannerState = {
 };
 export const PLANNER_KEY = "flyer:shopping-plan:v1";
 export function snapshot(item: FlyerItem): FlyerItem {
-  return { ...item, benchmark: null };
+  const {
+    comparison_group: _group,
+    items_fetched_at: _fetched,
+    ...source
+  } = item;
+  return { ...source, benchmark: null };
 }
 export function newId(): string {
   return (

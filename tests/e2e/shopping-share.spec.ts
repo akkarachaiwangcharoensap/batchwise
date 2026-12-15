@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures";
 import { openItemEditor } from "./item-editor";
+import { editSavedPlan } from "./personal-data";
 for (const width of [390, 1280]) {
   test(`shopping checklist PDF and email draft at ${width}px`, async ({
     page,
@@ -7,10 +8,12 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/plan");
     await page
-      .getByLabel("Add a grocery", { exact: true })
+      .getByRole("combobox", { name: "Add a grocery", exact: true })
       .fill("Berries & chèvre");
     await page.getByRole("button", { name: "Add item", exact: true }).click();
-    await page.getByLabel("Add a grocery", { exact: true }).fill("Eggs");
+    await page
+      .getByRole("combobox", { name: "Add a grocery", exact: true })
+      .fill("Eggs");
     await page.getByRole("button", { name: "Add item", exact: true }).click();
     await page
       .getByRole("checkbox", { name: "Mark Eggs as purchased", exact: true })
@@ -41,7 +44,7 @@ for (const width of [390, 1280]) {
     expect(url.searchParams.get("body")).not.toContain("Eggs");
     await panel.getByLabel("Include completed items").check();
     url = new URL((await link.getAttribute("href"))!);
-    expect(url.searchParams.get("body")).toContain("[x] Eggs");
+    expect(url.searchParams.get("body")).toContain("☑ Eggs");
     await page.evaluate(() => {
       window.print = () => {
         document.body.dataset.printInvoked = "true";
@@ -124,7 +127,7 @@ test("shopping exports include StatCan and current custom comparisons, then hono
   if (await email.count())
     expect(
       new URL((await email.getAttribute("href"))!).searchParams.get("body"),
-    ).toContain("below reference");
+    ).not.toMatch(/comparison|reference|confidence/i);
   await page.goto("/references");
   await page
     .getByRole("button", { name: "Add custom reference", exact: true })
@@ -169,4 +172,169 @@ test("shopping exports include StatCan and current custom comparisons, then hono
   text = await preview();
   await expect(text).toHaveValue(/Reference: Removed by you/);
   await expect(text).not.toHaveValue(/Comparison: .*%/);
+});
+
+for (const width of [390, 1280]) {
+  test(`email summary groups stores and copies real bold formatting at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          write: async (items: ClipboardItem[]) => {
+            const content: Record<string, string> = {};
+            for (const type of items[0].types)
+              content[type] = await (await items[0].getType(type)).text();
+            (
+              window as unknown as { copiedEmail: Record<string, string> }
+            ).copiedEmail = content;
+          },
+        },
+      });
+    });
+    await page.goto("/item/2");
+    await page
+      .getByRole("button", {
+        name: "Add Apples 1 kg to watchlist",
+        exact: true,
+      })
+      .click();
+    await editSavedPlan(page, (plan) => {
+      const entry = plan.lists[0].entries[0];
+      plan.lists[0].entries.push(
+        {
+          ...entry,
+          id: "email-milk",
+          name: "Milk",
+          amount: 2,
+          deal: {
+            ...entry.deal!,
+            name: "Milk",
+            merchant: "Other Market",
+            price: 3,
+            price_display: "$3.00",
+          },
+        },
+        { ...entry, id: "email-eggs", name: "Eggs", deal: null },
+      );
+    });
+    await page.goto("/plan");
+    await page.locator(".shopping-share-controls > summary").click();
+    const panel = page.getByRole("region", {
+      name: "Share shopping list",
+      exact: true,
+    });
+    const copy = panel.getByRole("button", {
+      name: "Copy formatted email",
+      exact: true,
+    });
+    await expect(copy).toBeEnabled();
+    const body = new URL(
+      (await panel
+        .getByRole("link", { name: "Email list", exact: true })
+        .getAttribute("href"))!,
+    ).searchParams.get("body")!;
+    expect(body).toContain("🏪 Fixture Store");
+    expect(body).toContain("🏪 Other Market");
+    expect(body).toContain("📝 Choose a store");
+    expect(body.indexOf("🏪 Fixture Store")).toBeLessThan(
+      body.indexOf("🏪 Other Market"),
+    );
+    expect(body.indexOf("🏪 Other Market")).toBeLessThan(
+      body.indexOf("📝 Choose a store"),
+    );
+    expect(body).toContain("Milk\r\nQty: 2 offers");
+    expect(body).toContain("\r\n\r\n🏪 Other Market\r\n\r\n");
+    expect(body).not.toMatch(
+      /confidence|comparison|reference|package size|calculated/i,
+    );
+    expect(
+      await panel
+        .getByRole("link", { name: "Email list", exact: true })
+        .getAttribute("href"),
+    ).toContain("%0D%0A%0D%0A");
+    await copy.click();
+    await expect(panel.getByRole("status")).toContainText(
+      "Formatted email copied",
+    );
+    const copied = await page.evaluate(
+      () =>
+        (window as unknown as { copiedEmail: Record<string, string> })
+          .copiedEmail,
+    );
+    expect(copied["text/plain"]).toBe(body);
+    expect(copied["text/html"]).toContain("<strong>🏪 Fixture Store</strong>");
+    expect(copied["text/html"]).toContain("<strong>Milk</strong>");
+    await panel.getByText("Preview email", { exact: true }).click();
+    const preview = panel.getByRole("region", {
+      name: "Email summary",
+      exact: true,
+    });
+    await expect(
+      preview.getByRole("heading", { name: "🏪 Fixture Store", exact: true }),
+    ).toBeVisible();
+    await expect(preview).not.toContainText("confidence");
+    await expect(preview).not.toContainText("Reference");
+    await expect(preview).not.toContainText("comparison");
+    const headingSize = await preview
+      .locator("h2")
+      .first()
+      .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+    expect(headingSize).toBeGreaterThanOrEqual(22);
+    const itemSize = await preview
+      .locator("p")
+      .filter({ hasText: "Qty: 2 offers" })
+      .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+    expect(itemSize).toBeGreaterThanOrEqual(18);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    await preview.screenshot({
+      path: `test-results/email-summary-${width}.png`,
+    });
+  });
+}
+
+test("email copy falls back to plain text and explains unavailable formatting", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        write: async () => {
+          throw new Error("Rich copy unsupported");
+        },
+        writeText: async (text: string) => {
+          (window as unknown as { copiedEmailText: string }).copiedEmailText =
+            text;
+        },
+      },
+    });
+  });
+  await page.goto("/plan");
+  await page
+    .getByRole("combobox", { name: "Add a grocery", exact: true })
+    .fill("Rice");
+  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await page.locator(".shopping-share-controls > summary").click();
+  const copy = page.getByRole("button", {
+    name: "Copy formatted email",
+    exact: true,
+  });
+  await expect(copy).toBeEnabled();
+  await copy.click();
+  await expect(
+    page.getByText(
+      "Plain-text email copied. This browser could not copy bold formatting.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { copiedEmailText: string }).copiedEmailText,
+    ),
+  ).toContain("☐ Rice\r\nQty: 1 item");
 });
