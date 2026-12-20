@@ -30,31 +30,50 @@ Merchant facets keep their existing `value` and `count` fields and add nullable
 `logoUrl` from stored source artwork. Missing or failed logos use initials in the
 UI. Counts, ordering and filter parameters are unchanged.
 
-| Parameter                         | Values or behavior                                                                                        |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `q`                               | Search name/brand words; bounded input.                                                                   |
-| `category`, `storage`, `merchant` | Existing category/freshness/store selections; multiple values use commas.                                 |
-| `postal`                          | Flyer-location filter.                                                                                    |
-| `province`                        | Independent reference-region code, such as `ON` or `CA`.                                                  |
-| `food=0`                          | Includes non-grocery items.                                                                               |
-| `confident=1`, `strict=1`         | Require confident category or explicitly stated freshness.                                                |
-| `not_expired=1`                   | Known effective end timestamp has not passed; can include upcoming offers.                                |
-| `period`                          | `current` (default) or `past`.                                                                            |
-| `group=week`                      | Browse shopping-week grouping, including ended/upcoming offers overlapping the current week.              |
-| `week`                            | Thursday `YYYY-MM-DD`; takes precedence over `month` in past browsing.                                    |
-| `month`                           | Legacy stored-UTC expiry month, `YYYY-MM`.                                                                |
-| `sort`                            | `name`, `store`, `price`, `unit`, `recent`, `benchmark`.                                                  |
-| `unit`                            | `per_100g`, `per_100ml`, `per_each`.                                                                      |
-| `average`                         | `any`, `below`, `above`; signed active comparison before filtering/pagination.                            |
-| `benchmark=1`                     | Requires a product match, including non-comparable matches.                                               |
-| `comparison`                      | Comma-separated `below_benchmark`, `near_benchmark`, `above_benchmark`, `not_comparable`, `no_benchmark`. |
-| `benchmark_confidence`            | `high` or `all`; high-confidence restrictions apply by default in comparison/savings views.               |
-| `limit`, `offset`                 | Maximum 200 items; offset clamped to 0–1,000,000,000.                                                     |
+| Parameter                         | Values or behavior                                                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `q`                               | Search name/brand words; bounded input.                                                                              |
+| `product`                         | Repeat for an OR search across up to 20 unique groceries, each up to 100 characters; words within a grocery use AND. |
+| `product_focus`                   | Restrict items/facets to an existing grocery; absent or unknown values show their union.                             |
+| `category`, `storage`, `merchant` | Existing category/freshness/store selections; multiple values use commas.                                            |
+| `postal`                          | Flyer-location filter.                                                                                               |
+| `province`                        | Independent reference-region code, such as `ON` or `CA`.                                                             |
+| `food=0`                          | Includes non-grocery items.                                                                                          |
+| `confident=1`, `strict=1`         | Require confident category or explicitly stated freshness.                                                           |
+| `not_expired=1`                   | Known effective end timestamp has not passed; can include upcoming offers.                                           |
+| `period`                          | `current` (default) or `past`.                                                                                       |
+| `group=week`                      | Browse shopping-week grouping, including ended/upcoming offers overlapping the current week.                         |
+| `week`                            | Thursday `YYYY-MM-DD`; takes precedence over `month` in past browsing.                                               |
+| `month`                           | Legacy stored-UTC expiry month, `YYYY-MM`.                                                                           |
+| `sort`                            | `name`, `store`, `price`, `unit`, `recent`, `benchmark`.                                                             |
+| `unit`                            | `per_100g`, `per_100ml`, `per_each`.                                                                                 |
+| `average`                         | `any`, `below`, `above`; signed active comparison before filtering/pagination.                                       |
+| `benchmark=1`                     | Requires a product match, including non-comparable matches.                                                          |
+| `comparison`                      | Comma-separated `below_benchmark`, `near_benchmark`, `above_benchmark`, `not_comparable`, `no_benchmark`.            |
+| `benchmark_confidence`            | `high` or `all`; high-confidence restrictions apply by default in comparison/savings views.                          |
+| `limit`, `offset`                 | Maximum 200 items; offset clamped to 0–1,000,000,000.                                                                |
 
 `average` results can depend on the request's browser profile and private custom
 library; responses vary by cookie. Percent differences use `(flyer-reference) /
 reference * 100`. Internal canonical unit fields remain per 100 g, 100 mL or each;
 presentation can use the reference's actual published package basis.
+
+For example, `/api/items?product=milk&product=eggs&product=chicken+breast`
+returns offers matching any of those groceries. List searches add
+`search: {terms: [{value, count}], focus: string | null}`. Each count covers the
+full filtered results before pagination, ignoring product focus while retaining
+all independent filters, effective corrections and Browse duplicate rules.
+Counts can overlap and need not sum to `total`. Normal facets and `total` follow
+the union or focused grocery. Matching retains literal escaped substring
+semantics in name/brand; it does not infer product identity, quantities or synonyms.
+
+Whitespace is normalized and groceries are deduplicated without regard to case,
+preserving the first label and order. If `q` accompanies `product`, it becomes
+another grocery in the same OR list. Legacy `q` alone keeps its existing behavior
+and response shape. Invalid list limits return 400 with `error`, without silently
+truncating groceries. `product=` represents an empty list search and adds empty
+`search.terms`; it applies no product restriction. The website keeps list terms
+and focus in its URL/session, separate from durable profile filters.
 
 Without `group=week`, current/expired API behavior retains its timestamp-based
 semantics. With week grouping, effective item dates override flyer dates; an

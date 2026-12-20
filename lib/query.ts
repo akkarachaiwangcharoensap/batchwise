@@ -56,6 +56,7 @@ import {
 } from "./categories";
 import { coreTokens, jaccard, compatibleQualifiers } from "./similar";
 import browseExclusions from "../data/curated/browse-exclusions.json";
+import { productSearch } from "./product-search";
 import type { Facet, FlyerItem, ItemDetail, ItemsResponse } from "./types";
 
 export interface Filters {
@@ -72,6 +73,8 @@ export interface Filters {
   storage: string[];
   merchants: string[];
   q: string;
+  products?: string[];
+  productFocus?: string | null;
   foodOnly: boolean;
   confidentOnly: boolean; // hide categories we are unsure about
   statedStorageOnly: boolean; // hide freshness we only assumed
@@ -99,6 +102,7 @@ export function parseFilters(sp: URLSearchParams): Filters {
   const sort = sp.get("sort") ?? (period === "past" ? "recent" : "name");
   const unit = sp.get("unit") ?? "per_100g";
   const postal = (sp.get("postal") ?? "").replace(/\s/g, "").toUpperCase();
+  const search = productSearch(sp);
   return {
     average:
       sp.get("average") === "below"
@@ -121,6 +125,9 @@ export function parseFilters(sp: URLSearchParams): Filters {
     storage: csv(sp.get("storage")).filter((s) => storageKeys.includes(s)),
     merchants: csv(sp.get("merchant")),
     q: (sp.get("q") ?? "").trim().slice(0, 100),
+    ...(search.active
+      ? { products: search.terms, productFocus: search.focus }
+      : {}),
     foodOnly: sp.get("food") !== "0",
     confidentOnly: sp.get("confident") === "1",
     statedStorageOnly: sp.get("strict") === "1",
@@ -198,7 +205,21 @@ function currentCte(
   return `WITH ${VISIBLE_OFFERS_CTES}, cur AS (SELECT ${COLS}${archiveDates}, CASE WHEN ${MANUAL_CATEGORY_SQL} IS NOT NULL THEN 0 WHEN ${excluded} THEN 1 ELSE 0 END AS browse_non_food, ${b.cols} ${FROM} ${b.join} WHERE i.id IN (SELECT id FROM visible_offers) AND (${validity}))`;
 }
 
-type Part = "categories" | "storage" | "merchants" | "comparison" | "history";
+type Part =
+  "categories" | "storage" | "merchants" | "comparison" | "history" | "search";
+
+function searchPredicate(terms: string[]) {
+  const params: string[] = [];
+  const groups = terms.map((term) => {
+    const words = term.split(/\s+/).map((word) => {
+      const like = `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+      params.push(like, like);
+      return "(name LIKE ? ESCAPE '\\' OR brand LIKE ? ESCAPE '\\')";
+    });
+    return `(${words.join(" AND ")})`;
+  });
+  return { sql: groups.length ? `(${groups.join(" OR ")})` : "", params };
+}
 
 /** WHERE clause for the filters; `omit` leaves one facet's own filter out so its counts stay useful. */
 function buildWhere(
@@ -226,12 +247,17 @@ function buildWhere(
   if (omit !== "storage" && f.storage.length) inList("storage", f.storage);
   if (omit !== "merchants" && f.merchants.length)
     inList("merchant", f.merchants);
-  if (f.q) {
-    for (const word of f.q.split(/\s+/)) {
-      const like = `%${word.replace(/[\\%_]/g, "\\$&")}%`;
-      clauses.push("(name LIKE ? ESCAPE '\\' OR brand LIKE ? ESCAPE '\\')");
-      params.push(like, like);
-    }
+  if (omit !== "search") {
+    const terms = f.products?.length
+      ? f.productFocus && f.products.includes(f.productFocus)
+        ? [f.productFocus]
+        : f.products
+      : f.q
+        ? [f.q]
+        : [];
+    const search = searchPredicate(terms);
+    if (search.sql) clauses.push(search.sql);
+    params.push(...search.params);
   }
   if (f.foodOnly) {
     clauses.push(`category NOT IN (${NON_FOOD.map(() => "?").join(",")})`);
@@ -475,13 +501,20 @@ function queryInTransaction(
     (SELECT json_group_array(json_object('flyer',flyer_id,'store',merchant,'from',archive_from,'to',archive_to,'items',n))
       FROM (SELECT flyer_id,merchant,archive_from,archive_to,COUNT(*) AS n FROM cur ${history.sql} GROUP BY flyer_id,merchant,archive_from,archive_to)) AS history`
     : "";
+  const termPredicates = (f.products ?? []).map((term) =>
+    searchPredicate([term]),
+  );
+  const searchScope = buildWhere(f, "search");
+  const searchSql = termPredicates.length
+    ? `, (SELECT json_array(${termPredicates.map((p) => `COALESCE(SUM(CASE WHEN ${p.sql} THEN 1 ELSE 0 END),0)`).join(",")}) FROM cur ${searchScope.sql}) AS search_counts`
+    : "";
   const sql = `${CURRENT_CTE.replace("cur AS (", "cur AS MATERIALIZED (")},
     filtered AS (SELECT * FROM cur ${main.sql}),
     paged AS (SELECT * FROM filtered ORDER BY ${f.average && f.average !== "any" && f.sort === "benchmark" ? "average_difference ASC, name COLLATE NOCASE ASC" : ORDER[f.sort]}, item_id ASC LIMIT ? OFFSET ?)
     SELECT (SELECT COUNT(*) FROM filtered) AS total,
       (SELECT COUNT(*) FROM ${f.average && f.average !== "any" ? "average_candidates" : "cur"}) AS total_current,
       (SELECT json_group_array(json_object(${object})) FROM paged) AS items,
-      ${facetQueries.map((q) => q.sql).join(",")}${historySql}`;
+      ${facetQueries.map((q) => q.sql).join(",")}${historySql}${searchSql}`;
   const result = db
     .prepare(sql)
     .get(
@@ -490,6 +523,9 @@ function queryInTransaction(
       f.offset,
       ...facetQueries.flatMap((q) => q.params),
       ...(history?.params ?? []),
+      ...(termPredicates.length
+        ? [...termPredicates.flatMap((p) => p.params), ...searchScope.params]
+        : []),
     ) as {
     total: number;
     total_current: number;
@@ -499,8 +535,10 @@ function queryInTransaction(
     storage: string;
     comparison: string;
     history?: string;
+    search_counts?: string;
   };
   const total = result.total;
+  const searchCounts = JSON.parse(result.search_counts ?? "[]") as number[];
   const preview = referencePreviews(f.postal, f.province);
   const items = (JSON.parse(result.items) as FlyerItem[]).map((r) => {
     const item = withItemProvenance(
@@ -580,6 +618,17 @@ function queryInTransaction(
   return {
     items,
     total,
+    ...(f.products
+      ? {
+          search: {
+            terms: f.products.map((value, index) => ({
+              value,
+              count: searchCounts[index] ?? 0,
+            })),
+            focus: f.productFocus ?? null,
+          },
+        }
+      : {}),
     facets: {
       categories,
       merchants,

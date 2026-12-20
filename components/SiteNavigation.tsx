@@ -12,6 +12,12 @@ import FlyerItemSearch from "./FlyerItemSearch";
 import { FROM_LIST_FLAG } from "./BackLink";
 import { PlannerLink } from "./PlannerActions";
 import { isBrowseHref, utilityHref } from "@/lib/navigation";
+import {
+  appendProductDraft,
+  normalizeProducts,
+  productSearch,
+} from "@/lib/product-search";
+import { setLimit } from "@/lib/cache";
 
 const BROWSE_KEY = "flyer:navigation-browse";
 
@@ -253,12 +259,20 @@ function ProductSearch({
 }) {
   const q = new URLSearchParams(browseTo.split("?")[1] ?? "").get("q") ?? "";
   const [text, setText] = useState(q);
+  const [error, setError] = useState("");
+  const tagTarget = useRef<string | null>(null);
+  const localTagQuery = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const lastQuery = useRef(q);
   useEffect(() => {
+    tagTarget.current = null;
+    setError("");
+  }, [browseTo]);
+  useEffect(() => {
     if (lastQuery.current !== q) {
       lastQuery.current = q;
-      setText(q);
+      if (!localTagQuery.current || q !== "") setText(q);
+      localTagQuery.current = false;
     }
   }, [q]);
   useEffect(() => {
@@ -283,42 +297,99 @@ function ProductSearch({
     return () => window.removeEventListener("keydown", focus);
   }, []);
   function search(value: string, replace: boolean) {
+    try {
+      value = normalizeProducts([value])[0] ?? "";
+    } catch (error) {
+      setError((error as Error).message);
+      return;
+    }
     const params = new URLSearchParams(browseTo.split("?")[1] ?? "");
     if (value.trim()) params.set("q", value.trim());
     else params.delete("q");
     params.delete("offset");
     params.delete("limit");
+    params.delete("product");
+    params.delete("product_focus");
     // An explicit empty query prevents bare-route preference restoration from reviving the old search.
     if (!params.size) params.set("q", "");
     navigate(`/?${params}`, replace);
   }
+  function currentSearch() {
+    return window.location.pathname === "/"
+      ? window.location.search
+      : (tagTarget.current ?? browseTo.split("?")[1] ?? "");
+  }
+  function create(draft: string) {
+    try {
+      if (normalizeProducts(draft.split(/[,\r\n]+/)).length) {
+        const next = appendProductDraft(currentSearch(), draft);
+        localTagQuery.current = true;
+        setLimit(next.toString(), 48);
+        tagTarget.current = next.toString();
+        if (window.location.pathname === "/")
+          window.history.replaceState(null, "", `/?${next}`);
+        else navigate(`/?${next}`, false);
+      }
+      setText("");
+      setError("");
+      input.current?.focus();
+      return true;
+    } catch (error) {
+      setError((error as Error).message);
+      return false;
+    }
+  }
   return (
-    <FlyerItemSearch
-      label="Search products"
-      placeholder="Search products"
-      value={text}
-      onChange={setText}
-      context={browseTo.split("?")[1] ?? ""}
-      className="site-nav__search"
-      inputRef={input}
-      onSubmit={(value) => search(value, pathname === "/")}
-      onSelect={(item) => {
-        const context = new URLSearchParams(browseTo.split("?")[1] ?? ""),
-          params = new URLSearchParams();
-        for (const key of ["postal", "province"]) {
-          const value = context.get(key);
-          if (value) params.set(key, value);
-        }
-        try {
-          sessionStorage.setItem(FROM_LIST_FLAG, "1");
-        } catch {
-          /* browser back still works */
-        }
-        navigate(
-          `/item/${item.item_id}${params.size ? `?${params}` : ""}`,
-          false,
-        );
-      }}
-    />
+    <div className="navigation-product-search">
+      <FlyerItemSearch
+        label="Search products"
+        placeholder="Products, separated by commas"
+        value={text}
+        onChange={(value) => {
+          setText(value);
+          if (!/[,\r\n]/.test(value)) setError("");
+        }}
+        onCreateTag={create}
+        submitHint="Separate products with commas, or choose Create tag. Select an offer to view it."
+        context={browseTo.split("?")[1] ?? ""}
+        className="site-nav__search"
+        inputRef={input}
+        onSubmit={(value) => {
+          try {
+            if (
+              productSearch(new URLSearchParams(currentSearch())).terms
+                .length ||
+              /[,\r\n]/.test(value)
+            ) {
+              if (value) create(value);
+            } else search(value, pathname === "/");
+          } catch (error) {
+            setError((error as Error).message);
+          }
+        }}
+        onSelect={(item) => {
+          const context = new URLSearchParams(browseTo.split("?")[1] ?? ""),
+            params = new URLSearchParams();
+          for (const key of ["postal", "province"]) {
+            const value = context.get(key);
+            if (value) params.set(key, value);
+          }
+          try {
+            sessionStorage.setItem(FROM_LIST_FLAG, "1");
+          } catch {
+            /* browser back still works */
+          }
+          navigate(
+            `/item/${item.item_id}${params.size ? `?${params}` : ""}`,
+            false,
+          );
+        }}
+      />
+      {error && (
+        <p role="alert" className="grocery-search__error">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

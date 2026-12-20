@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DbUnavailable } from "@/lib/db";
 import { parseFilters, runQuery } from "@/lib/query";
+import { ProductSearchError } from "@/lib/product-search";
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import {
@@ -44,6 +45,8 @@ export function GET(req: NextRequest) {
       headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
     });
   } catch (e) {
+    if (e instanceof ProductSearchError)
+      return NextResponse.json({ error: e.message }, { status: 400 });
     if (e instanceof DbUnavailable) {
       return NextResponse.json(
         { error: e.message, hint: e.hint, ...(e.code ? { code: e.code } : {}) },

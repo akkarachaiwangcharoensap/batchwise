@@ -25,6 +25,9 @@ export default function FlyerItemSearch({
   className = "",
   inputRef,
   showLabel = false,
+  submitHint,
+  onEmptyBackspace,
+  onCreateTag,
 }: {
   label: string;
   placeholder: string;
@@ -38,12 +41,16 @@ export default function FlyerItemSearch({
   className?: string;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   showLabel?: boolean;
+  submitHint?: string;
+  onEmptyBackspace?: () => void;
+  onCreateTag?: (value: string) => boolean;
 }) {
   const id = useId(),
     listId = `flyer-suggestions-${id}`,
     helpId = `flyer-search-help-${id}`;
   const ownInput = useRef<HTMLInputElement>(null),
     input = inputRef ?? ownInput;
+  const composing = useRef(false);
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
     [active, setActive] = useState(-1);
@@ -64,9 +71,15 @@ export default function FlyerItemSearch({
   }, []);
   const params = new URLSearchParams(context);
   params.set("q", query);
+  // Suggestions always describe the draft, independently of committed groceries.
+  params.delete("product");
+  params.delete("product_focus");
   params.delete("offset");
   params.delete("limit");
-  const showing = open && !!value.trim(),
+  const showing =
+      open &&
+      !!value.trim() &&
+      (!onCreateTag || (value.trim().length <= 100 && !/[,\r\n]/.test(value))),
     enabled = showing && query === value.trim();
   const { data, loading, error, refreshFailed, matchesQuery, retry } =
     useFlyerResults(params.toString(), 8, !enabled, enabled ? 300000 : 0);
@@ -93,6 +106,20 @@ export default function FlyerItemSearch({
     setActive(-1);
     onSubmit(value.trim());
   }
+  function change(value: string, composing = false) {
+    setActive(-1);
+    if (
+      onCreateTag &&
+      !composing &&
+      /[,\r\n]/.test(value) &&
+      onCreateTag(value)
+    ) {
+      setOpen(false);
+      return;
+    }
+    onChange(value);
+    setOpen(true);
+  }
   return (
     <form
       role="search"
@@ -104,6 +131,10 @@ export default function FlyerItemSearch({
       }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onPointerLeave={(event) => {
+        if (!event.currentTarget.contains(document.activeElement))
+          setOpen(false);
       }}
     >
       <div className="flyer-item-search__field">
@@ -129,18 +160,57 @@ export default function FlyerItemSearch({
             aria-activedescendant={activeId}
             aria-describedby={showing ? helpId : undefined}
             autoComplete="off"
-            maxLength={100}
+            maxLength={onCreateTag ? undefined : 100}
             placeholder={placeholder}
             value={value}
             onClick={() => setOpen(true)}
             onFocus={() => setOpen(true)}
+            onPointerEnter={onCreateTag ? () => setOpen(true) : undefined}
             onChange={(event) => {
-              onChange(event.target.value);
-              setOpen(true);
-              setActive(-1);
+              change(
+                event.target.value,
+                composing.current ||
+                  (event.nativeEvent as InputEvent).isComposing,
+              );
             }}
+            onCompositionStart={() => {
+              composing.current = true;
+            }}
+            onCompositionEnd={
+              onCreateTag
+                ? (event) => {
+                    composing.current = false;
+                    change(event.currentTarget.value);
+                  }
+                : () => {
+                    composing.current = false;
+                  }
+            }
+            onPaste={
+              onCreateTag
+                ? (event) => {
+                    const pasted = event.clipboardData.getData("text/plain");
+                    if (composing.current || !/[,\r\n]/.test(pasted)) return;
+                    event.preventDefault();
+                    const field = event.currentTarget;
+                    const draft = (
+                      value.slice(0, field.selectionStart ?? value.length) +
+                      pasted +
+                      value.slice(field.selectionEnd ?? value.length)
+                    ).replace(/\r\n?|\n/g, ",");
+                    change(draft);
+                  }
+                : undefined
+            }
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
+              if (composing.current || event.nativeEvent.isComposing) {
+                if (event.key === "Enter") event.preventDefault();
+                return;
+              }
+              if (event.key === "Backspace" && !value && onEmptyBackspace) {
+                event.preventDefault();
+                onEmptyBackspace();
+              }
               if (event.key === "Escape") {
                 event.preventDefault();
                 setOpen(false);
@@ -168,10 +238,30 @@ export default function FlyerItemSearch({
         {showing && (
           <div className="flyer-suggestions">
             <p id={helpId} className="flyer-suggestions__help">
-              {buttonLabel === "Search"
-                ? "Select an offer to view it, or press Enter to search."
-                : "Select a flyer offer, or use Add item to save a grocery without an offer."}
+              {submitHint ??
+                (buttonLabel === "Search"
+                  ? "Select an offer to view it, or press Enter to search."
+                  : "Select a flyer offer, or use Add item to save a grocery without an offer.")}
             </p>
+            {onCreateTag &&
+              value.trim().length <= 100 &&
+              !/[,\r\n]/.test(value) && (
+                <button
+                  type="button"
+                  className="flyer-suggestions__create-tag"
+                  aria-label={`Create tag for ${value.trim()}`}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (onCreateTag(value)) {
+                      setOpen(false);
+                      setActive(-1);
+                    }
+                  }}
+                >
+                  <span>Create tag</span>
+                  <strong>{value.trim()}</strong>
+                </button>
+              )}
             {failed ? (
               <p role="alert" className="flyer-suggestions__message">
                 {error?.error ?? "Couldn’t refresh offers."}{" "}

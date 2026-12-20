@@ -2660,6 +2660,24 @@ main.watch-page {
   box-shadow: 0 6px 24px #242b2814;
   overflow: hidden;
 }
+.flyer-suggestions__create-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--color-accent-strong);
+  text-align: left;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.flyer-suggestions__create-tag:hover,
+.flyer-suggestions__create-tag:focus-visible {
+  background: var(--color-mint);
+}
 .flyer-suggestions [role="listbox"] {
   list-style: none;
   padding: 0;
@@ -2759,6 +2777,89 @@ main.watch-page {
 }
 .browse-product-filter > .link-btn {
   min-height: 44px;
+}
+.browse-search {
+  max-width: 720px;
+  min-width: 0;
+  margin: 12px 0 20px;
+}
+.browse-search .browse-product-filter {
+  margin: 8px 0;
+}
+.grocery-search__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+.grocery-search__summary > button {
+  min-height: 44px;
+}
+.grocery-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.grocery-tag {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  overflow: hidden;
+}
+.grocery-tag[data-active="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-mint);
+}
+.grocery-tag > button {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 13px;
+  text-align: left;
+}
+.grocery-tag > button:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.grocery-tag strong {
+  font-weight: 600;
+}
+.grocery-tag span,
+.grocery-search__hint {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.grocery-tag > button:last-child {
+  flex: 0 0 44px;
+  border-left: 1px solid var(--line);
+}
+.grocery-tag > button:hover {
+  background: var(--soft);
+}
+.grocery-tag > button:focus-visible {
+  outline-offset: -3px;
+}
+.grocery-search__error {
+  color: #9a3412;
+}
+.navigation-product-search {
+  min-width: 0;
+}
+@media (max-width: 899px) {
+  .navigation-product-search {
+    grid-row: 1;
+    grid-column: 2;
+  }
 }
 .price-editor {
   margin: 12px 0;

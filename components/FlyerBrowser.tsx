@@ -34,7 +34,7 @@ import CategoryIllustration from "./CategoryIllustration";
 import Illustration from "./Illustration";
 import StoreLogo from "./StoreLogo";
 import FlyerArchive from "./FlyerArchive";
-import FlyerItemSearch from "./FlyerItemSearch";
+import BrowseProductSearch from "./BrowseProductSearch";
 import { FROM_LIST_FLAG } from "./BackLink";
 
 import ProvinceSelect from "./ProvinceSelect";
@@ -95,8 +95,6 @@ export default function FlyerBrowser() {
   const week = past ? archiveWeek(searchParams.get("week")) : "";
   const month = past && !week ? archiveMonth(searchParams.get("month")) : "";
   const q = searchParams.get("q") ?? "";
-  const [searchText, setSearchText] = useState(q);
-  useEffect(() => setSearchText(q), [q]);
   const sort = searchParams.get("sort") ?? (past ? "recent" : "name");
   const unit = searchParams.get("unit") ?? "per_100g";
 
@@ -159,7 +157,7 @@ export default function FlyerBrowser() {
       : ((typeof window !== "undefined" ? getLimit(filterKey) : null) ?? PAGE);
   const browseParams = new URLSearchParams(filterKey);
   browseParams.set("group", "week");
-  const { data, error, refreshFailed, loading, dimmed, retry } =
+  const { data, error, refreshFailed, loading, dimmed, matchesQuery, retry } =
     useFlyerResults(browseParams.toString(), limit, restoring, 60_000);
 
   // ---- phone filter sheet
@@ -292,7 +290,7 @@ export default function FlyerBrowser() {
       merchant: m,
       remove: () => toggleCsv("merchant", state.merchants, m),
     })),
-    ...(q
+    ...(q && !searchParams.has("product")
       ? [{ id: "q", label: `“${q}”`, remove: () => setParams({ q: null }) }]
       : []),
     ...(state.postal
@@ -345,7 +343,10 @@ export default function FlyerBrowser() {
     (c) => !c.id.startsWith("c-") && c.id !== "q",
   ).length;
   const hasFilters =
-    activeChips.length > 0 || sort !== (past ? "recent" : "name") || !!month;
+    activeChips.length > 0 ||
+    searchParams.has("product") ||
+    sort !== (past ? "recent" : "name") ||
+    !!month;
   const resetAll = () => {
     clearPrefs();
     router.replace(
@@ -473,45 +474,45 @@ export default function FlyerBrowser() {
           />
         ) : null}
 
-        <div className="browse-product-filter">
-          <FlyerItemSearch
-            label="Filter flyer products"
-            showLabel
-            placeholder="Product name, e.g. apples"
-            value={searchText}
-            onChange={setSearchText}
-            context={filterKey}
-            onSubmit={(value) =>
-              setParams({ q: value || null, offset: null, limit: null })
+        <BrowseProductSearch
+          query={filterKey}
+          data={data}
+          countStatus={
+            error || refreshFailed
+              ? "unavailable"
+              : restoring || loading || !matchesQuery
+                ? "loading"
+                : "ready"
+          }
+          // Browse is client-fetched. Next's History integration updates search
+          // params without an unnecessary server navigation for every tag edit.
+          onQuery={(params) => {
+            const next = params.toString();
+            if (searchParams.has("product") || params.has("product")) {
+              setLimit(next, PAGE);
+              setMore({ key: next, limit: PAGE });
             }
-            onSelect={(item) => {
-              const params = new URLSearchParams();
-              if (state.postal) params.set("postal", state.postal);
-              if (province) params.set("province", province);
-              try {
-                sessionStorage.setItem(FROM_LIST_FLAG, "1");
-              } catch {
-                /* Browser back still works when storage is unavailable. */
-              }
-              router.push(
-                `/item/${item.item_id}${params.size ? `?${params}` : ""}`,
-              );
-            }}
-          />
-          {q && (
-            <button
-              type="button"
-              className="link-btn"
-              aria-label="Clear product filter"
-              onClick={() => {
-                setSearchText("");
-                setParams({ q: null, offset: null, limit: null });
-              }}
-            >
-              Clear
-            </button>
-          )}
-        </div>
+            window.history.replaceState(null, "", `${pathname}?${next}`);
+          }}
+          onReviewFilters={() => {
+            if (window.matchMedia("(max-width: 899px)").matches)
+              setSheetOpen(true);
+            else sheetRef.current?.focus();
+          }}
+          onSelect={(item) => {
+            const params = new URLSearchParams();
+            if (state.postal) params.set("postal", state.postal);
+            if (province) params.set("province", province);
+            try {
+              sessionStorage.setItem(FROM_LIST_FLAG, "1");
+            } catch {
+              /* Browser back still works when storage is unavailable. */
+            }
+            router.push(
+              `/item/${item.item_id}${params.size ? `?${params}` : ""}`,
+            );
+          }}
+        />
 
         <details className="browse-reference quiet-details">
           <summary className="disclosure-trigger">
@@ -615,7 +616,9 @@ export default function FlyerBrowser() {
                 ) : null}
               </button>
               <p className="count" aria-live="polite">
-                {data ? (
+                {searchParams.has("product") && !matchesQuery ? (
+                  "Searching…"
+                ) : data ? (
                   <>
                     <strong>{data.total.toLocaleString()}</strong>{" "}
                     {data.total === 1 ? "item" : "items"}
@@ -731,6 +734,7 @@ export default function FlyerBrowser() {
               </div>
             ) : !data ||
               restoring ||
+              (searchParams.has("product") && !matchesQuery) ||
               (data.meta.period ?? "current") !== (past ? "past" : "current") ||
               (past && (data.meta.selectedWeek ?? "") !== week) ? (
               <SkeletonGrid />

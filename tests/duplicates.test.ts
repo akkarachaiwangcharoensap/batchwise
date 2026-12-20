@@ -109,6 +109,22 @@ test("republished offers collapse before facets, pagination, search and planner 
   assert.equal(result.facets.merchants[0].count, 1);
   assert.equal(query("Reprinted", "limit=1&offset=1").items.length, 0);
   assert.equal(query("Reprinted", "group=week").total, 1);
+  const tagged = runQuery(
+    parseFilters(
+      new URLSearchParams(
+        "product=Reprinted&product=missing&postal=K1N7K8&limit=1",
+      ),
+    ),
+  );
+  assert.equal(tagged.total, 1);
+  assert.deepEqual(
+    tagged.search!.terms.map((term) => term.count),
+    [1, 0],
+  );
+  assert.deepEqual(
+    tagged.items.map((item) => item.item_id),
+    [latest],
+  );
   const planner = plannerOffers(
     [{ key: "carrots", query: "Reprinted", kind: "product", store: "" }],
     [old, latest],

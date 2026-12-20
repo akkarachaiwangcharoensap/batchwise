@@ -5,7 +5,7 @@ uses Next.js, React, TypeScript and SQLite, with a separate Python data pipeline
 
 ## Features
 
-- Search flyer offers with product suggestions, then filter by store, category, freshness and location.
+- Search flyer offers with product suggestions or temporary grocery tags, then filter by store, category, freshness and location.
 - Browse retained offers by shopping week and return to the same filters and scroll position.
 - Compare similar offers across stores and view prices for the same quantity.
 - Compare suitable products with Statistics Canada monthly averages and inspect their price history.

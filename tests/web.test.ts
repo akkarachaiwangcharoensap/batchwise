@@ -434,6 +434,44 @@ test("database preferences preserve URL values and reset", async () => {
   clearPrefs();
   assert.equal(loadPrefs(), "");
 });
+test("grocery terms restore only from this session, preserve repeated URLs and clear without leaking into durable filters", async () => {
+  await savedUserFixture({
+    "flyer:filters:v1": "merchant=Metro&product=stale&product_focus=stale",
+  });
+  assert.equal(loadPrefs(), "merchant=Metro");
+  savePrefs(
+    "merchant=Metro&product=milk&product=eggs&product_focus=eggs&limit=96&offset=48",
+  );
+  assert.equal(readUserValue("flyer:filters:v1"), "merchant=Metro");
+  assert.equal(
+    loadPrefs(),
+    "merchant=Metro&product=milk&product=eggs&product_focus=eggs",
+  );
+  savePrefs("product=");
+  assert.equal(loadPrefs(), "product=");
+  savePrefs("q=apples");
+  assert.equal(loadPrefs(), "q=apples");
+  savePrefs("merchant=Metro&product=milk");
+  const storage = globalThis.sessionStorage;
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    get() {
+      throw new Error("Storage blocked");
+    },
+  });
+  try {
+    assert.equal(loadPrefs(), "merchant=Metro");
+    assert.doesNotThrow(() => savePrefs("category=produce&product=eggs"));
+  } finally {
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      value: storage,
+    });
+    clearPrefs();
+  }
+  assert.equal(loadPrefs(), "");
+});
+
 test("cached flyer content withholds comparisons until generation checked; reset preserves loaded count", () => {
   const data = runQuery(filters());
   cacheSet("key", data);

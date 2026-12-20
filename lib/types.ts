@@ -159,6 +159,7 @@ export interface Facet {
 export interface ItemsResponse {
   items: FlyerItem[];
   total: number;
+  search?: { terms: Facet[]; focus: string | null };
   facets: {
     categories: Facet[];
     merchants: (Facet & { logoUrl?: string | null })[];

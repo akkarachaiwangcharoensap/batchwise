@@ -2,6 +2,271 @@
 
 > Working history and measured checkpoints. Entries are dated and may describe superseded behavior or proposed interfaces. Use the [documentation index](README.md) for current instructions; retain earlier evidence when recording new results.
 
+## 109. Commas and contextual tag creation — December 16, 2026
+
+The user requested replacing the dedicated list-search entry point with comma
+separators and tag creation from the search field. Authorized review checkpoint:
+the existing mode switch, separate paste form and header replacement behavior
+split one search task into multiple flows. The shared suggestion component is
+also used by watchlist entry, whose save semantics must remain intact.
+
+Implemented one Browse field, with the same comma-separated input and contextual
+Create tag action in the header. Commas immediately commit products; direct
+clipboard paste also accepts newline-separated groceries, respecting selected
+text and preserving complete input on validation failure. Hover or focus reveals
+the action; explicit click/tap or Tab/Enter creates the tag. Hover alone does not
+change filters. Existing offer keyboard/pointer selection remains separate, and
+composition defers tokenization until committed text is available.
+
+Removed the mode switch, paste form and obsolete styles. Both fields append to
+existing tags; a new tag restores the combined view. Browse retains counts,
+individual focus/removal, Clear, filters, URL/session state and item return.
+Normal single-product submission remains available without tags, and raw API
+`q`/`product` values retain literal comma semantics. A shared draft helper handles
+input splitting and limits. Watchlist entry continues to save its typed grocery
+or exact selected offer. Updated the user guide. Source schemas, ingestion and
+schedules are unchanged.
+
+Measured verification: 48 targeted offline tests passed in 5.1 seconds across
+`tests/product-search.test.ts` and `tests/web.test.ts`. Added coverage for direct
+comma/newline draft splitting, preserving multiword names and independent
+filters, complete 20-product input and unchanged literal API query semantics.
+
+All 21 distinct browser scenarios passed across the main run and targeted
+retries. Coverage includes phone/desktop hover, focus, Tab/Enter, comma entry,
+direct clipboard paste and selection replacement, full-list validation,
+composition deferral, rapid additions, limits, counts, filters, profile/session
+isolation and exact offer/Back navigation. Existing watchlist suggestions and
+single-product search scenarios passed. Reviewed phone/desktop search controls
+and the contextual Create tag popup; automated width checks found no overflow.
+
+An additional continuous-typing regression initially exposed a delayed URL
+render clearing characters from the next grocery. Local updates now acknowledge
+their URL changes without resetting newer input, and submission reads the
+current URL while React catches up. The final case verifies uninterrupted
+typing in both fields, removal of every tag followed by a normal search, and
+long whitespace input retaining all words. One existing header navigation
+assertion timed out during the slow development-server run; it passed on the
+targeted retry alongside the expanded typing case. The main run passed 20/21
+in nine minutes; both targeted cases passed in 1.8 minutes. Tests used an
+external temporary 20-second assertion budget and 90/120-second test budgets;
+repository timeout defaults were not changed.
+
+TypeScript, changed-file ESLint/Prettier, repository hygiene and Git whitespace
+checks passed. Browser runs used isolated fixtures and elevated loopback-port
+permission. The full Node/browser suites, production build and live ingestion
+were not rerun for this interaction change.
+
+## 108. Grocery-list search tags — investigation and design (2026-12-15)
+
+Phases 1–2 investigation checkpoint, retained below. The user requested temporary
+search tags for checking several groceries against flyers. The original proposal
+is followed by the subsequently authorized implementation and measured checks.
+
+### Findings from the current code
+
+- `components/FlyerBrowser.tsx` keeps committed filters in the URL, holds typed
+  search text separately, requests 48 cards initially and groups Browse by week.
+  Search submission replaces `q`; selecting a suggestion opens the exact item.
+  Current-week results can include ended or upcoming offers overlapping the week;
+  the separate Not Expired filter does not exclude upcoming offers.
+- `lib/query.ts` accepts one `q`, up to 100 characters. Every whitespace-separated
+  word must appear in the effective product name or brand. Thus `milk eggs`
+  requires both words in one listing; it does not search for two groceries.
+  Matching is escaped, parameterized substring matching, not product identity or
+  an assurance that an offer satisfies a grocery need.
+- Counts, pagination and category/store/storage/comparison facets are calculated
+  on the server. Filtering the loaded cards in the browser would miss later
+  pages and cannot establish that a grocery has no matching offers.
+- `components/FlyerItemSearch.tsx` is shared by Browse, the navigation search and
+  the watchlist's Add a grocery form. It debounces suggestions by 250 ms and
+  fetches eight suggestions, retaining exact-offer selection, arrow keys,
+  Escape, composition handling, retries and stale-query protection.
+- `lib/prefs.ts` saves ordinary filters in the private profile, but stores `q`
+  in session storage. New search parameters must be removed before saving
+  durable filters: the current save path strips only `q`, `limit` and `offset`,
+  whereas restoration allowlists filter keys. Cache and loaded-count keys
+  already use the query string. Navigation also remembers the Browse URL;
+  `components/BackLink.tsx` uses history to restore filters and scroll position.
+- The watchlist already stores grocery needs without offers and selected exact
+  offers. Temporary search tags should not create or change those saved entries.
+  Existing planner matching/grouping has different semantics and bounded
+  candidate lists; it is not a replacement for Browse counts and facets.
+
+### Recommended interaction
+
+Add **Search a list** next to the existing Browse product field. It explicitly
+switches that field into a tag composer; ordinary one-product search and its
+suggestion-selection behavior stay available. Present a small illustrative row:
+
+```text
+Search a list
+[milk · 12 offers ×] [eggs · 4 offers ×] [tofu · No matches ×]
+[Add another grocery…                         ] [Add]
+Showing offers for any of your 3 groceries · All groceries
+```
+
+Counts above are illustrative, not measurements. Start with one combined grid,
+deduplicated by the existing Browse policy, rather than a separate repeated grid
+per grocery. Each tag has distinct **Show offers for milk** and **Remove milk**
+controls; choosing a tag narrows the grid and **All groceries** restores the union.
+Keep all tag counts visible when one is selected. A listing can match several
+tags and appears once in the combined grid; tag counts need not sum to its total.
+
+- Enter or Add commits the typed grocery when no suggestion is selected. An
+  active offer suggestion still opens that item. After adding, clear the draft
+  and keep input focus. Never turn a highlighted offer into a grocery silently.
+- Support a visible **Paste a list** textarea with one grocery per line and an
+  optional comma-separated mode. Preview the resulting tags before applying;
+  spaces never delimit groceries, so `chicken breast` stays together. Commas
+  remain literal in ordinary entry and newline paste mode.
+- Normalize surrounding/repeated whitespace and deduplicate case-insensitively,
+  preserving the first label and input order. Proposed limits: 20 unique tags,
+  100 characters per tag, with visible validation and no silent loss of pasted
+  groceries. Do not infer quantities, spelling corrections or synonyms in v1.
+- Retain zero-match tags. Say **No matching offers in the selected flyers**;
+  selected stores, category, freshness, location and date filters still apply.
+  Offer a way to review filters, and keep flyer dates visible. Do not claim
+  store inventory availability or that every text match is a suitable product.
+- Use wrapping chips on phones, visible focus, labelled removal buttons and
+  text status announcements. Backspace from an empty draft focuses the last tag
+  before removal. Escape dismisses suggestions; composition input cannot submit
+  a tag. Clearing the list preserves other filters; Reset filters keeps its
+  existing whole-view reset behavior.
+- Navigation search remains a one-product entry point. Submitting it explicitly
+  replaces the list with that single search, removing list/focus parameters;
+  offer selection preserves the existing return-to-list URL. Give the active
+  list a compact visible summary/link in navigation so this transition is clear.
+  The watchlist Add a grocery form retains its existing save behavior.
+
+### Proposed additive contract and implementation
+
+Use repeated `product` URL parameters, for example
+`/?product=milk&product=eggs&product=chicken+breast&merchant=Metro`.
+Keep legacy `q` unchanged when no products are present. If both are supplied,
+normalize `q` as another grocery in the same OR list, rather than silently
+discarding it or applying it as an extra AND restriction. Entering list mode
+converts an existing `q` into the first product tag.
+
+An optional `product_focus=eggs` narrows the displayed items to an existing tag;
+an absent or unknown focus means all groceries. Removing that tag clears focus.
+Changing products/focus resets offset and loaded count. The SQL predicate is an
+OR across groceries, with the existing AND-across-words predicate inside each
+grocery, followed by the existing independent filters. Reuse that predicate for
+listing, facets and full-result counts, with bound parameters and the existing
+LIKE escaping. Keep substring semantics explicit; for example `milk` can also
+match `buttermilk`. Search relevance improvements need a separate precision
+review, not a hidden change to legacy `q`.
+
+Extend `Filters` and `ItemsResponse` additively. An optional `search` response
+object carries normalized terms and per-term counts under all active non-search
+filters, before pagination and ignoring product focus. The normal `total` and
+facets follow the displayed union or focused term. Counts use the same effective
+product fields, Browse duplicate rules, week scope and comparison projection as
+the grid. Compute term counts within the same read transaction and shared source
+projection; avoid one complete API query per tag. Failed or superseded lookups
+must show unavailable/loading counts, never false zeroes or current-looking old
+results. Record baseline and changed query timings on the same offline fixture.
+
+Keep product tags and focus in the URL and browser session, like current search
+text, rather than adding them to durable profile preferences. Extend
+`loadPrefs`/`savePrefs`/`clearPrefs` together, explicitly stripping those parameters
+before durable writes. Verify URL-first restoration, blocked session storage,
+cache invalidation, loaded-count restoration and item/back navigation. No source
+database schema, ingestion command, refresh job or schedule change is needed.
+
+Suggested implementation stages after authorization:
+
+1. Query contract, normalized terms, full-result counts and session restoration.
+   Add offline coverage for OR-between/AND-within terms, escaped characters,
+   mixed legacy/new URLs, duplicates/limits, focus, facets, pagination, comparison
+   filters and corrections. Preserve old single-query response fields.
+2. Browse list mode, paste preview, accessible tag controls and navigation
+   integration. Verify keyboard/composition, stale responses/errors, filters,
+   zero matches, clearing, 320/390/1280 px layouts, reload and exact item/back
+   restoration. Rerun existing flyer-search and watchlist suggestion scenarios;
+   run type/lint/format/repository checks on implementation changes.
+3. Consider an explicitly requested **Use watchlist groceries** import later.
+   This should create temporary terms, preserve the saved lists and handle the
+   search limit visibly. Saved recurring lists, fuzzy matching, quantities and
+   cheapest-basket optimization are separate features.
+
+Measured verification: `node --import tsx --test tests/web.test.ts
+tests/duplicates.test.ts tests/watchlist-comparison.test.ts` passed all 53 tests
+in 63.8 seconds using isolated offline fixtures. This establishes the existing
+query, escaping, facets, pagination, preferences, duplicate policy and planner
+baseline; it does not test the proposed tag feature. Existing flyer-search
+browser scenarios were reviewed, not executed. The illustration and limits are
+design choices, not validated UX/performance results. No application
+implementation or live data changes were made. Repository hygiene and Git
+whitespace checks passed for this documentation-only checkpoint.
+
+### Authorized implementation — December 15, 2026
+
+The user authorized implementation after the checkpoint. Added the shared
+normalization/URL contract, repeatable `product` and optional `product_focus`,
+full-result per-grocery counts and explicit 400 validation. Counts aggregate
+the term predicates over the same materialized source projection in the listing
+transaction, retaining comparison filters, corrections and duplicate policy.
+Legacy query fields/response shape remain available without list parameters.
+
+Browse now has an optional Search a list composer, wrapping removable tags,
+focused/all-grocery views, keyboard offer selection and tag removal, list-paste
+preview with optional comma separation, visible validation, scope guidance and
+filter review. Draft suggestions ignore committed terms/focus. Tag edits use
+Next's documented native History integration so the client-fetched page updates
+without a server navigation for each tag; edits still replace the same history
+entry. Add/remove actions read the current URL to retain rapid successive edits.
+Item selection and the existing Back/loaded-count behavior are preserved.
+
+Tags/focus are stored only in the URL and browser session. They are explicitly
+removed from durable filter writes and restored alongside session search text.
+An explicit empty-list URL preserves list mode after clearing; the header's
+single-product submission removes list/focus parameters and displays an active
+list notice. Watchlist saving, source schemas, pipelines and schedules are
+unchanged. Updated the user guide and API reference.
+
+Query timing probe: five interleaved warm samples on the same isolated 350-row
+offline fixture, fetching 48 weekly cards. Median query times were 606.2 ms for
+the original single-query code from commit `ca258ec`, 623.2 ms for the updated
+single-query code and 721.1 ms for 20 groceries (apples plus 19 unmatched terms),
+including the new full-result counts. This is a small synthetic measurement,
+not a production latency guarantee or a benchmark of arbitrary 20-term lists.
+Temporary baseline/measurement source files were removed after the probe.
+
+Initial default-concurrency `npm test`: 208/209 passed. An existing product-edit
+test returned 503 from a worker with a 10-second timeout during the loaded run;
+all eight tests in that file passed on isolated retry, including the write case
+in 4.2 seconds. The full rerun with
+`node --import tsx --test --test-concurrency=4 tests/*.test.ts` passed all 209
+tests in 225.5 seconds. This includes the new term validation, matching,
+full-result/focused counts, literal escaping, corrections, comparisons,
+duplicate policy and session-preference regressions.
+
+Browser measurements: all 14 existing/new flyer-search scenarios passed on the
+first complete rerun (5.3 minutes). The initial run had nine five-second
+assertion failures waiting for data, saves or route transitions. The rerun used
+an external temporary configuration with a 20-second assertion budget and a
+120-second test budget; repository defaults were not changed. It covered
+320/1280 px tag views, keyboard/pointer offer selection, no matches, paste
+validation, session-only storage, URL precedence, clearing, storage denial,
+composition input, stale/error counts and exact item/Back/loaded-count behavior.
+The final expanded run passed all 16 scenarios in 1.9 minutes, including the
+eight grocery-search cases plus store/category/filter behavior at 320/390/1280 px,
+average-filter persistence/invalidation and focus/refresh/item navigation. New
+checks confirm rapid additions preserve earlier tags, duplicate input creates no
+saved shopping entries, invalid limits return 400, focus changes reset loaded
+count and returning from an item restores the loaded count. Across both passing
+runs, 23 distinct browser scenarios passed. Reviewed the 320px and 1280px search
+control captures; tag wrapping, text, focus rings and removal targets remain
+visible, and page-width checks found no horizontal overflow.
+
+Final TypeScript, changed-file ESLint/Prettier, repository hygiene and Git
+whitespace checks passed. Browser checks used isolated fixtures and elevated
+local-port permission. The full browser suite, production build and live source
+refresh were not run. The temporary browser assertion budgets and bounded Node
+concurrency are verification choices, not changes to repository test defaults.
+
 ## 107. Reference overrides through clarification — December 10, 2026
 
 Review/design checkpoint: clarification currently corrects product fields but

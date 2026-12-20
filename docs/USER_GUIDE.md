@@ -28,6 +28,33 @@ the grid without changing the selected store, category or reference province.
 Suggestions use stored flyer offers within the current browsing context; they do
 not download products. Price trends has a separate Statistics Canada search.
 
+Type products separated by commas directly in **Search products** or **Filter
+flyer products**: `milk, eggs, chicken breast`. Each product becomes a removable
+tag; names such as “chicken breast” stay together. Paste a comma-separated or
+newline-separated list directly into either field. Hover over or focus the field
+while typing to reveal **Create tag** in its suggestions, then click/tap it or
+use Tab and Enter. Hovering reveals the action without changing your search.
+Search up to 20 unique groceries, each up to 100 characters. Repeated names are
+combined; invalid input stays available to edit. Quantities and synonyms are not
+inferred. With existing tags, Enter/Search adds another grocery; arrow keys and
+Enter still open a selected offer. With no tags, Enter/Search applies the normal
+single-product query.
+
+The grid shows offers matching any grocery. Each tag counts all matching offers
+under your current filters, including offers beyond the loaded cards. Choose a
+tag to focus on that grocery, or **All groceries** to restore the combined view.
+An offer can match several tags but appears once in the combined grid. **No
+matches** means no matching offers in the selected flyers; it does not establish
+store inventory. **Review filters** opens the phone filter sheet or focuses the
+desktop filters. Product dates still determine when an offer applies.
+
+Tags stay in the URL and this browser session, including after opening an offer
+and returning. They do not add groceries to your watchlist or durable saved
+filters. **Clear** removes the tags while keeping other filters. Both search
+fields add to existing tags. Choosing an offer suggestion still opens that exact
+listing. Backspace in an empty Browse field focuses the last tag's removal
+button; activate it to remove the grocery.
+
 ![Browse search suggestions within a retained flyer week](screenshots/browse-search.png)
 
 Categories allow multiple selections. Filters appear beside the grid on desktop
